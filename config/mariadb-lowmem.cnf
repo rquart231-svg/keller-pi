@@ -1,0 +1,7 @@
+# Sparsam fuer Raspberry Pi 3 (1 GB RAM)
+[mysqld]
+innodb_buffer_pool_size = 64M
+innodb_log_buffer_size = 8M
+performance_schema = OFF
+max_connections = 20
+key_buffer_size = 8M

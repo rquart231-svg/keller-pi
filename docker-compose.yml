@@ -13,6 +13,7 @@ services:
     volumes:
       - ./data/mariadb:/var/lib/mysql
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./config/mariadb-lowmem.cnf:/etc/mysql/conf.d/lowmem.cnf:ro
     ports:
       - "127.0.0.1:3306:3306"   # nur lokal, nicht im Netz
     restart: unless-stopped
