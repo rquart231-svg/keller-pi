@@ -43,7 +43,7 @@ def main():
             try:
                 rows = src.read()
                 ts = datetime.now()
-                conn.ping(reconnect=True)
+                conn.ping()
                 with conn.cursor() as cur:
                     cur.executemany(
                         "INSERT INTO measurements (ts, source, metric, value, unit) VALUES (%s,%s,%s,%s,%s)",

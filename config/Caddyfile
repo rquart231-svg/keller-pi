@@ -1,5 +1,5 @@
 # Nur im Heimnetz/VPN erreichbar. "tls internal" = eigenes Zertifikat.
-keller-pi.local {
+keller-pi.local, 192.168.178.63 {
 	tls internal
 	handle /ha/* {
 		reverse_proxy host.docker.internal:8123
