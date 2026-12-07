@@ -6,9 +6,9 @@ sources:
     interval: 10
     port: /dev/ttyUSB0
     baudrate: 9600
-    slave_id: 1
+    slave_id: 0              # WR antwortet (Stand 07.12.2026) nur auf Adresse 0; nach Umstellen am WR auf 1 aendern
     # Deye 3-Phasen-Hybrid (SG0xLP3), Holding-Register, Funktion 03.
-    # Adressen aus der verbreiteten Deye-3P-Registerliste: vor Nutzung am 16K pruefen!
+    # Am 16K am 07.12.2026 erfolgreich gelesen (SOC, Batt-V, Netz, Last, PV, Hz, PV heute).
     registers:
       - {name: battery_soc,      addr: 588, unit: "%",  scale: 1}
       - {name: battery_voltage,  addr: 587, unit: "V",  scale: 0.01}
