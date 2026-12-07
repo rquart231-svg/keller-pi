@@ -18,3 +18,14 @@ CREATE TABLE IF NOT EXISTS measurements_5min (
   avg_val DOUBLE, min_val DOUBLE, max_val DOUBLE,
   PRIMARY KEY (source, metric, bucket)
 ) ENGINE=InnoDB;
+
+-- Aktueller Wert je Messgroesse (wird bei jedem Lesen ueberschrieben, fuer die App)
+CREATE TABLE IF NOT EXISTS latest (
+  source  VARCHAR(64) NOT NULL,
+  metric  VARCHAR(64) NOT NULL,
+  value   DOUBLE      NOT NULL,
+  unit    VARCHAR(16) NULL,
+  grp     VARCHAR(32) NULL,
+  ts      DATETIME(3) NOT NULL,
+  PRIMARY KEY (source, metric)
+) ENGINE=InnoDB;

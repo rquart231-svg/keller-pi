@@ -1,0 +1,10 @@
+# Einstellungen fuer die Web-App
+battery:
+  capacity_kwh: 20.48     # 4 x Deye SE-G5.1 Pro-B
+  min_soc: 10             # bis hierhin wird entladen (am WR eingestellt; anpassen falls anders)
+warn:
+  temp_inverter_c: 65     # ab hier Warnung Wechselrichter-Temperatur
+  temp_battery_c: 45
+  cell_imbalance_v: 0.05  # Zellspannungsdifferenz je Modul
+  grid_voltage_min: 207
+  grid_voltage_max: 253

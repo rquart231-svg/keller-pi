@@ -24,9 +24,10 @@ class Publisher:
             "name": metric.replace("_", " "),
             "unique_id": f"keller_{uid}",
             "state_topic": f"keller/{source}/{metric}",
-            "unit_of_measurement": unit,
             "device": {"identifiers": [f"keller_{source}"], "name": source},
         }
+        if unit:
+            cfg["unit_of_measurement"] = unit
         if unit in DEVICE_CLASS:
             cfg["device_class"] = DEVICE_CLASS[unit]
             cfg["state_class"] = "total_increasing" if unit == "kWh" else "measurement"

@@ -1,0 +1,197 @@
+# Registerkarte Deye SUN-xxK-SG0xLP3 (3-Phasen-Hybrid, Niedervolt-Akku). NUR LESEN (Funktion 03).
+# Adressen aus der Deye-Modbus-Dokumentation (MODBUS RTU V105), abgeglichen mit der
+# Community-Definition "deye_p3" von ha-solarman. Am 16K geprüft: 529, 587, 588, 590, 609, 625, 653, 672-674.
+#
+# Felder je Wert:
+#   key      technischer Name (Datenbank/MQTT)       label  Anzeige in der App
+#   addr     Register (dezimal)                       hi     Register des oberen 16-bit-Worts (bei 32-bit, falls nicht addr+1)
+#   words    1 oder 2 (32-bit, unteres Wort zuerst)   signed true = Werte mit Vorzeichen
+#   scale    Faktor                                   offset wird VOR dem Skalieren abgezogen (Temperaturen: 1000)
+#   unit     Einheit                                  help   Erklärung für die App
+#   lookup   Zahl -> Text                             ha     true = auch an Home Assistant (MQTT) melden
+#   history  false = nur aktueller Wert, kein Verlauf
+#
+# Gruppen werden in der App als eigene Reiter angezeigt (in dieser Reihenfolge).
+
+groups:
+  - id: pv
+    title: Photovoltaik
+    icon: "☀️"
+    interval: 10
+    intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 und PV2 hängen an MPPT 1 (Dach 1, zwei Strings à 9 Module), PV3 an MPPT 2 (Dach 2, 8 Module)."
+    items:
+      - {key: pv1_power, label: "PV1 Leistung", addr: 672, unit: W, ha: true, help: "Leistung von String 1 (Dach 1)."}
+      - {key: pv2_power, label: "PV2 Leistung", addr: 673, unit: W, ha: true, help: "Leistung von String 2 (Dach 1)."}
+      - {key: pv3_power, label: "PV3 Leistung", addr: 674, unit: W, ha: true, help: "Leistung von String 3 (Dach 2)."}
+      - {key: pv4_power, label: "PV4 Leistung", addr: 675, unit: W, help: "Vierter Eingang, bei dir nicht belegt."}
+      - {key: pv1_voltage, label: "PV1 Spannung", addr: 676, scale: 0.1, unit: V, help: "Gleichspannung des Strings. Bei Sonne typ. 300–400 V, nachts nahe 0."}
+      - {key: pv1_current, label: "PV1 Strom", addr: 677, scale: 0.1, unit: A, help: "Gleichstrom des Strings."}
+      - {key: pv2_voltage, label: "PV2 Spannung", addr: 678, scale: 0.1, unit: V}
+      - {key: pv2_current, label: "PV2 Strom", addr: 679, scale: 0.1, unit: A}
+      - {key: pv3_voltage, label: "PV3 Spannung", addr: 680, scale: 0.1, unit: V}
+      - {key: pv3_current, label: "PV3 Strom", addr: 681, scale: 0.1, unit: A}
+      - {key: pv4_voltage, label: "PV4 Spannung", addr: 682, scale: 0.1, unit: V}
+      - {key: pv4_current, label: "PV4 Strom", addr: 683, scale: 0.1, unit: A}
+
+  - id: battery
+    title: Speicher
+    icon: "🔋"
+    interval: 10
+    intro: "Werte des Akkus aus Sicht des Wechselrichters. Speicher-Leistung: plus = Akku wird entladen, minus = Akku wird geladen."
+    items:
+      - {key: battery_soc, label: "Ladestand", addr: 588, unit: "%", ha: true, help: "Wie voll der Akku ist (State of Charge)."}
+      - {key: battery_power, label: "Speicher-Leistung", addr: 590, signed: true, unit: W, ha: true, help: "Plus = Entladen ins Haus, minus = Laden."}
+      - {key: battery_voltage, label: "Akku-Spannung", addr: 587, scale: 0.01, unit: V, help: "Gesamtspannung des 48-V-Akkus, typ. 48–56 V."}
+      - {key: battery_current, label: "Akku-Strom", addr: 591, signed: true, scale: 0.01, unit: A, help: "Plus = Entladen, minus = Laden."}
+      - {key: battery_temp, label: "Akku-Temperatur", addr: 586, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Vom Wechselrichter gemessene Akkutemperatur."}
+      - {key: battery_capacity_ah, label: "Kapazität (korrigiert)", addr: 592, unit: Ah, history: false, help: "Vom Wechselrichter angenommene Akkukapazität."}
+
+  - id: bms
+    title: Akku-BMS
+    icon: "🧠"
+    interval: 30
+    intro: "Daten, die das Batterie-Management-System (BMS) der Deye-Akkus über das CAN-Kabel an den Wechselrichter meldet."
+    items:
+      - {key: bms_soc, label: "Ladestand laut BMS", addr: 214, unit: "%", help: "Ladestand, wie ihn das BMS selbst berechnet."}
+      - {key: bms_voltage, label: "Spannung laut BMS", addr: 215, scale: 0.01, unit: V}
+      - {key: bms_current, label: "Strom laut BMS", addr: 216, signed: true, unit: A}
+      - {key: bms_charge_voltage, label: "Ladeschlussspannung", addr: 210, scale: 0.01, unit: V, history: false, help: "Bis zu dieser Spannung darf der Akku geladen werden."}
+      - {key: bms_discharge_voltage, label: "Entladeschlussspannung", addr: 211, scale: 0.01, unit: V, history: false, help: "Unter diese Spannung darf nicht entladen werden."}
+      - {key: bms_charge_limit, label: "Ladestrom-Grenze", addr: 212, unit: A, help: "Aktuell vom BMS erlaubter Ladestrom."}
+      - {key: bms_discharge_limit, label: "Entladestrom-Grenze", addr: 213, unit: A, help: "Aktuell vom BMS erlaubter Entladestrom."}
+      - {key: bms_max_charge, label: "Max. Ladestrom", addr: 218, unit: A, history: false}
+      - {key: bms_max_discharge, label: "Max. Entladestrom", addr: 219, unit: A, history: false}
+      - {key: bms_alarm, label: "BMS-Warnung", addr: 220, unit: "", history: false, help: "0 = keine Warnung. Andere Zahl = Warncode des BMS."}
+      - {key: bms_fault, label: "BMS-Fehler", addr: 221, unit: "", history: false, help: "0 = kein Fehler."}
+      - {key: bms_type, label: "BMS-Protokoll", addr: 223, unit: "", history: false, lookup: {0: "PYLON (CAN)", 1: Tianbangda, 2: KOK, 3: Keith, 4: Toppai, 5: "Peneng 485", 6: "Jeris 485", 7: "Sunwoda 485"}, help: "Mit welchem Protokoll Akku und Wechselrichter sprechen."}
+
+  - id: grid
+    title: Netz
+    icon: "⚡"
+    interval: 10
+    intro: "Netzanschluss, gemessen am Smart Meter (Chint DTSU666) im Zählerschrank. Netzleistung: plus = Bezug aus dem Netz, minus = Einspeisung."
+    items:
+      - {key: grid_power, label: "Netzleistung", addr: 625, hi: 690, words: 2, signed: true, unit: W, ha: true, help: "Plus = du beziehst Strom, minus = du speist ein."}
+      - {key: grid_l1_power, label: "Netz L1", addr: 622, hi: 687, words: 2, signed: true, unit: W}
+      - {key: grid_l2_power, label: "Netz L2", addr: 623, hi: 688, words: 2, signed: true, unit: W}
+      - {key: grid_l3_power, label: "Netz L3", addr: 624, hi: 689, words: 2, signed: true, unit: W}
+      - {key: grid_l1_voltage, label: "Spannung L1", addr: 598, scale: 0.1, unit: V, help: "Netzspannung je Phase, normal 220–245 V."}
+      - {key: grid_l2_voltage, label: "Spannung L2", addr: 599, scale: 0.1, unit: V}
+      - {key: grid_l3_voltage, label: "Spannung L3", addr: 600, scale: 0.1, unit: V}
+      - {key: grid_frequency, label: "Netzfrequenz", addr: 609, scale: 0.01, unit: Hz, help: "Normal 49,9–50,1 Hz."}
+      - {key: meter_power, label: "Zähler gesamt", addr: 619, hi: 707, words: 2, signed: true, unit: W, help: "Summe am externen Zähler."}
+      - {key: meter_l1_power, label: "Zähler L1", addr: 616, hi: 704, words: 2, signed: true, unit: W}
+      - {key: meter_l2_power, label: "Zähler L2", addr: 617, hi: 705, words: 2, signed: true, unit: W}
+      - {key: meter_l3_power, label: "Zähler L3", addr: 618, hi: 706, words: 2, signed: true, unit: W}
+      - {key: meter_l1_current, label: "Zähler-Strom L1", addr: 613, signed: true, scale: 0.01, unit: A}
+      - {key: meter_l2_current, label: "Zähler-Strom L2", addr: 614, signed: true, scale: 0.01, unit: A}
+      - {key: meter_l3_current, label: "Zähler-Strom L3", addr: 615, signed: true, scale: 0.01, unit: A}
+      - {key: internal_power, label: "WR-seitig gesamt", addr: 607, hi: 703, words: 2, signed: true, unit: W, help: "Leistung an der GRID-Klemme des Wechselrichters (interne Stromzangen)."}
+
+  - id: load
+    title: Haus
+    icon: "🏠"
+    interval: 10
+    intro: "Verbrauch im Haus. Bei dir hängt das ganze Haus am LOAD-Ausgang (Notstrom für alles)."
+    items:
+      - {key: load_power, label: "Hausverbrauch", addr: 653, hi: 659, words: 2, signed: true, unit: W, ha: true, help: "Was das Haus gerade verbraucht."}
+      - {key: load_l1_power, label: "Verbrauch L1", addr: 650, hi: 656, words: 2, signed: true, unit: W}
+      - {key: load_l2_power, label: "Verbrauch L2", addr: 651, hi: 657, words: 2, signed: true, unit: W}
+      - {key: load_l3_power, label: "Verbrauch L3", addr: 652, hi: 658, words: 2, signed: true, unit: W}
+      - {key: load_l1_voltage, label: "Spannung L1", addr: 644, scale: 0.1, unit: V}
+      - {key: load_l2_voltage, label: "Spannung L2", addr: 645, scale: 0.1, unit: V}
+      - {key: load_l3_voltage, label: "Spannung L3", addr: 646, scale: 0.1, unit: V}
+      - {key: load_frequency, label: "Frequenz", addr: 655, scale: 0.01, unit: Hz}
+      - {key: ups_power, label: "Notstrom-Ausgang gesamt", addr: 643, hi: 699, words: 2, signed: true, unit: W, help: "Leistung am LOAD-Ausgang (USV-Pfad)."}
+      - {key: ups_l1_power, label: "Notstrom L1", addr: 640, hi: 696, words: 2, signed: true, unit: W}
+      - {key: ups_l2_power, label: "Notstrom L2", addr: 641, hi: 697, words: 2, signed: true, unit: W}
+      - {key: ups_l3_power, label: "Notstrom L3", addr: 642, hi: 698, words: 2, signed: true, unit: W}
+
+  - id: inverter
+    title: Wechselrichter
+    icon: "🔌"
+    interval: 10
+    intro: "Der Wechselrichter selbst: Ausgangsleistung je Phase und Zustand."
+    items:
+      - {key: inverter_power, label: "WR-Ausgang gesamt", addr: 636, hi: 694, words: 2, signed: true, unit: W, help: "Wechselstrom, den der Wechselrichter gerade abgibt."}
+      - {key: inv_l1_power, label: "WR L1", addr: 633, hi: 691, words: 2, signed: true, unit: W}
+      - {key: inv_l2_power, label: "WR L2", addr: 634, hi: 692, words: 2, signed: true, unit: W}
+      - {key: inv_l3_power, label: "WR L3", addr: 635, hi: 693, words: 2, signed: true, unit: W}
+      - {key: inv_l1_voltage, label: "Spannung L1", addr: 627, scale: 0.1, unit: V}
+      - {key: inv_l2_voltage, label: "Spannung L2", addr: 628, scale: 0.1, unit: V}
+      - {key: inv_l3_voltage, label: "Spannung L3", addr: 629, scale: 0.1, unit: V}
+      - {key: inv_l1_current, label: "Strom L1", addr: 630, signed: true, scale: 0.01, unit: A}
+      - {key: inv_l2_current, label: "Strom L2", addr: 631, signed: true, scale: 0.01, unit: A}
+      - {key: inv_l3_current, label: "Strom L3", addr: 632, signed: true, scale: 0.01, unit: A}
+      - {key: inv_frequency, label: "Frequenz", addr: 638, scale: 0.01, unit: Hz}
+      - {key: device_state, label: "Betriebszustand", addr: 500, unit: "", ha: true, history: false, lookup: {0: Standby, 1: Selbsttest, 2: Normal, 3: Warnung, 4: Fehler}, help: "Normal = alles in Ordnung."}
+      - {key: relay_state, label: "Relais", addr: 552, unit: "", history: false, lookup: {0: Aus, 1: Wechselrichter, 3: Wechselrichter, 4: Netz, 6: Netz, 5: "Wechselrichter + Netz", 7: "Wechselrichter + Netz", 8: Generator}, help: "Welche Quellen gerade zugeschaltet sind."}
+      - {key: alarm, label: "Warnungen", addr: 553, words: 2, unit: "", history: false, help: "0 = keine Warnung."}
+      - {key: fault, label: "Fehlercodes", addr: 555, words: 2, unit: "", history: false, help: "0 = kein Fehler."}
+
+  - id: temps
+    title: Temperaturen
+    icon: "🌡️"
+    interval: 30
+    intro: "Temperaturen im Wechselrichter und am Akku. Werte bis etwa 60 °C sind im Betrieb normal."
+    items:
+      - {key: temp_dc, label: "WR innen (DC-Seite)", addr: 540, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Temperatur der Gleichstrom-Elektronik / Kühlkörper."}
+      - {key: temp_ac, label: "WR innen (AC-Seite)", addr: 541, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Temperatur der Wechselstrom-Elektronik."}
+      - {key: temp_battery, label: "Akku", addr: 586, offset: 1000, scale: 0.1, unit: "°C"}
+
+  - id: energy
+    title: Energie
+    icon: "📊"
+    interval: 60
+    intro: "Zählerstände in kWh. „Heute“ beginnt um Mitternacht bei 0. „Gesamt“ zählt seit Inbetriebnahme."
+    items:
+      - {key: pv_energy_today, label: "PV-Ertrag heute", addr: 529, scale: 0.1, unit: kWh, ha: true}
+      - {key: pv_energy_total, label: "PV-Ertrag gesamt", addr: 534, words: 2, scale: 0.1, unit: kWh, ha: true}
+      - {key: load_energy_today, label: "Verbrauch heute", addr: 526, scale: 0.1, unit: kWh, ha: true}
+      - {key: load_energy_total, label: "Verbrauch gesamt", addr: 527, words: 2, scale: 0.1, unit: kWh}
+      - {key: import_today, label: "Netzbezug heute", addr: 520, scale: 0.1, unit: kWh, ha: true}
+      - {key: export_today, label: "Einspeisung heute", addr: 521, scale: 0.1, unit: kWh, ha: true}
+      - {key: import_total, label: "Netzbezug gesamt", addr: 522, words: 2, scale: 0.1, unit: kWh, ha: true}
+      - {key: export_total, label: "Einspeisung gesamt", addr: 524, words: 2, scale: 0.1, unit: kWh, ha: true}
+      - {key: bat_charge_today, label: "Akku geladen heute", addr: 514, scale: 0.1, unit: kWh, ha: true}
+      - {key: bat_discharge_today, label: "Akku entladen heute", addr: 515, scale: 0.1, unit: kWh, ha: true}
+      - {key: bat_charge_total, label: "Akku geladen gesamt", addr: 516, words: 2, scale: 0.1, unit: kWh, ha: true}
+      - {key: bat_discharge_total, label: "Akku entladen gesamt", addr: 518, words: 2, scale: 0.1, unit: kWh, ha: true}
+
+  - id: info
+    title: Gerät
+    icon: "ℹ️"
+    interval: 3600
+    intro: "Typenschild-Daten des Wechselrichters."
+    items:
+      - {key: device_type, label: "Gerätetyp", addr: 0, unit: "", history: false, lookup: {5: "Niedervolt-3-Phasen-Hybrid", 1280: "Niedervolt-3-Phasen-Hybrid", 6: "Hochvolt-3-Phasen-Hybrid"}}
+      - {key: modbus_address, label: "Modbus-Adresse", addr: 1, unit: "", history: false, help: "Empfohlen: 1 (am Display einstellbar)."}
+      - {key: protocol_version, label: "Protokoll-Version", addr: 2, unit: "", history: false, format: hex}
+      - {key: rated_power, label: "Nennleistung", addr: 20, words: 2, scale: 0.1, unit: W, history: false}
+      - {key: fw_control, label: "Firmware Steuerplatine", addr: 14, unit: "", history: false, format: hex}
+      - {key: fw_comm, label: "Firmware Kommunikation", addr: 17, unit: "", history: false, format: hex}
+
+# Einzelne Akkumodule (Deye SE-G5.1 Pro-B). Ob der Wechselrichter diese Register befüllt, hängt von
+# BMS und Firmware ab; liefert ein Modul nur Nullen, blendet die App es aus.
+modules:
+  enabled: true
+  count: 4
+  base: 10032       # Modul 1, je Modul +38
+  stride: 38
+  interval: 300
+  title: Akkumodule
+  icon: "🧱"
+  intro: "Daten der einzelnen Akkumodule, wie sie das BMS meldet. Zellspannungen sollten eng beieinander liegen (unter 0,05 V Unterschied)."
+  items:
+    - {key: voltage, label: "Spannung", pos: 8, scale: 0.1, unit: V}
+    - {key: current, label: "Strom", pos: 9, signed: true, scale: 0.1, unit: A}
+    - {key: temp, label: "Temperatur", pos: 10, offset: 1000, scale: 0.1, unit: "°C"}
+    - {key: cell_temp_max, label: "Zelltemperatur max.", pos: 11, offset: 1000, scale: 0.1, unit: "°C"}
+    - {key: cell_temp_min, label: "Zelltemperatur min.", pos: 12, offset: 1000, scale: 0.1, unit: "°C"}
+    - {key: mos_temp, label: "Leistungselektronik", pos: 13, offset: 1000, scale: 0.1, unit: "°C"}
+    - {key: soc, label: "Ladestand", pos: 15, scale: 0.1, unit: "%"}
+    - {key: soh, label: "Gesundheit (SOH)", pos: 16, scale: 0.1, unit: "%", help: "100 % = wie neu."}
+    - {key: capacity, label: "Kapazität", pos: 18, scale: 0.1, unit: Ah}
+    - {key: cell_v_max, label: "Höchste Zellspannung", pos: 22, scale: 0.001, unit: V}
+    - {key: cell_v_min, label: "Niedrigste Zellspannung", pos: 23, scale: 0.001, unit: V}
+    - {key: cycles, label: "Ladezyklen", pos: 24, unit: ""}

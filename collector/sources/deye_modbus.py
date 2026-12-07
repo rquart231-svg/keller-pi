@@ -1,5 +1,47 @@
-"""Deye-Hybrid-Wechselrichter per Modbus RTU (RS485). Nur lesend (Funktion 03)."""
+"""Deye-Hybrid-Wechselrichter per Modbus RTU (RS485). NUR LESEND (Funktion 03).
+
+Welche Register gelesen werden, steht in config/deye_registers.yaml (Gruppen mit eigenem Intervall).
+Zusammenhängende Register werden in Blöcken gelesen: weniger Busverkehr, schneller.
+"""
+import logging
+import time
+
+import yaml
 from pymodbus.client import ModbusSerialClient
+
+log = logging.getLogger("deye")
+MAX_BLOCK = 60   # Register pro Lesebefehl
+MAX_GAP = 12     # kleine Lücken mitlesen statt zwei Anfragen
+
+
+def _regs_of(item, base=0):
+    a = base + item.get("addr", item.get("pos", 0))
+    regs = [a]
+    if item.get("words", 1) == 2:
+        regs.append(item.get("hi", a + 1) if base == 0 else a + 1)
+    return regs
+
+
+def _blocks(addrs):
+    addrs = sorted(set(addrs))
+    blocks, start, prev = [], addrs[0], addrs[0]
+    for a in addrs[1:]:
+        if a - prev > MAX_GAP or a - start >= MAX_BLOCK:
+            blocks.append((start, prev - start + 1))
+            start = a
+        prev = a
+    blocks.append((start, prev - start + 1))
+    return blocks
+
+
+def decode(item, regs):
+    lo = regs[0]
+    raw = lo if len(regs) == 1 else lo | (regs[1] << 16)
+    bits = 16 * len(regs)
+    if item.get("signed") and raw >= 1 << (bits - 1):
+        raw -= 1 << bits
+    raw -= item.get("offset", 0)
+    return raw * item.get("scale", 1)
 
 
 class Source:
@@ -11,23 +53,52 @@ class Source:
             bytesize=8, parity="N", stopbits=1, timeout=2,
         )
         self.slave = cfg.get("slave_id", 1)
+        regmap = yaml.safe_load(open(cfg.get("register_map", "config/deye_registers.yaml")))
+        # Jede Gruppe (und jedes Akkumodul) wird zu einer Lese-Aufgabe mit eigenem Intervall
+        self.tasks = []
+        for g in regmap["groups"]:
+            items = [(i, _regs_of(i)) for i in g["items"]]
+            self.tasks.append({"id": g["id"], "interval": g.get("interval", 10), "items": items, "due": 0})
+        m = regmap.get("modules") or {}
+        if m.get("enabled"):
+            for n in range(1, m["count"] + 1):
+                base = m["base"] + (n - 1) * m["stride"]
+                items = [(dict(i, key=f"module{n}_{i['key']}"), _regs_of(i, base)) for i in m["items"]]
+                self.tasks.append({"id": f"module{n}", "interval": m.get("interval", 300), "items": items, "due": 0})
+        for t in self.tasks:
+            t["blocks"] = _blocks([a for _, rs in t["items"] for a in rs])
+        self.meta = {i["key"]: i for t in self.tasks for i, _ in t["items"]}
 
-    def _read_reg(self, addr):
+    def _read_block(self, start, count):
         if not self.client.connected:
             self.client.connect()
-        try:  # pymodbus >= 3.10 heisst der Parameter device_id, aeltere Versionen slave
-            rr = self.client.read_holding_registers(addr, count=1, device_id=self.slave)
+        try:  # pymodbus >= 3.10: device_id, aeltere Versionen: slave
+            rr = self.client.read_holding_registers(start, count=count, device_id=self.slave)
         except TypeError:
-            rr = self.client.read_holding_registers(addr, count=1, slave=self.slave)
+            rr = self.client.read_holding_registers(start, count=count, slave=self.slave)
         if rr.isError():
-            raise IOError(f"Modbus-Fehler bei Register {addr}: {rr}")
-        return rr.registers[0]
+            raise IOError(f"Modbus-Fehler bei {start}+{count}: {rr}")
+        return rr.registers
 
     def read(self):
+        """Liest alle faelligen Gruppen. Rueckgabe: Liste (metric, value, unit, group)."""
+        now = time.time()
         out = []
-        for r in self.cfg["registers"]:
-            raw = self._read_reg(r["addr"])
-            if r.get("signed") and raw >= 0x8000:
-                raw -= 0x10000
-            out.append((r["name"], raw * r.get("scale", 1), r.get("unit")))
+        for t in self.tasks:
+            if now < t["due"]:
+                continue
+            t["due"] = now + t["interval"]
+            mem = {}
+            try:
+                for start, count in t["blocks"]:
+                    for k, v in enumerate(self._read_block(start, count)):
+                        mem[start + k] = v
+                    time.sleep(0.05)  # dem Bus kurz Luft lassen
+            except Exception as e:
+                log.warning("Gruppe %s: %s", t["id"], e)
+                continue
+            for item, regs in t["items"]:
+                if all(r in mem for r in regs):
+                    out.append((item["key"], round(decode(item, [mem[r] for r in regs]), 4),
+                                item.get("unit"), t["id"]))
         return out

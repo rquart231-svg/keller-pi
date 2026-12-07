@@ -1,18 +1,22 @@
-"""Web-App: liest Messwerte aus MariaDB, schaltet Geraete ueber die Home-Assistant-API.
+"""Web-App "Keller": Live-Daten, Kennzahlen, Verlauf und Schalten.
 
-Home Assistant ist die Geraeteschicht (Reolink, Govee, Shelly ...). Die App muss deshalb
-kein Geraeteprotokoll selbst kennen: Schalten = HA-Service aufrufen.
+Datenquelle: MariaDB (Tabellen latest und measurements, gefuellt vom Sammler).
+Beschreibung der Werte (Gruppen, Texte, Einheiten): config/deye_registers.yaml.
+Schalten: ueber die Home-Assistant-API (HA ist die Geraeteschicht).
 """
 import os
+from functools import lru_cache
 
 import pymysql
 import requests
+import yaml
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(title="Keller")
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
+SOURCE = "deye"
 
 
 def db():
@@ -23,37 +27,125 @@ def db():
     )
 
 
+@lru_cache
+def regmap():
+    return yaml.safe_load(open("config/deye_registers.yaml"))
+
+
+@lru_cache
+def appcfg():
+    return yaml.safe_load(open("config/app.yaml"))
+
+
+def latest_values():
+    with db() as c, c.cursor() as cur:
+        cur.execute("SELECT metric, value, ts FROM latest WHERE source=%s", (SOURCE,))
+        return {r["metric"]: r for r in cur.fetchall()}
+
+
+@app.get("/api/schema")
+def schema():
+    """Gruppen und Werte mit Texten fuer die Detail-Reiter."""
+    rm = regmap()
+    groups = [{k: g.get(k) for k in ("id", "title", "icon", "intro", "interval")} |
+              {"items": [{k: i.get(k) for k in ("key", "label", "unit", "help", "lookup", "format")} for i in g["items"]]}
+              for g in rm["groups"]]
+    m = rm.get("modules") or {}
+    modules = None
+    if m.get("enabled"):
+        modules = {"count": m["count"], "title": m.get("title"), "icon": m.get("icon"), "intro": m.get("intro"),
+                   "items": [{k: i.get(k) for k in ("key", "label", "unit", "help")} for i in m["items"]]}
+    return {"groups": groups, "modules": modules}
+
+
 @app.get("/api/latest")
 def latest():
-    """Neuester Wert je Quelle und Messgroesse."""
-    with db() as c, c.cursor() as cur:
-        cur.execute("""
-            SELECT m.source, m.metric, m.value, m.unit, m.ts FROM measurements m
-            JOIN (SELECT source, metric, MAX(ts) ts FROM measurements
-                  WHERE ts > NOW() - INTERVAL 1 HOUR GROUP BY source, metric) l
-              USING (source, metric, ts)""")
-        return cur.fetchall()
+    return {k: {"v": r["value"], "ts": r["ts"].isoformat()} for k, r in latest_values().items()}
+
+
+@app.get("/api/summary")
+def summary():
+    """Fuer Menschen wichtige Kennzahlen und Warnungen."""
+    L = {k: r["value"] for k, r in latest_values().items()}
+    g = L.get
+    cfg = appcfg()
+    out = {}
+    pv = sum(g(k, 0) for k in ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+    out["flow"] = {"pv": pv, "load": g("load_power"), "grid": g("grid_power"),
+                   "battery": g("battery_power"), "soc": g("battery_soc")}
+    # Autarkie = Anteil des Verbrauchs, der NICHT aus dem Netz kam; Eigenverbrauch = Anteil PV, der nicht eingespeist wurde
+    load_t, imp_t, pv_t, exp_t = g("load_energy_today"), g("import_today"), g("pv_energy_today"), g("export_today")
+    out["autarky_today"] = round(100 * max(0, 1 - imp_t / load_t), 0) if load_t else None
+    out["self_use_today"] = round(100 * max(0, 1 - exp_t / pv_t), 0) if pv_t else None
+    out["today"] = {k: g(k) for k in ("pv_energy_today", "load_energy_today", "import_today", "export_today",
+                                      "bat_charge_today", "bat_discharge_today")}
+    # Akku-Restzeit bzw. Zeit bis voll
+    cap, min_soc = cfg["battery"]["capacity_kwh"], cfg["battery"]["min_soc"]
+    soc, bp = g("battery_soc"), g("battery_power")
+    out["battery_eta"] = None
+    if soc is not None and bp is not None:
+        if bp > 50:
+            kwh = max(0, soc - min_soc) / 100 * cap
+            out["battery_eta"] = {"mode": "leer", "hours": round(kwh * 1000 / bp, 1)}
+        elif bp < -50:
+            kwh = (100 - soc) / 100 * cap
+            out["battery_eta"] = {"mode": "voll", "hours": round(kwh * 1000 / -bp, 1)}
+        else:
+            out["battery_eta"] = {"mode": "ruhe"}
+    out["battery_kwh"] = round(soc / 100 * cap, 1) if soc is not None else None
+    # Warnungen
+    w, warn = [], cfg["warn"]
+    if g("device_state") not in (None, 2):
+        w.append({"level": "rot", "text": "Wechselrichter meldet Zustand ≠ Normal", "key": "device_state"})
+    for k, t in (("alarm", "Wechselrichter-Warnung aktiv"), ("fault", "Wechselrichter-Fehlercode aktiv"),
+                 ("bms_alarm", "Akku-BMS meldet eine Warnung"), ("bms_fault", "Akku-BMS meldet einen Fehler")):
+        if g(k):
+            w.append({"level": "rot" if "fault" in k else "gelb", "text": f"{t} (Code {int(g(k))})", "key": k})
+    for k in ("temp_dc", "temp_ac"):
+        if g(k) and g(k) >= warn["temp_inverter_c"]:
+            w.append({"level": "gelb", "text": f"Wechselrichter warm: {g(k):.0f} °C", "key": k})
+    if g("battery_temp") and g("battery_temp") >= warn["temp_battery_c"]:
+        w.append({"level": "gelb", "text": f"Akku warm: {g('battery_temp'):.0f} °C", "key": "battery_temp"})
+    for ph in (1, 2, 3):
+        v = g(f"grid_l{ph}_voltage")
+        if v and not warn["grid_voltage_min"] <= v <= warn["grid_voltage_max"]:
+            w.append({"level": "gelb", "text": f"Netzspannung L{ph} ungewöhnlich: {v:.0f} V", "key": f"grid_l{ph}_voltage"})
+    for n in range(1, 21):
+        hi, lo = g(f"module{n}_cell_v_max"), g(f"module{n}_cell_v_min")
+        if hi and lo and hi - lo >= warn["cell_imbalance_v"]:
+            w.append({"level": "gelb", "text": f"Akkumodul {n}: Zellen ungleich ({(hi-lo)*1000:.0f} mV)", "key": f"module{n}_cell_v_max"})
+    ages = [r["ts"] for r in latest_values().values()]
+    if ages:
+        from datetime import datetime
+        age = (datetime.now() - max(ages)).total_seconds()
+        if age > 120:
+            w.append({"level": "rot", "text": f"Keine neuen Daten seit {int(age // 60)} Minuten (Sammler/Kabel prüfen)", "key": None})
+    out["warnings"] = w
+    return out
 
 
 @app.get("/api/history")
-def history(source: str, metric: str, hours: int = 24):
+def history(metric: str, hours: int = 24, points: int = 300):
+    """Verlauf, auf hoechstens `points` Punkte gemittelt."""
+    hours = max(1, min(hours, 24 * 90))
+    bucket = max(60, hours * 3600 // points)
     with db() as c, c.cursor() as cur:
-        cur.execute("""SELECT ts, value FROM measurements
-                       WHERE source=%s AND metric=%s AND ts > NOW() - INTERVAL %s HOUR
-                       ORDER BY ts""", (source, metric, hours))
-        return cur.fetchall()
+        cur.execute("""SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(ts)/%s)*%s) t, AVG(value) v
+                       FROM measurements WHERE source=%s AND metric=%s AND ts > NOW() - INTERVAL %s HOUR
+                       GROUP BY t ORDER BY t""", (bucket, bucket, SOURCE, metric, hours))
+        return [{"t": r["t"].isoformat(), "v": r["v"]} for r in cur.fetchall()]
 
 
 @app.get("/api/devices")
 def devices():
     """Schaltbare Geraete aus Home Assistant (Licht, Schalter)."""
+    if not os.environ.get("HA_TOKEN"):
+        return []
     r = requests.get(f"{HA_URL}/api/states", headers=HA_HEADERS, timeout=5)
     r.raise_for_status()
-    return [
-        {"entity_id": s["entity_id"], "state": s["state"],
-         "name": s["attributes"].get("friendly_name", s["entity_id"])}
-        for s in r.json() if s["entity_id"].split(".")[0] in ("light", "switch")
-    ]
+    return [{"entity_id": s["entity_id"], "state": s["state"],
+             "name": s["attributes"].get("friendly_name", s["entity_id"])}
+            for s in r.json() if s["entity_id"].split(".")[0] in ("light", "switch")]
 
 
 @app.post("/api/devices/{entity_id}/toggle")

@@ -1,25 +1,15 @@
 # Jede Quelle: type = Modulname in collector/sources/, interval in Sekunden.
+history_every: 60   # Verlauf je Messgroesse hoechstens alle 60 s speichern (Pi 3 schonen)
+
 sources:
   deye:
     type: deye_modbus
     enabled: true
-    interval: 10
+    interval: 1                  # Takt der Pruefung; jede Registergruppe hat ihr eigenes Intervall
     port: /dev/ttyUSB0
     baudrate: 9600
-    slave_id: 0              # WR antwortet (Stand 07.12.2026) nur auf Adresse 0; nach Umstellen am WR auf 1 aendern
-    # Deye 3-Phasen-Hybrid (SG0xLP3), Holding-Register, Funktion 03.
-    # Am 16K am 07.12.2026 erfolgreich gelesen (SOC, Batt-V, Netz, Last, PV, Hz, PV heute).
-    registers:
-      - {name: battery_soc,      addr: 588, unit: "%",  scale: 1}
-      - {name: battery_voltage,  addr: 587, unit: "V",  scale: 0.01}
-      - {name: battery_power,    addr: 590, unit: "W",  scale: 1, signed: true}
-      - {name: grid_power,       addr: 625, unit: "W",  scale: 1, signed: true}
-      - {name: load_power,       addr: 653, unit: "W",  scale: 1, signed: true}
-      - {name: pv1_power,        addr: 672, unit: "W",  scale: 1}
-      - {name: pv2_power,        addr: 673, unit: "W",  scale: 1}
-      - {name: pv3_power,        addr: 674, unit: "W",  scale: 1}
-      - {name: grid_frequency,   addr: 609, unit: "Hz", scale: 0.01}
-      - {name: pv_energy_today,  addr: 529, unit: "kWh", scale: 0.1}
+    slave_id: 0                  # WR antwortet (Stand 07.12.2026) nur auf Adresse 0; nach Umstellen am WR auf 1 aendern
+    register_map: config/deye_registers.yaml   # alle Werte, Gruppen, Intervalle, Erklaerungen
 
   shelly_carport:
     type: shelly_http

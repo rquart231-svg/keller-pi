@@ -2,3 +2,4 @@ fastapi>=0.110
 uvicorn>=0.29
 PyMySQL>=1.1
 requests>=2.31
+PyYAML>=6

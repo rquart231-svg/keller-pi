@@ -35,6 +35,7 @@ services:
       MQTT_HOST: mosquitto
     volumes:
       - ./config:/app/config:ro
+      - ./db:/app/db:ro
     devices:
       - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
     depends_on: [mariadb, mosquitto]
@@ -45,6 +46,8 @@ services:
     env_file: .env
     environment:
       DB_HOST: mariadb
+    volumes:
+      - ./config:/app/config:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on: [mariadb]
