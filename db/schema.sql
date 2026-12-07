@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS latest (
   metric  VARCHAR(64) NOT NULL,
   value   DOUBLE      NOT NULL,
   unit    VARCHAR(16) NULL,
-  grp     VARCHAR(32) NULL,
+  grp     VARCHAR(64) NULL,
   ts      DATETIME(3) NOT NULL,
   PRIMARY KEY (source, metric)
 ) ENGINE=InnoDB;

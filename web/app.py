@@ -118,9 +118,9 @@ def summary():
         w.append({"level": "info", "text": f"Akku fast leer ({soc:.0f} %)", "key": "battery_soc",
                   "todo": "Nichts zu tun: der Wechselrichter schaltet auf Netzbezug um."})
     exp_ah = cfg["battery"].get("expected_ah")
-    if exp_ah and g("battery_capacity_ah") and abs(g("battery_capacity_ah") - exp_ah) > 5:
-        w.append({"level": "gelb", "key": "battery_capacity_ah",
-                  "text": f"Akkukapazität im Wechselrichter: {g('battery_capacity_ah'):.0f} Ah, erwartet {exp_ah} Ah",
+    if exp_ah and g("x_settings_battery_capacity") and abs(g("x_settings_battery_capacity") - exp_ah) > 5:
+        w.append({"level": "gelb", "key": "x_settings_battery_capacity",
+                  "text": f"Akkukapazität im Wechselrichter: {g('x_settings_battery_capacity'):.0f} Ah, erwartet {exp_ah} Ah",
                   "todo": "Am Display unter Batterie-Einstellungen 'Batt Capacity' prüfen (mit Installateur/Handbuch)."})
     for n in range(1, 21):
         hi, lo = g(f"module{n}_cell_v_max"), g(f"module{n}_cell_v_min")

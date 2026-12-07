@@ -44,7 +44,7 @@ groups:
       - {key: battery_voltage, label: "Akku-Spannung", addr: 587, scale: 0.01, unit: V, help: "Gesamtspannung des 48-V-Akkus, typ. 48–56 V."}
       - {key: battery_current, label: "Akku-Strom", addr: 591, signed: true, scale: 0.01, unit: A, help: "Plus = Entladen, minus = Laden."}
       - {key: battery_temp, label: "Akku-Temperatur", addr: 586, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Vom Wechselrichter gemessene Akkutemperatur."}
-      - {key: battery_capacity_ah, label: "Kapazität (korrigiert)", addr: 592, unit: Ah, history: false, help: "Vom Wechselrichter angenommene Akkukapazität."}
+      - {key: battery_capacity_ah, label: "Kapazität (Reg. 592, berechnet)", addr: 592, unit: Ah, history: false, help: "Vom Wechselrichter intern berechneter Kapazitätswert. Nicht die Einstellung! Die eingestellte Kapazität steht unter Alle Werte → Akku-Einstellungen."}
 
   - id: bms
     title: Akku-BMS
@@ -278,11 +278,12 @@ extra_groups:
     history: false
     help: Register 13
   - key: x_info_device_mppts
-    label: Gerät MPPTs
+    label: 'MPPTs / Phasen (hex: 0x0203 = 2 MPPT, 3 Phasen)'
     addr: 22
     unit: ''
     history: false
     help: Register 22
+    format: hex
   - key: x_info_device_self_check
     label: Gerät Self-check
     addr: 36
@@ -349,11 +350,11 @@ extra_groups:
     history: false
     help: Register 101 · Einstellung (nur angezeigt, nicht änderbar)
   - key: x_settings_battery_capacity
-    label: Akku Kapazität
+    label: Akkukapazität (Einstellung)
     addr: 102
     unit: Ah
     history: false
-    help: Register 102 · Einstellung (nur angezeigt, nicht änderbar)
+    help: 'Am Wechselrichter eingestellte Akkukapazität. Soll: 400 Ah (4 × 100 Ah). Register 102 · Einstellung (nur angezeigt, nicht änderbar)'
   - key: x_settings_battery_empty
     label: Akku leer
     addr: 103
@@ -1115,7 +1116,8 @@ extra_groups:
     scale: 0.1
     unit: '%'
     history: false
-    help: Register 621
+    help: Leistungsfaktor am Netzanschluss. Minus = Einspeisung. Register 621
+    signed: true
 - id: x_generator_smartload_microinverter
   title: Generator / Smart Load
   icon: 🔧
@@ -1180,90 +1182,3 @@ extra_groups:
     unit: W
     history: false
     help: Register 667/671
-- id: x_pv
-  title: Photovoltaik (mehr)
-  icon: ☀️
-  interval: 300
-  extra: true
-  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
-  items:
-  - key: x_pv_pv5_voltage
-    label: PV5 Spannung
-    addr: 719
-    scale: 0.1
-    unit: V
-    history: false
-    help: Register 719
-  - key: x_pv_pv6_voltage
-    label: PV6 Spannung
-    addr: 720
-    scale: 0.1
-    unit: V
-    history: false
-    help: Register 720
-  - key: x_pv_pv7_voltage
-    label: PV7 Spannung
-    addr: 721
-    scale: 0.1
-    unit: V
-    history: false
-    help: Register 721
-  - key: x_pv_pv8_voltage
-    label: PV8 Spannung
-    addr: 722
-    scale: 0.1
-    unit: V
-    history: false
-    help: Register 722
-  - key: x_pv_pv5_current
-    label: PV5 Strom
-    addr: 723
-    scale: 0.1
-    unit: A
-    history: false
-    help: Register 723
-  - key: x_pv_pv6_current
-    label: PV6 Strom
-    addr: 724
-    scale: 0.1
-    unit: A
-    history: false
-    help: Register 724
-  - key: x_pv_pv7_current
-    label: PV7 Strom
-    addr: 725
-    scale: 0.1
-    unit: A
-    history: false
-    help: Register 725
-  - key: x_pv_pv8_current
-    label: PV8 Strom
-    addr: 726
-    scale: 0.1
-    unit: A
-    history: false
-    help: Register 726
-  - key: x_pv_pv5_power
-    label: PV5 Leistung
-    addr: 727
-    unit: W
-    history: false
-    help: Register 727
-  - key: x_pv_pv6_power
-    label: PV6 Leistung
-    addr: 728
-    unit: W
-    history: false
-    help: Register 728
-  - key: x_pv_pv7_power
-    label: PV7 Leistung
-    addr: 729
-    unit: W
-    history: false
-    help: Register 729
-  - key: x_pv_pv8_power
-    label: PV8 Leistung
-    addr: 730
-    unit: W
-    history: false
-    help: Register 730

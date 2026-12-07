@@ -38,6 +38,7 @@ def migrate(conn):
         for stmt in sql.split(";"):
             if "CREATE TABLE" in stmt:
                 cur.execute(stmt)
+        cur.execute("ALTER TABLE latest MODIFY grp VARCHAR(64) NULL")  # alte Installationen: war 32
 
 
 def sync_events(conn, name, active):
