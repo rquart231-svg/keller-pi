@@ -69,6 +69,11 @@ class Source:
         for t in self.tasks:
             t["blocks"] = _blocks([a for _, rs in t["items"] for a in rs])
         self.meta = {i["key"]: i for t in self.tasks for i, _ in t["items"]}
+        # Abgeleiteter Wert fuer Automationen (z. B. Kellerluefter): 0 normal, 1 warm, 2 heiss/Drosselung
+        self.temp_warm = cfg.get("temp_warm_c", 65)
+        self.temp_hot = cfg.get("temp_hot_c", 75)
+        self.meta["temp_status"] = {"key": "temp_status", "label": "Temperatur-Status Wechselrichter", "ha": True,
+                                    "lookup": {0: "normal", 1: "warm", 2: "heiß (Drosselung)"}}
 
     def _read_block(self, start, count):
         if not self.client.connected:
@@ -104,6 +109,21 @@ class Source:
                 if all(r in mem for r in regs):
                     out.append((item["key"], round(decode(item, [mem[r] for r in regs]), 4),
                                 item.get("unit"), t["id"]))
+        temps = {k: v for k, v, _, _ in out if k in ("temp_dc", "temp_ac")}
+        if temps:
+            t = max(temps.values())
+            level = 2 if t >= self.temp_hot else 1 if t >= self.temp_warm else 0
+            out.append(("temp_status", level, "", "temps"))
+            if self.active is None:
+                self.active = {}
+            self.active.pop("temp:warm", None)
+            self.active.pop("temp:hot", None)
+            if level == 2:
+                self.active["temp:hot"] = ("rot", f"Wechselrichter heiß ({t:.0f} °C), drosselt die Leistung",
+                                           "Kellerlüftung einschalten / Tür öffnen. Später automatisch per Lüfter.")
+            elif level == 1:
+                self.active["temp:warm"] = ("gelb", f"Wechselrichter warm ({t:.0f} °C)",
+                                            "Lüftung im Auge behalten. Ab %d °C beginnt die Drosselung." % self.temp_hot)
         return out
 
     def _update_codes(self, item, regs):

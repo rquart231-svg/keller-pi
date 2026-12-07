@@ -10,6 +10,8 @@ sources:
     baudrate: 9600
     slave_id: 0                  # WR antwortet (Stand 07.12.2026) nur auf Adresse 0; nach Umstellen am WR auf 1 aendern
     register_map: config/deye_registers.yaml   # alle Werte, Gruppen, Intervalle, Erklaerungen
+    temp_warm_c: 65              # ab hier "warm" (gelb)
+    temp_hot_c: 75               # ab hier "heiß": Deye drosselt, Meldung rot, temp_status=2 (für Lüfter-Automation)
 
   shelly_carport:
     type: shelly_http

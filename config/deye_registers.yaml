@@ -137,7 +137,7 @@ groups:
     items:
       - {key: temp_dc, label: "WR innen (DC-Seite)", addr: 540, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Temperatur der Gleichstrom-Elektronik / Kühlkörper."}
       - {key: temp_ac, label: "WR innen (AC-Seite)", addr: 541, offset: 1000, scale: 0.1, unit: "°C", ha: true, help: "Temperatur der Wechselstrom-Elektronik."}
-      - {key: temp_battery, label: "Akku", addr: 586, offset: 1000, scale: 0.1, unit: "°C"}
+      - {key: temp_battery, label: "Akku", addr: 586, offset: 1000, scale: 0.1, unit: "°C", ha: true}
 
   - id: energy
     title: Energie

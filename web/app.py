@@ -102,10 +102,6 @@ def summary():
         w.append({"level": "rot" if g("device_state") == 4 else "gelb", "key": "device_state",
                   "text": "Wechselrichter meldet " + ("Fehler" if g("device_state") == 4 else "Warnung"),
                   "todo": "Display am Wechselrichter ansehen und Code notieren."})
-    for k, name in (("temp_dc", "Kühlkörper"), ("temp_ac", "Wechselrichter")):
-        if g(k) and g(k) >= warn["temp_inverter_c"]:
-            w.append({"level": "gelb", "text": f"{name} warm: {g(k):.0f} °C", "key": k,
-                      "todo": "Lüftung im Keller prüfen, nichts vor den Wechselrichter stellen."})
     if g("battery_temp") is not None:
         if g("battery_temp") >= warn["temp_battery_c"]:
             w.append({"level": "gelb", "text": f"Akku warm: {g('battery_temp'):.0f} °C", "key": "battery_temp",
