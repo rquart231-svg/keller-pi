@@ -6,7 +6,8 @@ Zentrale Steuerung im Keller auf einem Raspberry Pi 4 (Raspberry Pi OS Lite 64-b
 |---|---|
 | `homeassistant` | Reolink RLC-510A, Govee/LED, Shelly, HomeKit-Bridge (ersetzt Homebridge) |
 | `mariadb` | Historische Messwerte (MySQL-kompatibel) |
-| `collector` | Eigenes Python-Tool: liest Quellen (Deye per Modbus RTU, später Shelly, Temperatur/Feuchte) und schreibt in die DB |
+| `collector` | Eigenes Python-Tool: liest Quellen (Deye per Modbus RTU, später Shelly, Temperatur/Feuchte), schreibt in die DB und meldet per MQTT an Home Assistant. Einziger Prozess am RS485-Port. |
+| `mosquitto` | MQTT-Broker zwischen Sammler und Home Assistant |
 | `web` | Eigene responsive Web-App (FastAPI), für Safari auf dem iPhone („Zum Home-Bildschirm“) |
 | `caddy` | Webserver/Reverse-Proxy vor Web-App und Home Assistant |
 

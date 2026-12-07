@@ -17,16 +17,26 @@ services:
       - "127.0.0.1:3306:3306"   # nur lokal, nicht im Netz
     restart: unless-stopped
 
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "127.0.0.1:1883:1883"   # HA (host-Netz) und Sammler erreichen ihn lokal
+    volumes:
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./data/mosquitto:/mosquitto/data
+    restart: unless-stopped
+
   collector:
     build: ./collector
     env_file: .env
     environment:
       DB_HOST: mariadb
+      MQTT_HOST: mosquitto
     volumes:
       - ./config:/app/config:ro
     devices:
       - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
-    depends_on: [mariadb]
+    depends_on: [mariadb, mosquitto]
     restart: unless-stopped
 
   web:

@@ -1,4 +1,8 @@
-"""Sammler: liest alle aktiven Quellen aus config/sources.yaml und schreibt in MariaDB."""
+"""Sammler: liest alle aktiven Quellen aus config/sources.yaml, schreibt in MariaDB
+und meldet die Werte per MQTT an Home Assistant.
+
+Der Sammler ist der EINZIGE Prozess am RS485-Port. Home Assistant liest den Deye
+nicht selbst, sondern bekommt die Werte ueber MQTT (sonst stoeren sich beide am Bus)."""
 import logging
 import os
 import time
@@ -6,6 +10,8 @@ from datetime import datetime
 
 import pymysql
 import yaml
+
+import mqtt
 
 import sources
 
@@ -26,6 +32,7 @@ def main():
     active = {n: sources.load(n, c) for n, c in cfg.items() if c.get("enabled")}
     due = {n: 0.0 for n in active}
     conn = db()
+    bus = mqtt.Publisher()
     log.info("Aktive Quellen: %s", ", ".join(active) or "keine")
     while True:
         now = time.time()
@@ -42,6 +49,7 @@ def main():
                         "INSERT INTO measurements (ts, source, metric, value, unit) VALUES (%s,%s,%s,%s,%s)",
                         [(ts, name, m, v, u) for m, v, u in rows if v is not None],
                     )
+                bus.publish(name, rows)
             except Exception as e:  # eine Quelle darf die anderen nicht stoppen
                 log.warning("%s: %s", name, e)
         time.sleep(1)
