@@ -1,0 +1,34 @@
+# Jede Quelle: type = Modulname in collector/sources/, interval in Sekunden.
+sources:
+  deye:
+    type: deye_modbus
+    enabled: true
+    interval: 10
+    port: /dev/ttyUSB0
+    baudrate: 9600
+    slave_id: 1
+    # Deye 3-Phasen-Hybrid (SG0xLP3), Holding-Register, Funktion 03.
+    # Adressen aus der verbreiteten Deye-3P-Registerliste: vor Nutzung am 16K pruefen!
+    registers:
+      - {name: battery_soc,      addr: 588, unit: "%",  scale: 1}
+      - {name: battery_voltage,  addr: 587, unit: "V",  scale: 0.01}
+      - {name: battery_power,    addr: 590, unit: "W",  scale: 1, signed: true}
+      - {name: grid_power,       addr: 625, unit: "W",  scale: 1, signed: true}
+      - {name: load_power,       addr: 653, unit: "W",  scale: 1, signed: true}
+      - {name: pv1_power,        addr: 672, unit: "W",  scale: 1}
+      - {name: pv2_power,        addr: 673, unit: "W",  scale: 1}
+      - {name: pv3_power,        addr: 674, unit: "W",  scale: 1}
+      - {name: grid_frequency,   addr: 609, unit: "Hz", scale: 0.01}
+      - {name: pv_energy_today,  addr: 529, unit: "kWh", scale: 0.1}
+
+  shelly_carport:
+    type: shelly_http
+    enabled: false          # spaeter: IP eintragen
+    interval: 30
+    host: 192.168.178.0
+
+  # Beispiel fuer spaetere Sensoren (DS18B20 / DHT22 / BME280 an GPIO)
+  # keller_klima:
+  #   type: bme280
+  #   enabled: false
+  #   interval: 60

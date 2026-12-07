@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Keller">
+<link rel="manifest" href="manifest.json">
+<title>Keller</title>
+<style>
+  body{margin:0;font:16px -apple-system,system-ui,sans-serif;background:#111;color:#eee;padding:env(safe-area-inset-top) 16px 24px}
+  h1{font-size:22px} h2{font-size:15px;color:#999;text-transform:uppercase;margin-top:24px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .tile{background:#1e1e1e;border-radius:14px;padding:14px}
+  .tile b{display:block;font-size:24px;margin-top:4px}
+  button.tile{color:inherit;border:0;text-align:left;font:inherit}
+  button.on{background:#2d4a2d}
+</style>
+</head>
+<body>
+<h1>Keller</h1>
+<h2>Energie</h2><div class="grid" id="vals"></div>
+<h2>Schalten</h2><div class="grid" id="devs"></div>
+<script>
+const LABELS={pv1_power:"PV 1",pv2_power:"PV 2",pv3_power:"PV 3",battery_soc:"Speicher",
+  battery_power:"Speicher-Leistung",grid_power:"Netz",load_power:"Verbrauch",pv_energy_today:"PV heute"};
+async function load(){
+  const v=await (await fetch("api/latest")).json();
+  vals.innerHTML=v.map(x=>`<div class="tile">${LABELS[x.metric]||x.source+" "+x.metric}<b>${(+x.value).toLocaleString("de-DE",{maximumFractionDigits:1})} ${x.unit||""}</b></div>`).join("");
+  try{
+    const d=await (await fetch("api/devices")).json();
+    devs.innerHTML=d.map(x=>`<button class="tile ${x.state==="on"?"on":""}" onclick="tog('${x.entity_id}')">${x.name}<b>${x.state==="on"?"an":"aus"}</b></button>`).join("");
+  }catch(e){devs.textContent="Home Assistant nicht erreichbar";}
+}
+async function tog(id){await fetch(`api/devices/${id}/toggle`,{method:"POST"});setTimeout(load,500);}
+load();setInterval(load,10000);
+</script>
+</body>
+</html>

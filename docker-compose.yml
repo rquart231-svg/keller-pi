@@ -1,0 +1,51 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    network_mode: host          # nötig für HomeKit, Govee-LAN, Discovery
+    volumes:
+      - ./data/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    restart: unless-stopped
+
+  mariadb:
+    image: mariadb:11
+    env_file: .env
+    volumes:
+      - ./data/mariadb:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "127.0.0.1:3306:3306"   # nur lokal, nicht im Netz
+    restart: unless-stopped
+
+  collector:
+    build: ./collector
+    env_file: .env
+    environment:
+      DB_HOST: mariadb
+    volumes:
+      - ./config:/app/config:ro
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
+    depends_on: [mariadb]
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    env_file: .env
+    environment:
+      DB_HOST: mariadb
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: [mariadb]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: [web]
+    restart: unless-stopped
