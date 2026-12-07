@@ -15,7 +15,10 @@ class Source:
     def _read_reg(self, addr):
         if not self.client.connected:
             self.client.connect()
-        rr = self.client.read_holding_registers(addr, count=1, slave=self.slave)
+        try:  # pymodbus >= 3.10 heisst der Parameter device_id, aeltere Versionen slave
+            rr = self.client.read_holding_registers(addr, count=1, device_id=self.slave)
+        except TypeError:
+            rr = self.client.read_holding_registers(addr, count=1, slave=self.slave)
         if rr.isError():
             raise IOError(f"Modbus-Fehler bei Register {addr}: {rr}")
         return rr.registers[0]
