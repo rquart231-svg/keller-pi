@@ -1,3 +1,7 @@
+{
+	default_sni 192.168.178.63   # sonst schlaegt HTTPS per IP fehl (kein SNI)
+}
+
 # Nur im Heimnetz/VPN erreichbar. "tls internal" = eigenes Zertifikat.
 keller-pi.local, 192.168.178.63 {
 	tls internal
