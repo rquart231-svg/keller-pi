@@ -10,3 +10,17 @@ keller-pi.local, 192.168.178.63 {
 	}
 	reverse_proxy web:8000
 }
+
+# Port 80: Stammzertifikat zum Installieren (iPhone/PC), sonst weiter zu HTTPS.
+http://192.168.178.63, http://keller-pi.local {
+	handle /zertifikat {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=keller-pi-ca.crt"
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

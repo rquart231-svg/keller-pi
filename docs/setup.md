@@ -41,3 +41,11 @@ Web-App: `https://keller-pi.local` → in Safari „Teilen → Zum Home-Bildschi
 - Umzug auf USB-SSD (SD-Karte verschleißt durch die Datenbank).
 - VPN: WireGuard in der Fritzbox für Zugriff von unterwegs.
 - Deye-Datalogger in der Fritzbox vom Internet sperren, sobald die Werte im Pi stimmen.
+
+## Zertifikatswarnung abschalten (eigene Zertifizierungsstelle)
+Caddy erzeugt eine eigene lokale CA ("Caddy Local Authority"). Ihr Stammzertifikat gibt es unter
+http://192.168.178.63/zertifikat (nur im Heimnetz).
+- iPhone: Link in Safari öffnen → "Zulassen" → Einstellungen → "Profil geladen" → Installieren →
+  Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → "Caddy Local Authority" einschalten.
+- Windows: Datei öffnen → Zertifikat installieren → Lokaler Computer → "Vertrauenswürdige Stammzertifizierungsstellen".
+Das Stammzertifikat gilt 10 Jahre; die Serverzertifikate erneuert Caddy selbst.
