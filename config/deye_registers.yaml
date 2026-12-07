@@ -174,7 +174,7 @@ groups:
 # Einzelne Akkumodule (Deye SE-G5.1 Pro-B). Ob der Wechselrichter diese Register befüllt, hängt von
 # BMS und Firmware ab; liefert ein Modul nur Nullen, blendet die App es aus.
 modules:
-  enabled: true
+  enabled: false  # WR liefert keine Moduldaten (keine Antwort, 8 s Timeout)
   count: 4
   base: 10032       # Modul 1, je Modul +38
   stride: 38
