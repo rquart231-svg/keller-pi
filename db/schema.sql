@@ -29,3 +29,17 @@ CREATE TABLE IF NOT EXISTS latest (
   ts      DATETIME(3) NOT NULL,
   PRIMARY KEY (source, metric)
 ) ENGINE=InnoDB;
+
+-- Ereignis-Historie: jede Warnung / jeder Fehler mit Beginn und Ende (ended NULL = noch aktiv)
+CREATE TABLE IF NOT EXISTS events (
+  id      BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  source  VARCHAR(64)  NOT NULL,
+  code    VARCHAR(64)  NOT NULL,
+  level   VARCHAR(16)  NOT NULL,
+  text    VARCHAR(255) NOT NULL,
+  todo    VARCHAR(255) NULL,
+  started DATETIME(3)  NOT NULL,
+  ended   DATETIME(3)  NULL,
+  INDEX idx_open (ended, source),
+  INDEX idx_started (started)
+) ENGINE=InnoDB

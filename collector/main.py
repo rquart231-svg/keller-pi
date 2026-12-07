@@ -40,6 +40,23 @@ def migrate(conn):
                 cur.execute(stmt)
 
 
+def sync_events(conn, name, active):
+    """Vergleicht aktive Codes mit offenen Ereignissen: neue eintragen, behobene schliessen."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, code FROM events WHERE source=%s AND ended IS NULL", (name,))
+        open_ = {code: i for i, code in cur.fetchall()}
+        now = datetime.now()
+        for code, (level, text, todo) in active.items():
+            if code not in open_:
+                log.warning("Ereignis %s: %s", name, text)
+                cur.execute("INSERT INTO events (source, code, level, text, todo, started) VALUES (%s,%s,%s,%s,%s,%s)",
+                            (name, code, level, text, todo, now))
+        for code, i in open_.items():
+            if code not in active:
+                log.info("Ereignis beendet %s: %s", name, code)
+                cur.execute("UPDATE events SET ended=%s WHERE id=%s", (now, i))
+
+
 def main():
     cfg = yaml.safe_load(open("config/sources.yaml"))
     history_every = cfg.get("history_every", 60)
@@ -85,6 +102,8 @@ def main():
                 ha_rows = [(m, v, u) for m, v, u, g in rows
                            if not meta or meta.get(m, {}).get("ha")]
                 bus.publish(name, ha_rows)
+                if getattr(src, "active", None) is not None:
+                    sync_events(conn, name, src.active)
             except Exception as e:  # eine Quelle darf die anderen nicht stoppen
                 log.warning("%s: %s", name, e)
         time.sleep(1)

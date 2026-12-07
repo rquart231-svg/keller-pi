@@ -49,7 +49,8 @@ def schema():
     rm = regmap()
     groups = [{k: g.get(k) for k in ("id", "title", "icon", "intro", "interval")} |
               {"items": [{k: i.get(k) for k in ("key", "label", "unit", "help", "lookup", "format")} for i in g["items"]]}
-              for g in rm["groups"]]
+              | {"extra": bool(g.get("extra"))}
+              for g in rm["groups"] + (rm.get("extra_groups") or [])]
     m = rm.get("modules") or {}
     modules = None
     if m.get("enabled"):
@@ -93,35 +94,71 @@ def summary():
         else:
             out["battery_eta"] = {"mode": "ruhe"}
     out["battery_kwh"] = round(soc / 100 * cap, 1) if soc is not None else None
-    # Warnungen
+    # Meldungen in drei Stufen: rot = Handeln nötig, gelb = beobachten, info = Hinweis. Jede mit "todo".
     w, warn = [], cfg["warn"]
-    if g("device_state") not in (None, 2):
-        w.append({"level": "rot", "text": "Wechselrichter meldet Zustand ≠ Normal", "key": "device_state"})
-    for k, t in (("alarm", "Wechselrichter-Warnung aktiv"), ("fault", "Wechselrichter-Fehlercode aktiv"),
-                 ("bms_alarm", "Akku-BMS meldet eine Warnung"), ("bms_fault", "Akku-BMS meldet einen Fehler")):
-        if g(k):
-            w.append({"level": "rot" if "fault" in k else "gelb", "text": f"{t} (Code {int(g(k))})", "key": k})
-    for k in ("temp_dc", "temp_ac"):
+    for e in open_events():
+        w.append({"level": e["level"], "text": e["text"], "todo": e["todo"], "since": e["started"].isoformat(), "key": None})
+    if g("device_state") in (3, 4) and not w:
+        w.append({"level": "rot" if g("device_state") == 4 else "gelb", "key": "device_state",
+                  "text": "Wechselrichter meldet " + ("Fehler" if g("device_state") == 4 else "Warnung"),
+                  "todo": "Display am Wechselrichter ansehen und Code notieren."})
+    for k, name in (("temp_dc", "Kühlkörper"), ("temp_ac", "Wechselrichter")):
         if g(k) and g(k) >= warn["temp_inverter_c"]:
-            w.append({"level": "gelb", "text": f"Wechselrichter warm: {g(k):.0f} °C", "key": k})
-    if g("battery_temp") and g("battery_temp") >= warn["temp_battery_c"]:
-        w.append({"level": "gelb", "text": f"Akku warm: {g('battery_temp'):.0f} °C", "key": "battery_temp"})
+            w.append({"level": "gelb", "text": f"{name} warm: {g(k):.0f} °C", "key": k,
+                      "todo": "Lüftung im Keller prüfen, nichts vor den Wechselrichter stellen."})
+    if g("battery_temp") is not None:
+        if g("battery_temp") >= warn["temp_battery_c"]:
+            w.append({"level": "gelb", "text": f"Akku warm: {g('battery_temp'):.0f} °C", "key": "battery_temp",
+                      "todo": "Raumtemperatur prüfen. Über 50 °C drosselt der Akku."})
+        elif g("battery_temp") <= warn.get("temp_battery_min_c", 5):
+            w.append({"level": "gelb", "text": f"Akku kalt: {g('battery_temp'):.0f} °C", "key": "battery_temp",
+                      "todo": "Unter 5 °C lädt der Akku nur langsam oder gar nicht. Keller frostfrei halten."})
     for ph in (1, 2, 3):
         v = g(f"grid_l{ph}_voltage")
         if v and not warn["grid_voltage_min"] <= v <= warn["grid_voltage_max"]:
-            w.append({"level": "gelb", "text": f"Netzspannung L{ph} ungewöhnlich: {v:.0f} V", "key": f"grid_l{ph}_voltage"})
+            w.append({"level": "gelb", "text": f"Netzspannung L{ph} ungewöhnlich: {v:.0f} V", "key": f"grid_l{ph}_voltage",
+                      "todo": "Meist kurzzeitig. Bleibt es, Netzbetreiber informieren."})
+    if soc is not None and soc <= min_soc + 2 and (bp or 0) >= 0:
+        w.append({"level": "info", "text": f"Akku fast leer ({soc:.0f} %)", "key": "battery_soc",
+                  "todo": "Nichts zu tun: der Wechselrichter schaltet auf Netzbezug um."})
+    exp_ah = cfg["battery"].get("expected_ah")
+    if exp_ah and g("battery_capacity_ah") and abs(g("battery_capacity_ah") - exp_ah) > 5:
+        w.append({"level": "gelb", "key": "battery_capacity_ah",
+                  "text": f"Akkukapazität im Wechselrichter: {g('battery_capacity_ah'):.0f} Ah, erwartet {exp_ah} Ah",
+                  "todo": "Am Display unter Batterie-Einstellungen 'Batt Capacity' prüfen (mit Installateur/Handbuch)."})
     for n in range(1, 21):
         hi, lo = g(f"module{n}_cell_v_max"), g(f"module{n}_cell_v_min")
         if hi and lo and hi - lo >= warn["cell_imbalance_v"]:
-            w.append({"level": "gelb", "text": f"Akkumodul {n}: Zellen ungleich ({(hi-lo)*1000:.0f} mV)", "key": f"module{n}_cell_v_max"})
+            w.append({"level": "gelb", "text": f"Akkumodul {n}: Zellen ungleich ({(hi-lo)*1000:.0f} mV)",
+                      "key": f"module{n}_cell_v_max", "todo": "Akku einmal voll laden lassen (Ausgleich)."})
     ages = [r["ts"] for r in latest_values().values()]
     if ages:
         from datetime import datetime
         age = (datetime.now() - max(ages)).total_seconds()
         if age > 120:
-            w.append({"level": "rot", "text": f"Keine neuen Daten seit {int(age // 60)} Minuten (Sammler/Kabel prüfen)", "key": None})
+            w.append({"level": "rot", "text": f"Keine neuen Daten seit {int(age // 60)} Minuten", "key": None,
+                      "todo": "RS485-Kabel am Wechselrichter und Pi prüfen, ggf. Pi neu starten."})
+    order = {"rot": 0, "gelb": 1, "info": 2}
+    w.sort(key=lambda x: order.get(x["level"], 3))
     out["warnings"] = w
     return out
+
+
+def open_events():
+    with db() as c, c.cursor() as cur:
+        cur.execute("SELECT code, level, text, todo, started FROM events WHERE source=%s AND ended IS NULL "
+                    "ORDER BY started DESC", (SOURCE,))
+        return cur.fetchall()
+
+
+@app.get("/api/events")
+def events(limit: int = 200):
+    """Ereignis-Historie (neueste zuerst)."""
+    with db() as c, c.cursor() as cur:
+        cur.execute("SELECT code, level, text, todo, started, ended FROM events WHERE source=%s "
+                    "ORDER BY started DESC LIMIT %s", (SOURCE, min(limit, 1000)))
+        return [{**r, "started": r["started"].isoformat(), "ended": r["ended"] and r["ended"].isoformat()}
+                for r in cur.fetchall()]
 
 
 @app.get("/api/history")

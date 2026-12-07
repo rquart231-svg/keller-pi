@@ -16,10 +16,10 @@ MAX_GAP = 12     # kleine Lücken mitlesen statt zwei Anfragen
 
 def _regs_of(item, base=0):
     a = base + item.get("addr", item.get("pos", 0))
-    regs = [a]
-    if item.get("words", 1) == 2:
-        regs.append(item.get("hi", a + 1) if base == 0 else a + 1)
-    return regs
+    n = item.get("words", 1)
+    if n == 2:
+        return [a, item.get("hi", a + 1) if base == 0 else a + 1]
+    return [a + k for k in range(n)]
 
 
 def _blocks(addrs):
@@ -35,8 +35,7 @@ def _blocks(addrs):
 
 
 def decode(item, regs):
-    lo = regs[0]
-    raw = lo if len(regs) == 1 else lo | (regs[1] << 16)
+    raw = sum(r << (16 * k) for k, r in enumerate(regs))  # unteres Wort zuerst
     bits = 16 * len(regs)
     if item.get("signed") and raw >= 1 << (bits - 1):
         raw -= 1 << bits
@@ -56,7 +55,9 @@ class Source:
         regmap = yaml.safe_load(open(cfg.get("register_map", "config/deye_registers.yaml")))
         # Jede Gruppe (und jedes Akkumodul) wird zu einer Lese-Aufgabe mit eigenem Intervall
         self.tasks = []
-        for g in regmap["groups"]:
+        self.codes = regmap.get("codes") or {}
+        self.active = None   # aktive Warnungen/Fehler: {id: (stufe, text, was_tun)}, None = noch nie gelesen
+        for g in regmap["groups"] + (regmap.get("extra_groups") or []):
             items = [(i, _regs_of(i)) for i in g["items"]]
             self.tasks.append({"id": g["id"], "interval": g.get("interval", 10), "items": items, "due": 0})
         m = regmap.get("modules") or {}
@@ -98,7 +99,28 @@ class Source:
                 log.warning("Gruppe %s: %s", t["id"], e)
                 continue
             for item, regs in t["items"]:
+                if item.get("codes") and all(r in mem for r in regs):
+                    self._update_codes(item, [mem[r] for r in regs])
                 if all(r in mem for r in regs):
                     out.append((item["key"], round(decode(item, [mem[r] for r in regs]), 4),
                                 item.get("unit"), t["id"]))
         return out
+
+    def _update_codes(self, item, regs):
+        """Zerlegt ein Warn-/Fehlerregister in einzelne Bits und uebersetzt sie in Klartext."""
+        kind = item["codes"]                 # z. B. "alarm" oder "fault"
+        table = self.codes.get(kind, {})
+        level = table.get("level", "gelb")
+        prefix = table.get("prefix", "")
+        raw = sum(r << (16 * k) for k, r in enumerate(regs))
+        if self.active is None:
+            self.active = {}
+        for cid in [c for c in self.active if c.startswith(kind + ":")]:
+            del self.active[cid]
+        bit = 0
+        while raw >> bit:
+            if raw >> bit & 1:
+                code, text, todo = (table.get("bits", {}).get(bit) or
+                                    [f"{prefix}{bit + 1:02d}", "Code ohne Beschreibung", "Im Handbuch nachschlagen."])
+                self.active[f"{kind}:{bit}"] = (level, f"{code} {text}", todo)
+            bit += 1

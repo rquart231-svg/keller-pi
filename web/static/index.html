@@ -38,7 +38,16 @@ h1{font-size:26px;margin:0;font-weight:800;letter-spacing:-.02em}
 .warn{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
 .warn:first-of-type{border-top:0;padding-top:0}
 .warn .b{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
-.warn.rot .b{background:var(--red)} .warn.gelb .b{background:var(--yellow)}
+.warn.rot .b{background:var(--red)} .warn.gelb .b{background:var(--yellow)} .warn.info .b{background:var(--load)}
+.warn .todo{display:block;color:var(--dim);font-size:13.5px;margin-top:2px}
+.warn .since{display:block;color:var(--dim);font-size:12px}
+.status{font-weight:700;font-size:17px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.status.rot{color:var(--red)} .status.gelb{color:var(--yellow)}
+.lvl{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);margin:10px 0 2px}
+.search{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);margin:0 0 10px}
+.sec{font-weight:650;margin:14px 4px 6px}
+.ev{padding:9px 0;border-top:1px solid var(--line)} .ev:first-child{border-top:0}
+.ev .t{color:var(--dim);font-size:12.5px}
 /* Energiefluss */
 .flow svg{width:100%;height:auto;display:block}
 .flow .node circle{fill:var(--card2);stroke-width:3}
@@ -147,8 +156,12 @@ function flowSVG(f){
 function hours(h){if(h==null)return"–";if(h>=48)return fmt(h/24,0)+" Tage";const H=Math.floor(h),M=Math.round((h-H)*60);return H+" h "+String(M).padStart(2,"0")+" min"}
 async function renderHome(){
   const s=SUM, f=s.flow, t=s.today, e=s.battery_eta;
-  const warn=s.warnings.length?s.warnings.map(w=>`<div class="warn ${w.level}"><span class="b"></span><span>${esc(w.text)}</span></div>`).join("")
-    :`<div class="ok"><span>✓</span><span>Alles in Ordnung. Keine Warnungen.</span></div>`;
+  const W=s.warnings, red=W.filter(w=>w.level=="rot"), yel=W.filter(w=>w.level=="gelb"), inf=W.filter(w=>w.level=="info");
+  const wl=w=>`<div class="warn ${w.level}"><span class="b"></span><span>${esc(w.text)}${w.todo?`<span class="todo">→ ${esc(w.todo)}</span>`:""}${w.since?`<span class="since">seit ${new Date(w.since).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</span></div>`;
+  const block=(t,a)=>a.length?`<div class="lvl">${t}</div>${a.map(wl).join("")}`:"";
+  const warn=red.length?`<div class="status rot">⛔ Handeln nötig</div>${block("Jetzt erledigen",red)}${block("Im Auge behalten",yel)}${block("Hinweise",inf)}`
+    :yel.length?`<div class="status gelb">⚠️ Im Auge behalten</div>${block("Beobachten",yel)}${block("Hinweise",inf)}`
+    :`<div class="ok"><span>✓</span><span>Alles in Ordnung. Nichts zu tun.</span></div>${block("Hinweise",inf)}`;
   const etaTxt=!e?"–":e.mode=="leer"?"reicht noch "+hours(e.hours):e.mode=="voll"?"voll in "+hours(e.hours):"in Ruhe";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   $("#v-home").innerHTML=`
@@ -205,11 +218,15 @@ function valueText(it,raw){
   if(raw==null)return"–";
   if(it.lookup&&it.lookup[raw]!=null)return esc(it.lookup[raw]);
   if(it.format=="hex")return"0x"+Math.round(raw).toString(16).toUpperCase();
+  if(it.format=="time"){const r=Math.round(raw);return String(Math.floor(r/100)).padStart(2,"0")+":"+String(r%100).padStart(2,"0")}
   const d=Math.abs(raw)<10&&raw%1?2:Math.abs(raw)<100&&raw%1?1:0;
   return fmt(raw,d)+(it.unit?`<span class="u">${esc(it.unit)}</span>`:"");
 }
-function renderDetails(){
-  const groups=[...SCHEMA.groups];
+let allQuery="";
+const rowHtml=it=>`<div class="item" data-k="${it.key}"><button aria-expanded="false"><span class="l">${esc(it.label)}</span><span class="r">${valueText(it,(LATEST[it.key]||{}).v)}</span></button>
+     <div class="more">${it.help?esc(it.help):""}<div class="sparkbox"></div></div></div>`;
+async function renderDetails(){
+  const groups=SCHEMA.groups.filter(g=>!g.extra);
   if(SCHEMA.modules){ // nur Module mit Daten zeigen
     for(let n=1;n<=SCHEMA.modules.count;n++){
       const has=SCHEMA.modules.items.some(i=>(LATEST[`module${n}_${i.key}`]||{}).v);
@@ -218,13 +235,32 @@ function renderDetails(){
     }
   }
   detailGroup=detailGroup||groups[0].id;
-  const g=groups.find(x=>x.id==detailGroup)||groups[0];
-  const chips=groups.map(x=>`<button class="chip ${x.id==g.id?"act":""}" data-g="${x.id}">${x.icon||""} ${esc(x.title)}</button>`).join("");
-  const rows=g.items.map(it=>`<div class="item" data-k="${it.key}"><button aria-expanded="false"><span class="l">${esc(it.label)}</span><span class="r">${valueText(it,(LATEST[it.key]||{}).v)}</span></button>
-     <div class="more">${it.help?esc(it.help):""}<div class="sparkbox"></div></div></div>`).join("");
-  $("#v-details").innerHTML=`<div class="chips">${chips}</div><p class="intro">${esc(g.intro||"")}</p><div class="card">${rows}</div>
+  const special=[{id:"events",title:"Ereignisse",icon:"⚠️"},{id:"all",title:"Alle Werte",icon:"🔎"}];
+  const chips=[...groups,...special].map(x=>`<button class="chip ${x.id==detailGroup?"act":""}" data-g="${x.id}">${x.icon||""} ${esc(x.title)}</button>`).join("");
+  let body;
+  if(detailGroup=="events"){
+    let ev=[];try{ev=await api("events?limit=200")}catch(e){}
+    const d=x=>new Date(x).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});
+    body=`<p class="intro">Alle Warnungen und Fehler, die der Wechselrichter und der Akku gemeldet haben, mit Beginn und Ende. Rot = Fehler, gelb = Warnung.</p>
+      <div class="card">${ev.length?ev.map(e=>`<div class="ev warn ${e.level}"><span class="b"></span><span>${esc(e.text)}
+        <span class="t">${d(e.started)} – ${e.ended?d(e.ended):"<b>noch aktiv</b>"}</span>${e.todo?`<span class="todo">→ ${esc(e.todo)}</span>`:""}</span></div>`).join("")
+        :'<p class="muted" style="margin:0">Noch keine Ereignisse. Sobald etwas gemeldet wird, steht es hier mit Uhrzeit.</p>'}</div>`;
+  }else if(detailGroup=="all"){
+    const q=allQuery.trim().toLowerCase();
+    const secs=SCHEMA.groups.map(g=>{const its=g.items.filter(i=>!q||(i.label+" "+i.key+" "+(i.help||"")).toLowerCase().includes(q));
+      return its.length?`<div class="sec">${g.icon||""} ${esc(g.title)}</div><div class="card">${its.map(rowHtml).join("")}</div>`:""}).join("");
+    const n=SCHEMA.groups.reduce((a,g)=>a+g.items.length,0), have=SCHEMA.groups.reduce((a,g)=>a+g.items.filter(i=>LATEST[i.key]).length,0);
+    body=`<p class="intro">Alles, was der Wechselrichter liefert: ${have} von ${n} Werten haben Daten. Einstellungen werden nur angezeigt, nicht verändert.</p>
+      <input class="search" type="search" placeholder="Suchen, z. B. Temperatur, Akku, L2 …" value="${esc(allQuery)}" aria-label="Werte durchsuchen">${secs||'<p class="muted">Nichts gefunden.</p>'}`;
+  }else{
+    const g=groups.find(x=>x.id==detailGroup)||groups[0];
+    body=`<p class="intro">${esc(g.intro||"")}</p><div class="card">${g.items.map(rowHtml).join("")}</div>
     <p class="muted" style="margin:0 4px">Tippe auf einen Wert für Erklärung und 24-Stunden-Verlauf.</p>`;
+  }
+  $("#v-details").innerHTML=`<div class="chips">${chips}</div>${body}`;
   $("#v-details").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{detailGroup=b.dataset.g;renderDetails();window.scrollTo(0,0)});
+  const si=$("#v-details .search");
+  if(si)si.oninput=()=>{allQuery=si.value;const pos=si.selectionStart;renderDetails().then(()=>{const n=$("#v-details .search");n.focus();n.setSelectionRange(pos,pos)})};
   $("#v-details").querySelectorAll(".item button").forEach(b=>b.onclick=async()=>{
     const it=b.parentElement,open=it.classList.toggle("open");b.setAttribute("aria-expanded",open);
     if(open){const k=it.dataset.k,box=it.querySelector(".sparkbox");box.innerHTML='<span class="muted">Lade Verlauf…</span>';
@@ -277,7 +313,7 @@ async function refresh(){
 function render(){if(!SUM)return;if(view=="home")renderHome();else if(view=="details")renderDetails();else if(view=="history")renderHistory();else renderSwitch()}
 (async()=>{SCHEMA=await api("schema");await refresh();render();
   setInterval(async()=>{await refresh();if(view=="home"||view=="details"){ // offene Erklärungen beim Aktualisieren erhalten
-      if(view=="details"&&document.querySelector(".item.open"))return; render()}},10000)})();
+      if(view=="details"&&(document.querySelector(".item.open")||document.activeElement?.classList.contains("search")))return; render()}},10000)})();
 </script>
 </body>
 </html>

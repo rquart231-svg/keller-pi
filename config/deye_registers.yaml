@@ -61,8 +61,8 @@ groups:
       - {key: bms_discharge_limit, label: "Entladestrom-Grenze", addr: 213, unit: A, help: "Aktuell vom BMS erlaubter Entladestrom."}
       - {key: bms_max_charge, label: "Max. Ladestrom", addr: 218, unit: A, history: false}
       - {key: bms_max_discharge, label: "Max. Entladestrom", addr: 219, unit: A, history: false}
-      - {key: bms_alarm, label: "BMS-Warnung", addr: 220, unit: "", history: false, help: "0 = keine Warnung. Andere Zahl = Warncode des BMS."}
-      - {key: bms_fault, label: "BMS-Fehler", addr: 221, unit: "", history: false, help: "0 = kein Fehler."}
+      - {key: bms_alarm, label: "BMS-Warnung", addr: 220, codes: bms_alarm, unit: "", history: false, help: "0 = keine Warnung. Andere Zahl = Warncode des BMS."}
+      - {key: bms_fault, label: "BMS-Fehler", addr: 221, codes: bms_fault, unit: "", history: false, help: "0 = kein Fehler."}
       - {key: bms_type, label: "BMS-Protokoll", addr: 223, unit: "", history: false, lookup: {0: "PYLON (CAN)", 1: Tianbangda, 2: KOK, 3: Keith, 4: Toppai, 5: "Peneng 485", 6: "Jeris 485", 7: "Sunwoda 485"}, help: "Mit welchem Protokoll Akku und Wechselrichter sprechen."}
 
   - id: grid
@@ -126,8 +126,8 @@ groups:
       - {key: inv_frequency, label: "Frequenz", addr: 638, scale: 0.01, unit: Hz}
       - {key: device_state, label: "Betriebszustand", addr: 500, unit: "", ha: true, history: false, lookup: {0: Standby, 1: Selbsttest, 2: Normal, 3: Warnung, 4: Fehler}, help: "Normal = alles in Ordnung."}
       - {key: relay_state, label: "Relais", addr: 552, unit: "", history: false, lookup: {0: Aus, 1: Wechselrichter, 3: Wechselrichter, 4: Netz, 6: Netz, 5: "Wechselrichter + Netz", 7: "Wechselrichter + Netz", 8: Generator}, help: "Welche Quellen gerade zugeschaltet sind."}
-      - {key: alarm, label: "Warnungen", addr: 553, words: 2, unit: "", history: false, help: "0 = keine Warnung."}
-      - {key: fault, label: "Fehlercodes", addr: 555, words: 2, unit: "", history: false, help: "0 = kein Fehler."}
+      - {key: alarm, label: "Warnungen (Bitfeld)", addr: 553, words: 2, unit: "", history: false, codes: alarm, help: "0 = keine Warnung. Aktive Warnungen stehen im Klartext unter Ereignisse."}
+      - {key: fault, label: "Fehlercodes (Bitfeld)", addr: 555, words: 4, unit: "", history: false, codes: fault, help: "0 = kein Fehler. Aktive Fehler stehen im Klartext unter Ereignisse (F-Nummer wie im Display)."}
 
   - id: temps
     title: Temperaturen
@@ -195,3 +195,1075 @@ modules:
     - {key: cell_v_max, label: "Höchste Zellspannung", pos: 22, scale: 0.001, unit: V}
     - {key: cell_v_min, label: "Niedrigste Zellspannung", pos: 23, scale: 0.001, unit: V}
     - {key: cycles, label: "Ladezyklen", pos: 24, unit: ""}
+
+# Warn- und Fehlercodes: Bit-Nummer -> [Code wie im Display, Klartext, was tun]
+# Deye-Fehler: Bit n in 555-558 = Fehler F(n+1). Quelle: Deye-Handbuch SG0xLP3, Fehlertabelle.
+codes:
+  alarm:
+    level: gelb
+    prefix: W
+    bits:
+      1: [W02, "Lüfter gestört", "Lüfter am Wechselrichter auf Staub/Blockade prüfen."]
+      2: [W03, "Netzphase fehlt", "Sicherungen/FI im Zählerschrank prüfen. Bleibt es, Netzbetreiber/Installateur fragen."]
+      3: [W04, "Keine Verbindung zum Smart Meter", "Kabel Smart Meter (Chint) ↔ Wechselrichter COM3 prüfen."]
+      30: [W31, "Akku nicht erkannt", "Akku-Schalter und CAN-Kabel zum Speicher prüfen."]
+      31: [W32, "Parallel-Kommunikation gestört", "Nur bei mehreren Wechselrichtern relevant."]
+  fault:
+    level: rot
+    prefix: F
+    bits:
+      0: [F01, "DC-Eingang verpolt", "Sofort Installateur: PV-Stecker falsch herum."]
+      6: [F07, "DC/DC-Sanftanlauf fehlgeschlagen", "Akku-Schalter aus/ein. Wiederholt: Installateur."]
+      9: [F10, "Hilfsnetzteil gestört", "Wechselrichter neu starten. Wiederholt: Service."]
+      12: [F13, "Betriebsmodus geändert", "Meist harmlos nach Einstellungsänderung, verschwindet von selbst."]
+      14: [F15, "AC-Überstrom (Software)", "Große Verbraucher prüfen. Wiederholt: Installateur."]
+      15: [F16, "AC-Fehlerstrom", "Isolation/FI prüfen lassen."]
+      17: [F18, "AC-Überstrom (Hardware)", "Kurzschluss/Überlast am Ausgang prüfen. Wiederholt: Installateur."]
+      18: [F19, "Hardware-Sammelfehler", "Wechselrichter komplett neu starten. Wiederholt: Service."]
+      19: [F20, "DC-Überstrom", "Akku/PV-Verkabelung prüfen lassen."]
+      20: [F21, "DC-Leckstrom", "Isolation der PV-Kabel prüfen lassen."]
+      21: [F22, "Notabschaltung", "Not-Aus/Fernabschaltung prüfen."]
+      22: [F23, "AC-Leckstrom zu hoch", "Isolation prüfen lassen (Feuchtigkeit?)."]
+      23: [F24, "Isolationsfehler PV", "PV-Kabel/Stecker auf Feuchtigkeit/Beschädigung prüfen lassen."]
+      25: [F26, "DC-Zwischenkreis unsymmetrisch", "Neu starten. Wiederholt: Service."]
+      28: [F29, "Parallel-CAN gestört", "Nur bei Parallelbetrieb relevant."]
+      34: [F35, "Kein Netz", "Stromausfall? Sicherungen prüfen. Kommt das Netz zurück, verschwindet der Fehler."]
+      40: [F41, "Parallelsystem gestoppt", "Nur bei Parallelbetrieb relevant."]
+      41: [F42, "Netzspannung außerhalb Grenzen", "Meist kurzzeitig vom Netz. Häuft es sich: Netzbetreiber informieren."]
+      45: [F46, "Akku-Kommunikation gestört", "CAN-Kabel zum Speicher und Akku-Schalter prüfen."]
+      46: [F47, "Netzfrequenz zu hoch", "Netzseitig, meist kurzzeitig."]
+      47: [F48, "Netzfrequenz zu niedrig", "Netzseitig, meist kurzzeitig."]
+      55: [F56, "Akkuspannung zu niedrig", "Akku leer/abgeschaltet? Ladestand und Akku-Schalter prüfen."]
+      57: [F58, "BMS-Kommunikation unterbrochen", "CAN-Kabel Speicher ↔ Wechselrichter prüfen, Speicher neu starten."]
+      61: [F62, "DRM-Stopp", "Externes Abschaltsignal aktiv."]
+      62: [F63, "Lichtbogen erkannt (ARC)", "Sofort Installateur: PV-Verkabelung prüfen lassen!"]
+      63: [F64, "Kühlkörper zu heiß", "Lüftung/Umgebungstemperatur am Wechselrichter prüfen."]
+  bms_alarm:
+    level: gelb
+    prefix: "BMS-W"
+    bits: {}
+  bms_fault:
+    level: rot
+    prefix: "BMS-F"
+    bits: {}
+
+# Weitere Register (automatisch aus der Community-Liste deye_p3 übernommen, alle 5 min, nur Anzeige unter 'Alle Werte')
+extra_groups:
+- id: x_info
+  title: Gerät (mehr)
+  icon: ℹ️
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_info_device_mcu_board_version
+    label: Gerät MCU Board Version
+    addr: 10
+    unit: ''
+    format: hex
+    history: false
+    help: Register 10
+  - key: x_info_device_afci_version
+    label: Gerät AFCI Version
+    addr: 12
+    unit: ''
+    format: hex
+    history: false
+    help: Register 12
+  - key: x_info_device_mcu_version
+    label: Gerät MCU Version
+    addr: 13
+    unit: ''
+    format: hex
+    history: false
+    help: Register 13
+  - key: x_info_device_mppts
+    label: Gerät MPPTs
+    addr: 22
+    unit: ''
+    history: false
+    help: Register 22
+  - key: x_info_device_self_check
+    label: Gerät Self-check
+    addr: 36
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Enabled
+    history: false
+    help: Register 36
+- id: x_control
+  title: Steuerung
+  icon: 🛠️
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_control_self_check_time
+    label: Self-check time
+    addr: 61
+    unit: s
+    history: false
+    help: Register 61 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_control
+    label: Register 80
+    addr: 80
+    unit: ''
+    history: false
+    help: Register 80 · Einstellung (nur angezeigt, nicht änderbar)
+- id: x_settings
+  title: Akku-Einstellungen
+  icon: ⚙️
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_settings_battery_control_mode
+    label: Akku Control Modus
+    addr: 98
+    unit: ''
+    lookup:
+      0: Lead-Battery, four-stage charging method
+      1: Lithium
+    history: false
+    help: Register 98 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_equalization
+    label: Akku Ausgleich
+    addr: 99
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 99 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_absorption
+    label: Akku Absorption
+    addr: 100
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 100 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_float
+    label: Akku Erhaltung
+    addr: 101
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 101 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_capacity
+    label: Akku Kapazität
+    addr: 102
+    unit: Ah
+    history: false
+    help: Register 102 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_empty
+    label: Akku leer
+    addr: 103
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 103 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_zero_export_power
+    label: Zero Einspeisung power
+    addr: 104
+    signed: true
+    unit: W
+    history: false
+    help: Register 104 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_equalization_cycle
+    label: Akku Ausgleich Cycle
+    addr: 105
+    unit: d
+    history: false
+    help: Register 105 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_equalization_time
+    label: Akku Ausgleich Zeit
+    addr: 106
+    scale: 0.5
+    unit: h
+    history: false
+    help: Register 106 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_temperature_compensation
+    label: Akku Temperatur Compensation
+    addr: 107
+    signed: true
+    unit: mV/°C
+    history: false
+    help: Register 107 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_max_charging_current
+    label: Akku max. Laden Strom
+    addr: 108
+    unit: A
+    history: false
+    help: Register 108 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_max_discharging_current
+    label: Akku max. Entladen Strom
+    addr: 109
+    unit: A
+    history: false
+    help: Register 109 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_operation_mode
+    label: Akku Operation Modus
+    addr: 111
+    unit: ''
+    lookup:
+      0: Voltage
+      1: Capacity
+      2: No Battery
+    history: false
+    help: Register 111 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_wake_up
+    label: Akku Aufwecken
+    addr: 129
+    unit: ''
+    history: false
+    help: Register 129 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_resistance
+    label: Akku Resistance
+    addr: 113
+    unit: mΩ
+    history: false
+    help: Register 113 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_charging_efficiency
+    label: Akku Laden efficiency
+    addr: 114
+    scale: 0.1
+    unit: '%'
+    history: false
+    help: Register 114 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_shutdown_soc
+    label: Akku Abschalten SOC
+    addr: 115
+    unit: '%'
+    history: false
+    help: Register 115 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_restart_soc
+    label: Akku Neustart SOC
+    addr: 116
+    unit: '%'
+    history: false
+    help: Register 116 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_low_soc
+    label: Akku niedrig SOC
+    addr: 117
+    unit: '%'
+    history: false
+    help: Register 117 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_shutdown_voltage
+    label: Akku Abschalten Spannung
+    addr: 118
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 118 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_restart_voltage
+    label: Akku Neustart Spannung
+    addr: 119
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 119 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_low_voltage
+    label: Akku niedrig Spannung
+    addr: 120
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 120 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_generator_operating_time
+    label: Generator Operating Zeit
+    addr: 121
+    scale: 0.1
+    unit: h
+    history: false
+    help: Register 121 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_generator_cooling_time
+    label: Generator Cooling Zeit
+    addr: 122
+    scale: 0.1
+    unit: h
+    history: false
+    help: Register 122 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_generator_charging_start_voltage
+    label: Akku Generator Laden Start Spannung
+    addr: 123
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 123 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_generator_charging_start
+    label: Akku Generator Laden Start
+    addr: 124
+    unit: '%'
+    history: false
+    help: Register 124 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_generator_charging_current
+    label: Akku Generator Laden Strom
+    addr: 125
+    unit: A
+    history: false
+    help: Register 125 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_grid_charging_start_voltage
+    label: Akku Netz Laden Start Spannung
+    addr: 126
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 126 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_grid_charging_start
+    label: Akku Netz Laden Start
+    addr: 127
+    unit: '%'
+    history: false
+    help: Register 127 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_grid_charging_current
+    label: Akku Netz Laden Strom
+    addr: 128
+    unit: A
+    history: false
+    help: Register 128 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_battery_grid_charging
+    label: Akku Netz Laden
+    addr: 130
+    unit: ''
+    history: false
+    help: Register 130 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_generator
+    label: Generator
+    addr: 132
+    unit: ''
+    history: false
+    help: Register 132 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_io_mode
+    label: IO Modus
+    addr: 133
+    unit: ''
+    lookup:
+      0: Generator
+      1: SmartLoad
+      2: Microinverter
+    history: false
+    help: Register 133 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_smartload_off_voltage
+    label: SmartLoad Off Spannung
+    addr: 134
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 134 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_smartload_off
+    label: SmartLoad Off
+    addr: 135
+    unit: '%'
+    history: false
+    help: Register 135 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_smartload_on_voltage
+    label: SmartLoad On Spannung
+    addr: 136
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 136 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_settings_smartload_on
+    label: SmartLoad On
+    addr: 137
+    unit: '%'
+    history: false
+    help: Register 137 · Einstellung (nur angezeigt, nicht änderbar)
+- id: x_grid_parameters
+  title: Netzparameter
+  icon: 📐
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_grid_parameters_grid_voltage
+    label: Netz Spannung
+    addr: 138
+    unit: ''
+    lookup:
+      0: LN:220VAC LL:380VAC
+      1: LN:230VAC LL:398VAC
+      2: LN:240VAC LL:415VAC
+      3: LN:120VAC LL:208VAC
+      4: LN:133VAC LL:220VAC
+      5: LN:100VAC LL:173VAC
+    history: false
+    help: Register 138 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_grid_parameters_generator_min_pv_power
+    label: Generator min. PV Leistung
+    addr: 139
+    unit: W
+    history: false
+    help: Register 139 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_grid_parameters_charging_signal
+    label: Laden Signal
+    addr: 140
+    unit: ''
+    lookup:
+      0: Normal
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 140 · Einstellung (nur angezeigt, nicht änderbar)
+- id: x_work_mode
+  title: Betriebsmodus & Zeitplan
+  icon: 🗓️
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_work_mode_energy_pattern
+    label: Energie Pattern
+    addr: 141
+    unit: ''
+    lookup:
+      0: Battery First
+      1: Load First
+    history: false
+    help: Register 141 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_work_mode
+    label: Work Modus
+    addr: 142
+    unit: ''
+    lookup:
+      0: Export First
+      1: Zero Export To Load
+      2: Zero Export To CT
+    history: false
+    help: Register 142 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_export_surplus_power
+    label: Einspeisung Surplus Leistung
+    addr: 143
+    unit: W
+    history: false
+    help: Register 143 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_export_surplus
+    label: Einspeisung Surplus
+    addr: 145
+    unit: ''
+    history: false
+    help: Register 145 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_export_asymmetry
+    label: Einspeisung Asymmetry
+    addr: 237
+    unit: ''
+    history: false
+    help: Register 237 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_pv_power
+    label: PV Leistung
+    addr: 340
+    unit: W
+    history: false
+    help: Register 340 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_mppt_multi_point_scanning
+    label: MPPT multi-point scanning
+    addr: 341
+    unit: ''
+    history: false
+    help: Register 341 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_time_of_use
+    label: Zeit of Use
+    addr: 146
+    unit: ''
+    lookup:
+      0: Disabled
+      3: Monday
+      5: Tuesday
+      9: Wednesday
+      17: Thursday
+      33: Friday
+      65: Saturday
+      129: Sunday
+      63: Weekdays
+      193: Weekend
+      253: Week -Monday
+      251: Week -Tuesday
+      247: Week -Wednesday
+      239: Week -Thursday
+      223: Week -Friday
+      191: Week -Saturday
+      127: Week -Sunday
+      255: Week
+    history: false
+    help: Register 146 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_1_time
+    label: Programm 1 Zeit
+    addr: 148
+    unit: ''
+    format: time
+    history: false
+    help: Register 148 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_2_time
+    label: Programm 2 Zeit
+    addr: 149
+    unit: ''
+    format: time
+    history: false
+    help: Register 149 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_3_time
+    label: Programm 3 Zeit
+    addr: 150
+    unit: ''
+    format: time
+    history: false
+    help: Register 150 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_4_time
+    label: Programm 4 Zeit
+    addr: 151
+    unit: ''
+    format: time
+    history: false
+    help: Register 151 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_5_time
+    label: Programm 5 Zeit
+    addr: 152
+    unit: ''
+    format: time
+    history: false
+    help: Register 152 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_6_time
+    label: Programm 6 Zeit
+    addr: 153
+    unit: ''
+    format: time
+    history: false
+    help: Register 153 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_1_power
+    label: Programm 1 Leistung
+    addr: 154
+    unit: W
+    history: false
+    help: Register 154 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_2_power
+    label: Programm 2 Leistung
+    addr: 155
+    unit: W
+    history: false
+    help: Register 155 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_3_power
+    label: Programm 3 Leistung
+    addr: 156
+    unit: W
+    history: false
+    help: Register 156 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_4_power
+    label: Programm 4 Leistung
+    addr: 157
+    unit: W
+    history: false
+    help: Register 157 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_5_power
+    label: Programm 5 Leistung
+    addr: 158
+    unit: W
+    history: false
+    help: Register 158 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_6_power
+    label: Programm 6 Leistung
+    addr: 159
+    unit: W
+    history: false
+    help: Register 159 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_1_voltage
+    label: Programm 1 Spannung
+    addr: 160
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 160 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_2_voltage
+    label: Programm 2 Spannung
+    addr: 161
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 161 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_3_voltage
+    label: Programm 3 Spannung
+    addr: 162
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 162 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_4_voltage
+    label: Programm 4 Spannung
+    addr: 163
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 163 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_5_voltage
+    label: Programm 5 Spannung
+    addr: 164
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 164 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_6_voltage
+    label: Programm 6 Spannung
+    addr: 165
+    scale: 0.01
+    unit: V
+    history: false
+    help: Register 165 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_1_soc
+    label: Programm 1 SOC
+    addr: 166
+    unit: '%'
+    history: false
+    help: Register 166 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_2_soc
+    label: Programm 2 SOC
+    addr: 167
+    unit: '%'
+    history: false
+    help: Register 167 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_3_soc
+    label: Programm 3 SOC
+    addr: 168
+    unit: '%'
+    history: false
+    help: Register 168 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_4_soc
+    label: Programm 4 SOC
+    addr: 169
+    unit: '%'
+    history: false
+    help: Register 169 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_5_soc
+    label: Programm 5 SOC
+    addr: 170
+    unit: '%'
+    history: false
+    help: Register 170 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_6_soc
+    label: Programm 6 SOC
+    addr: 171
+    unit: '%'
+    history: false
+    help: Register 171 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_1_charging
+    label: Programm 1 Laden
+    addr: 172
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 172 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_2_charging
+    label: Programm 2 Laden
+    addr: 173
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 173 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_3_charging
+    label: Programm 3 Laden
+    addr: 174
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 174 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_4_charging
+    label: Programm 4 Laden
+    addr: 175
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 175 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_5_charging
+    label: Programm 5 Laden
+    addr: 176
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 176 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_program_6_charging
+    label: Programm 6 Laden
+    addr: 177
+    unit: ''
+    lookup:
+      0: Disabled
+      1: Grid
+      2: Generator
+      3: Both
+    history: false
+    help: Register 177 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_microinverter_export_cut_off
+    label: Microinverter Einspeisung cut-off
+    addr: 178
+    unit: ''
+    history: false
+    help: Register 178 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_off_grid
+    label: Off Netz
+    addr: 179
+    unit: ''
+    history: false
+    help: Register 179 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_reconnection_time
+    label: Netz reconnection time
+    addr: 180
+    unit: s
+    history: false
+    help: Register 180 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_frequency
+    label: Netz frequency
+    addr: 183
+    unit: ''
+    lookup:
+      0: 50 Hz
+      1: 60 Hz
+    history: false
+    help: Register 183 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_voltage_protection_high
+    label: Netz voltage protection - high
+    addr: 185
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 185 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_voltage_protection_low
+    label: Netz voltage protection - low
+    addr: 186
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 186 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_frequency_protection_high
+    label: Netz frequency protection - high
+    addr: 187
+    scale: 0.01
+    unit: Hz
+    history: false
+    help: Register 187 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_frequency_protection_low
+    label: Netz frequency protection - low
+    addr: 188
+    scale: 0.01
+    unit: Hz
+    history: false
+    help: Register 188 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_generator_grid_side
+    label: Generator Netz side
+    addr: 189
+    unit: ''
+    history: false
+    help: Register 189 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_generator_peak_shaving
+    label: Generator Spitze shaving
+    addr: 190
+    unit: W
+    history: false
+    help: Register 190 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_peak_shaving
+    label: Netz Spitze shaving
+    addr: 191
+    unit: W
+    history: false
+    help: Register 191 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_max_export_power
+    label: Netz max. Einspeisung power
+    addr: 231
+    scale: 10
+    unit: W
+    history: false
+    help: Register 231 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_grid_max_import_power
+    label: Netz max. Bezug power
+    addr: 233
+    scale: 10
+    unit: W
+    history: false
+    help: Register 233 · Einstellung (nur angezeigt, nicht änderbar)
+  - key: x_work_mode_ac_coupling
+    label: AC Coupling
+    addr: 234
+    unit: ''
+    lookup:
+      0: Disabled
+    history: false
+    help: Register 234 · Einstellung (nur angezeigt, nicht änderbar)
+- id: x_bms
+  title: Akku-BMS (mehr)
+  icon: 🧠
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_bms_battery_bms_other_symbol
+    label: Akku BMS Other Symbol
+    addr: 222
+    unit: ''
+    history: false
+    help: Register 222
+- id: x_meter
+  title: Smart Meter
+  icon: 📟
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_meter_generator_energy_today
+    label: Generator Energie - today
+    addr: 536
+    scale: 0.1
+    unit: kWh
+    history: false
+    help: Register 536
+  - key: x_meter_generator_energy
+    label: Generator Energie
+    addr: 537
+    words: 2
+    scale: 0.1
+    unit: kWh
+    history: false
+    help: Register 537/538
+- id: x_state
+  title: Status & Fehler
+  icon: 🚦
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_state
+    label: Register 551
+    addr: 551
+    unit: ''
+    history: false
+    help: Register 551
+- id: x_grid
+  title: Netz (mehr)
+  icon: 🔌
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_grid_internal_ct1_power
+    label: intern CT1 Leistung
+    addr: 604
+    words: 2
+    hi: 700
+    signed: true
+    unit: W
+    history: false
+    help: Register 604/700
+  - key: x_grid_internal_ct2_power
+    label: intern CT2 Leistung
+    addr: 605
+    words: 2
+    hi: 701
+    signed: true
+    unit: W
+    history: false
+    help: Register 605/701
+  - key: x_grid_internal_ct3_power
+    label: intern CT3 Leistung
+    addr: 606
+    words: 2
+    hi: 702
+    signed: true
+    unit: W
+    history: false
+    help: Register 606/702
+  - key: x_grid_internal_ct1_current
+    label: intern CT1 Strom
+    addr: 610
+    signed: true
+    scale: 0.01
+    unit: A
+    history: false
+    help: Register 610
+  - key: x_grid_internal_ct2_current
+    label: intern CT2 Strom
+    addr: 611
+    signed: true
+    scale: 0.01
+    unit: A
+    history: false
+    help: Register 611
+  - key: x_grid_internal_ct3_current
+    label: intern CT3 Strom
+    addr: 612
+    signed: true
+    scale: 0.01
+    unit: A
+    history: false
+    help: Register 612
+  - key: x_grid_grid_power_factor
+    label: Netz Leistung Faktor
+    addr: 621
+    scale: 0.1
+    unit: '%'
+    history: false
+    help: Register 621
+- id: x_generator_smartload_microinverter
+  title: Generator / Smart Load
+  icon: 🔧
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_generator_smartload_microinverter_generator_l1_voltage
+    label: Generator L1 Spannung
+    addr: 661
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 661
+  - key: x_generator_smartload_microinverter_generator_l2_voltage
+    label: Generator L2 Spannung
+    addr: 662
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 662
+  - key: x_generator_smartload_microinverter_generator_l3_voltage
+    label: Generator L3 Spannung
+    addr: 663
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 663
+  - key: x_generator_smartload_microinverter_generator_l1_power
+    label: Generator L1 Leistung
+    addr: 664
+    words: 2
+    hi: 668
+    signed: true
+    unit: W
+    history: false
+    help: Register 664/668
+  - key: x_generator_smartload_microinverter_generator_l2_power
+    label: Generator L2 Leistung
+    addr: 665
+    words: 2
+    hi: 669
+    signed: true
+    unit: W
+    history: false
+    help: Register 665/669
+  - key: x_generator_smartload_microinverter_generator_l3_power
+    label: Generator L3 Leistung
+    addr: 666
+    words: 2
+    hi: 670
+    signed: true
+    unit: W
+    history: false
+    help: Register 666/670
+  - key: x_generator_smartload_microinverter_generator_power
+    label: Generator Leistung
+    addr: 667
+    words: 2
+    hi: 671
+    signed: true
+    unit: W
+    history: false
+    help: Register 667/671
+- id: x_pv
+  title: Photovoltaik (mehr)
+  icon: ☀️
+  interval: 300
+  extra: true
+  intro: Weitere Werte aus der Deye-Registerliste. Nur angezeigt, der Pi verstellt nichts.
+  items:
+  - key: x_pv_pv5_voltage
+    label: PV5 Spannung
+    addr: 719
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 719
+  - key: x_pv_pv6_voltage
+    label: PV6 Spannung
+    addr: 720
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 720
+  - key: x_pv_pv7_voltage
+    label: PV7 Spannung
+    addr: 721
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 721
+  - key: x_pv_pv8_voltage
+    label: PV8 Spannung
+    addr: 722
+    scale: 0.1
+    unit: V
+    history: false
+    help: Register 722
+  - key: x_pv_pv5_current
+    label: PV5 Strom
+    addr: 723
+    scale: 0.1
+    unit: A
+    history: false
+    help: Register 723
+  - key: x_pv_pv6_current
+    label: PV6 Strom
+    addr: 724
+    scale: 0.1
+    unit: A
+    history: false
+    help: Register 724
+  - key: x_pv_pv7_current
+    label: PV7 Strom
+    addr: 725
+    scale: 0.1
+    unit: A
+    history: false
+    help: Register 725
+  - key: x_pv_pv8_current
+    label: PV8 Strom
+    addr: 726
+    scale: 0.1
+    unit: A
+    history: false
+    help: Register 726
+  - key: x_pv_pv5_power
+    label: PV5 Leistung
+    addr: 727
+    unit: W
+    history: false
+    help: Register 727
+  - key: x_pv_pv6_power
+    label: PV6 Leistung
+    addr: 728
+    unit: W
+    history: false
+    help: Register 728
+  - key: x_pv_pv7_power
+    label: PV7 Leistung
+    addr: 729
+    unit: W
+    history: false
+    help: Register 729
+  - key: x_pv_pv8_power
+    label: PV8 Leistung
+    addr: 730
+    unit: W
+    history: false
+    help: Register 730
