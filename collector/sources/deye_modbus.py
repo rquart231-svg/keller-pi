@@ -72,6 +72,11 @@ class Source:
         # Abgeleiteter Wert fuer Automationen (z. B. Kellerluefter): 0 normal, 1 warm, 2 heiss/Drosselung
         self.temp_warm = cfg.get("temp_warm_c", 65)
         self.temp_hot = cfg.get("temp_hot_c", 75)
+        for g in regmap.get("derived_groups") or []:
+            for i in g["items"]:
+                self.meta[i["key"]] = i
+        self.last = {}        # letzter Wert je Messgroesse (fuer berechnete Werte)
+        self.loss_avg = None
         self.meta["temp_status"] = {"key": "temp_status", "label": "Temperatur-Status Wechselrichter", "ha": True,
                                     "lookup": {0: "normal", 1: "warm", 2: "heiß (Drosselung)"}}
 
@@ -109,6 +114,8 @@ class Source:
                 if all(r in mem for r in regs):
                     out.append((item["key"], round(decode(item, [mem[r] for r in regs]), 4),
                                 item.get("unit"), t["id"]))
+        self.last.update({k: v for k, v, _, _ in out})
+        out += self._derived({k for k, _, _, _ in out})
         temps = {k: v for k, v, _, _ in out if k in ("temp_dc", "temp_ac")}
         if temps:
             t = max(temps.values())
@@ -144,3 +151,25 @@ class Source:
                                     [f"{prefix}{bit + 1:02d}", "Code ohne Beschreibung", "Im Handbuch nachschlagen."])
                 self.active[f"{kind}:{bit}"] = (level, f"{code} {text}", todo)
             bit += 1
+
+    def _derived(self, fresh):
+        """Eigenverbrauch/Verluste des Wechselrichters aus der Leistungs- bzw. Energiebilanz."""
+        L, res = self.last, []
+        need = ("pv1_power", "pv2_power", "pv3_power", "battery_power", "grid_power", "load_power")
+        if "load_power" in fresh and all(k in L for k in need):
+            p = sum(L.get(k, 0) for k in ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+            p += L["battery_power"] + L["grid_power"] - L["load_power"]   # Eingang minus Ausgang
+            self.loss_avg = p if self.loss_avg is None else 0.8 * self.loss_avg + 0.2 * p
+            res.append(("inverter_loss_power", round(self.loss_avg, 0), "W", "selfuse"))
+        if "pv_energy_today" in fresh:
+            for suf, a, b in (("today", ("pv_energy_today", "import_today", "bat_discharge_today"),
+                                         ("load_energy_today", "export_today", "bat_charge_today")),
+                              ("total", ("pv_energy_total", "import_total", "bat_discharge_total"),
+                                         ("load_energy_total", "export_total", "bat_charge_total"))):
+                if all(k in L for k in a + b):
+                    inn = sum(L[k] for k in a)
+                    loss = inn - sum(L[k] for k in b)
+                    res.append((f"inverter_loss_{suf}", round(loss, 1), "kWh", "selfuse"))
+                    if suf == "today" and inn > 0:
+                        res.append(("inverter_loss_share_today", round(100 * loss / inn, 1), "%", "selfuse"))
+        return res

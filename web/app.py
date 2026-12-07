@@ -50,7 +50,7 @@ def schema():
     groups = [{k: g.get(k) for k in ("id", "title", "icon", "intro", "interval")} |
               {"items": [{k: i.get(k) for k in ("key", "label", "unit", "help", "lookup", "format")} for i in g["items"]]}
               | {"extra": bool(g.get("extra"))}
-              for g in rm["groups"] + (rm.get("extra_groups") or [])]
+              for g in rm["groups"] + (rm.get("derived_groups") or []) + (rm.get("extra_groups") or [])]
     m = rm.get("modules") or {}
     modules = None
     if m.get("enabled"):
@@ -79,7 +79,8 @@ def summary():
     out["autarky_today"] = round(100 * max(0, 1 - imp_t / load_t), 0) if load_t else None
     out["self_use_today"] = round(100 * max(0, 1 - exp_t / pv_t), 0) if pv_t else None
     out["today"] = {k: g(k) for k in ("pv_energy_today", "load_energy_today", "import_today", "export_today",
-                                      "bat_charge_today", "bat_discharge_today")}
+                                      "bat_charge_today", "bat_discharge_today", "inverter_loss_today")}
+    out["inverter_loss_power"] = g("inverter_loss_power")
     # Akku-Restzeit bzw. Zeit bis voll
     cap, min_soc = cfg["battery"]["capacity_kwh"], cfg["battery"]["min_soc"]
     soc, bp = g("battery_soc"), g("battery_power")

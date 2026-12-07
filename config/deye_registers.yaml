@@ -248,6 +248,18 @@ codes:
     bits: {}
 
 # Weitere Register (automatisch aus der Community-Liste deye_p3 übernommen, alle 5 min, nur Anzeige unter 'Alle Werte')
+# Berechnete Werte (kein eigenes Register beim Deye): der Sammler rechnet sie aus den gelesenen Werten.
+derived_groups:
+  - id: selfuse
+    title: Eigenverbrauch WR
+    icon: "🔥"
+    intro: "Was der Wechselrichter selbst verbraucht, inklusive Umwandlungsverluste (Lüfter, Elektronik, Wärme). BERECHNET aus der Leistungsbilanz: was hineingeht (Solar + Akku-Entladung + Netzbezug) minus was herauskommt (Haus + Akku-Laden + Einspeisung). Kurzfristig schwankt der Live-Wert, die Tageswerte sind genauer."
+    items:
+      - {key: inverter_loss_power, label: "Eigenverbrauch jetzt (berechnet)", unit: W, ha: true, help: "Gleitender Mittelwert über ca. 1 Minute. Typisch beim 16K: 50–150 W im Leerlauf, mehr bei hoher Leistung."}
+      - {key: inverter_loss_today, label: "Eigenverbrauch heute (berechnet)", unit: kWh, ha: true, help: "PV + Netzbezug + Akku entladen − Verbrauch − Einspeisung − Akku geladen, Tageszähler des Wechselrichters."}
+      - {key: inverter_loss_share_today, label: "Anteil am Durchsatz heute", unit: "%", help: "Eigenverbrauch geteilt durch alles, was heute durch den Wechselrichter ging."}
+      - {key: inverter_loss_total, label: "Eigenverbrauch gesamt (berechnet)", unit: kWh, help: "Dieselbe Rechnung mit den Gesamtzählern seit Inbetriebnahme."}
+
 extra_groups:
 - id: x_info
   title: Gerät (mehr)

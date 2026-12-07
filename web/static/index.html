@@ -170,9 +170,10 @@ async function renderHome(){
     <div class="legend"><span>Linien zeigen, wohin der Strom fließt</span></div></div>
   <div class="tiles">
     <div class="tile"><div class="k">Autarkie heute</div><div class="v">${fmt(s.autarky_today)} %</div><div class="s">Verbrauch ohne Netz gedeckt</div></div>
-    <div class="tile"><div class="k">Eigenverbrauch heute</div><div class="v">${fmt(s.self_use_today)} %</div><div class="s">PV-Strom selbst genutzt</div></div>
+    <div class="tile"><div class="k">Solar selbst genutzt</div><div class="v">${fmt(s.self_use_today)} %</div><div class="s">heute, nicht eingespeist</div></div>
     <div class="tile"><div class="k">Akku</div><div class="v">${fmt(s.battery_kwh,1)} kWh</div><div class="s">${etaTxt}</div></div>
     <div class="tile"><div class="k">PV-Ertrag heute</div><div class="v">${fmt(t.pv_energy_today,1)} kWh</div><div class="s">gesamt ${fmt((LATEST.pv_energy_total||{}).v,0)} kWh</div></div>
+    <div class="tile" style="grid-column:1/-1"><div class="k">🔥 Wechselrichter verbraucht selbst <span class="muted">(berechnet)</span></div><div class="v">${fmt(s.inverter_loss_power)} W</div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · Details unter „Eigenverbrauch WR“</div></div>
   </div>
   <div class="card"><h2>Woher kam der Strom heute?</h2>
     <div class="bar"><span style="width:${100*(t.pv_energy_today||0)/tot}%;background:var(--pv)"></span><span style="width:${100*(t.bat_discharge_today||0)/tot}%;background:var(--bat)"></span><span style="width:${100*(t.import_today||0)/tot}%;background:var(--grid)"></span></div>
