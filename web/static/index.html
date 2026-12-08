@@ -78,6 +78,10 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .beat{animation:beat 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes beat{0%,100%{transform:scale(.7);opacity:.7}15%{transform:scale(1.25);opacity:1}30%{transform:scale(.9)}45%{transform:scale(1.1)}}
 .rain{animation:rain .6s linear infinite}@keyframes rain{from{transform:translate(0,-40px)}to{transform:translate(-10px,0)}}
 .snow{animation:snow 6s linear infinite}@keyframes snow{from{transform:translate(0,-60px)}to{transform:translate(12px,60px)}}
+.met{stroke:#fff;stroke-width:1.3;stroke-linecap:round;fill:none;stroke-dasharray:30 200;stroke-dashoffset:30;opacity:0;animation:met 8s linear infinite}@keyframes met{0%{stroke-dashoffset:30;opacity:0}1%{opacity:.95}6%{stroke-dashoffset:-100;opacity:0}100%{opacity:0}}
+.fw{fill:none;opacity:0;animation:fw 2.8s ease-out infinite}@keyframes fw{0%{transform:scale(.1);opacity:1}60%{opacity:.9}100%{transform:scale(1.4);opacity:0}}
+.tw{animation:tw 2s ease-in-out infinite}@keyframes tw{50%{opacity:.45}}
+.scene-info{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 14px 12px;font-size:12.5px;color:var(--dim)}
 .frost{opacity:.28;animation:frost 3s ease-in-out infinite}@keyframes frost{50%{opacity:.42}}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
 .scene{position:relative}.waste{position:absolute;z-index:5;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:14px 14px;font-size:16px;background:var(--card);border:2px solid var(--yellow);box-shadow:0 8px 30px #0006}
@@ -355,8 +359,9 @@ function drawF(list){return list.filter(Boolean).sort((a,b)=>b.dp-a.dp).map(f=>{
   if(f.opt.eave)o+=poly(pp(f.opt.eave),"#000",'opacity=".22"');
   if(f.opt.frost&&FROST)o+=`<polygon class="frost" points="${f.pr.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="#eef6ff"/>`;   // Schatten unter dem Dachüberstand
   for(const w of f.opt.win||[]){const q=pp(w),sw=Math.max(.8,Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/9);   // helle Fensterfasche, Rollladen dunkelgrün
-    const lit=WINGLOW>0&&((WINIX++*.618)%1)<WINGLOW;
+    const lit=WINGLOW>0&&(((WINIX++*.618)%1)<WINGLOW||w.adv&&CAL.adv>0);
     o+=poly(q,"#eeeae2")+poly(q,lit?"#ffcf6e":"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"${lit?' filter="url(#wglow)"':""}`);
+    if(w.adv)o+=candles(q);
     for(let k=1;k<(w.n||1);k++){const t=k/w.n,L=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],a=L(q[0],q[1]),b=L(q[3],q[2]);   // Flügelteilung
       o+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="#eeeae2" stroke-width="${(sw*.7).toFixed(1)}"/>`}}
   return o}).join("")}
@@ -381,7 +386,7 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
     fl(qx(x0-.01,34.42,35.71,.875,2.135),2),qx(x0-.01,31.56,32.77,.935,2.195),fl(qx(x0-.01,27.925,29.225,.89,2.15),2),
     fl(qx(x0-.01,20.78,22.38,1.5,2.1),2)]}));   // Kind 1–3 laut Maßkette West (BrH 77,5/83,5/79; Kind 2 einflügelig), Büro: Zweiflügelfenster mittig 1,60 x 0,60, innen 1,30 über Fußboden, außen ca. 1,50 (Nutzer gemessen)
   o.push(F3([[x0,vN,0],[x1,vN,0],[x1,vN,zu(vN)],[x0,vN,zu(vN)]],[0,1,0],W,{xray:1,sockel:1,win:[
-    fl(qv(vN+.01,10.16,12.2,1.31,1.96),3),fl(qv(vN+.01,6.75,8.14,1.41,1.96),2)]}));   // Bad dreiflügelig (BrH 121), Kind 1 schmal zweiflügelig (BrH 131)
+    fl(qv(vN+.01,10.16,12.2,1.31,1.96),3),Object.assign(fl(qv(vN+.01,6.75,8.14,1.41,1.96),2),{adv:1})]}));   // Bad dreiflügelig (BrH 121), Kind 1 schmal zweiflügelig (BrH 131), im Advent mit Kerzen (vom Garten aus sichtbar)
   o.push(F3([[x1,vS,0],[x1,vN,0],[x1,vN,zu(vN)],[x1,vS,zu(vS)]],[1,0,0],W,{xray:1,sockel:1,win:[
     qx(x1+.01,24.94,26.09,1.15,2.7),qx(x1+.01,34.48,35.28,1.25,2.65)]}));
   o.push(F3([[ox1,vS,0],[x1,vS,0],[x1,vS,zu(vS)],[ox1,vS,zu(vS)]],[0,-1,0],W,{xray:1,sockel:1,win:[
@@ -450,7 +455,7 @@ function carportSVG(g1){
     mm.push(F3([[xa,vf,zf],[xa,vb,zb],[xa,vb,zb+.03],[xa,vf,zf+.03]],[-1,0,0],[60,62,68]));
     mm.push(F3([[xe,vf,zf],[xe,vb,zb],[xe,vb,zb+.03],[xe,vf,zf+.03]],[1,0,0],[60,62,68]));
     mods.push({dp:depth(xa+.88,vf+.56,zf),svg:drawF(mm)+pvmod(xa,vf,1.762,1.124,zf+.03,cp.tilt,g1)})}
-  return s+mods.sort((a,b)=>b.dp-a.dp).map(m=>m.svg).join("")}
+  return s+fxLights()+mods.sort((a,b)=>b.dp-a.dp).map(m=>m.svg).join("")}
 // Ansicht wie Blatt 3b (Parallelprojektion), dir = Seite, von der man schaut
 function elevSVG(dir,what="haus",o={}){
   const save=CAM,saveL=LIGHT,ax={S:[0,1],N:[0,-1],W:[1,0],E:[-1,0]}[dir];
@@ -573,6 +578,7 @@ function fxPrepare(f,sun,clouds,night,dusk){
   const ps=pvState(f,sun,clouds),t=WX&&WX.now?WX.now.temp:null;
   MODFX.dim=ps.ratio!=null&&ps.ratio<.35?Math.min(.45,(.35-ps.ratio)*1.3):0;                       // Wolkenschatten
   MODFX.snow=ps.ratio!=null&&sun.el>12&&clouds<.5&&ps.ratio<.08&&t!=null&&t<=2;                   // Schnee auf den Modulen?
+  CAL=calInfo(SIMT||new Date());CAL.lights=CAL.xmas&&(night||dusk);
   WINGLOW=(night||dusk)?Math.min(1,Math.max(.12,(f.load||0)/1200)):0;                            // Fenster nach Hausverbrauch
 }
 function fxSky(W,hy,night){ // grüne Stunde
@@ -662,11 +668,76 @@ function issPos(date){if(!ISS)return null;const l1=ISS.tle[1],l2=ISS.tle[2],R=Ma
   const d=date/864e5+2440587.5-2451545,th=(280.46061837+360.98564736629*d)%360*R,xe=X*Math.cos(th)+Y*Math.sin(th),ye=-X*Math.sin(th)+Y*Math.cos(th);
   const la=SITE.lat*R,lo=SITE.lon*R,ox=Re*Math.cos(la)*Math.cos(lo),oy=Re*Math.cos(la)*Math.sin(lo),oz=Re*Math.sin(la);
   const dx=xe-ox,dy=ye-oy,dz=Z-oz,E_=-Math.sin(lo)*dx+Math.cos(lo)*dy,N=-Math.sin(la)*Math.cos(lo)*dx-Math.sin(la)*Math.sin(lo)*dy+Math.cos(la)*dz,U=Math.cos(la)*Math.cos(lo)*dx+Math.cos(la)*Math.sin(lo)*dy+Math.sin(la)*dz;
-  return{az:(Math.atan2(E_,N)/R+360)%360,el:Math.atan2(U,Math.hypot(E_,N))/R}}
+  return{az:(Math.atan2(E_,N)/R+360)%360,el:Math.atan2(U,Math.hypot(E_,N))/R,r:[X,Y,Z]}}
 function fxISS(now,hy,W,dark){if(!ISS||!dark)return"";const p=issPos(now);if(!p||p.el<1)return"";let tr="";
   for(let m=-3;m<=0;m+=.25){const q=issPos(new Date(+now+m*6e4));const s=q&&q.el>0?dirPJ(q.az,q.el):null;if(s)tr+=(tr?"L":"M")+s[0].toFixed(1)+" "+s[1].toFixed(1)}
   const q=dirPJ(p.az,p.el);if(!q||q[0]<0||q[0]>W||q[1]>hy)return"";
   return`<path d="${tr}" stroke="#fff" stroke-width="1" opacity=".5" fill="none"/><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.6" fill="#fff"/><text class="lab sky" x="${(q[0]+5).toFixed(1)}" y="${(q[1]-4).toFixed(1)}" font-size="9.5">ISS</text>`}
+/* ---------- Kalender & Himmel: Advent, Feiertage (Brandenburg), Silvester, Sternschnuppen, ISS-Überflug, Tageslicht ---------- */
+let CAL={adv:0,xmas:false,lights:false};
+const dOnly=(y,m,d)=>new Date(y,m-1,d),addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),sameD=(a,b)=>isoDay(a)==isoDay(b);
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31);return dOnly(y,mo,(h+l-7*m+114)%31+1)}
+function holidays(y){const E=easter(y);return[[dOnly(y,1,1),"🎆 Neujahr"],[addD(E,-2),"Karfreitag"],[E,"🐣 Ostersonntag"],[addD(E,1),"🐣 Ostermontag"],[dOnly(y,5,1),"Tag der Arbeit"],
+  [addD(E,39),"Christi Himmelfahrt"],[addD(E,49),"Pfingstsonntag"],[addD(E,50),"Pfingstmontag"],[dOnly(y,10,3),"Tag der Deutschen Einheit"],[dOnly(y,10,31),"Reformationstag"],
+  [dOnly(y,12,24),"🎄 Heiligabend"],[dOnly(y,12,25),"🎄 1. Weihnachtstag"],[dOnly(y,12,26),"🎄 2. Weihnachtstag"],[dOnly(y,12,31),"🎆 Silvester"]]}
+function calInfo(now){const y=now.getFullYear(),t=dOnly(y,now.getMonth()+1,now.getDate()),d24=dOnly(y,12,24),a4=addD(d24,-d24.getDay()),a1=addD(a4,-21);
+  let adv=0;for(let k=0;k<4;k++)if(t>=addD(a1,7*k))adv=k+1;if(t>dOnly(y,12,26))adv=0;
+  const xmas=t>=a1||now.getMonth()==0&&now.getDate()<=6,H=holidays(y),hd=H.find(x=>sameD(x[0],t)),tm=H.find(x=>sameD(x[0],addD(t,1)));
+  let txt=hd?hd[1]:"";if(!txt&&adv&&t.getDay()==0)txt="🕯 "+adv+". Advent";
+  if(!txt&&adv&&t<d24){const n=Math.round((d24-t)/864e5);txt="🕯 noch "+n+(n==1?" Tag":" Tage")+" bis Heiligabend"}
+  if(tm&&!/Heiligabend|Silvester/.test(tm[1]))txt+=(txt?" · ":"")+"morgen Feiertag: "+tm[1].replace(/^\p{Extended_Pictographic}\S* /u,"");
+  const fw=(now.getMonth()==11&&now.getDate()==31&&now.getHours()>=23&&now.getMinutes()>=30)||(now.getMonth()==0&&now.getDate()==1&&now.getHours()<1);
+  return{adv,xmas,txt,fw,lights:false}}
+// Sternschnuppen-Ströme (IMO-Kalender): Nacht des Maximums (Abend-Datum), Radiant RA h / Dek °, ZHR
+const SHOWERS=[["Quadrantiden",1,3,15.3,49,110],["Lyriden",4,22,18.1,34,18],["Perseiden",8,12,3.2,58,100],["Orioniden",10,21,6.3,16,20],["Leoniden",11,17,10.2,22,15],["Geminiden",12,13,7.5,33,150]];
+function radecAZ(ra,de,now){const r=Math.PI/180,d=now/864e5+2440587.5-2451545,H=((280.46061837+360.98564736629*d+SITE.lon)%360-ra*15)*r,sp=Math.sin(SITE.lat*r),cp=Math.cos(SITE.lat*r),dd=de*r;
+  return[(Math.atan2(Math.sin(H),Math.cos(H)*sp-Math.tan(dd)*cp)/r+540)%360,Math.asin(sp*Math.sin(dd)+cp*Math.cos(dd)*Math.cos(H))/r]}
+function showerNow(now){const t=new Date(now-12*3600e3);   // Nacht zählt zum Abend davor
+  for(const S of SHOWERS){const pk=dOnly(t.getFullYear(),S[1],S[2]),dd=Math.round((dOnly(t.getFullYear(),t.getMonth()+1,t.getDate())-pk)/864e5);if(dd>=-2&&dd<=1)return{S,dd,pk}}return null}
+function fxMeteors(now,hy,W,sun,clouds){const m=showerNow(now);if(!m||m.dd<-1||sun.el>-12||clouds>.7)return"";const S=m.S,rd=radecAZ(S[3],S[4],now);if(rd[1]<0)return"";
+  const n=m.dd==0?Math.min(5,Math.max(2,Math.round(S[5]/35))):1,c=dirPJ(rd[0],rd[1]);let o="";
+  for(let i=0;i<n;i++){const az=rd[0]+[-38,25,-12,44,-55][i],el=Math.max(14,rd[1]-[18,26,9,30,22][i]),a=dirPJ(az,el);if(!a||a[1]>hy-10)continue;
+    const ang=c?Math.atan2(a[1]-c[1],a[0]-c[0]):2,L=46+i*9,b=[a[0]+Math.cos(ang)*L,a[1]+Math.sin(ang)*L];
+    o+=`<path class="met" pathLength="100" d="M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}" style="animation-delay:${(i*2.3+.7).toFixed(1)}s;animation-duration:${(7+i*1.7).toFixed(1)}s"/>`}
+  return o}
+function fxFireworks(W,hy){if(!CAL.fw)return"";const cols=["#ffd25a","#ff6b6b","#7cc7ff","#9dff8a","#ff9de6"];let o="";
+  for(let i=0;i<5;i++){const x=W*(.15+.17*i),y=hy*(.25+.12*(i%3)),c=cols[i];let r="";for(let k=0;k<12;k++){const a=k*Math.PI/6;r+=`M${x} ${y}l${(Math.cos(a)*22).toFixed(1)} ${(Math.sin(a)*22).toFixed(1)}`}
+    o+=`<path class="fw" d="${r}" stroke="${c}" stroke-width="1.6" stroke-linecap="round" style="animation-delay:${(i*.55).toFixed(2)}s;transform-origin:${x}px ${y}px"/>`}return o}
+function fxLights(){if(!CAL.lights)return"";const cp=SITE.carport,z=cp.h-.13,cols=["#ffe3a0","#ff8a6b","#ffe3a0","#9fd0ff"];let o="";   // Lichterkette an der Carport-Westseite (zum Betrachter)
+  for(let i=0;i<=24;i++){const t=i/24,sag=.12*Math.sin(Math.PI*((t*4)%1)),v=cp.v+.05+t*(cp.d-.1),q=V(cp.x-.03,v,z-(v-cp.v)*Math.tan(1.15*RAD)-sag);
+    o+=`<circle class="tw" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="1.5" fill="${cols[i%4]}" style="animation-delay:-${(i*.37%2).toFixed(2)}s"/>`}
+  return`<g filter="url(#wglow)">${o}</g>`}
+function candles(q){if(!CAL.adv||!CAL.lights)return"";const L=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],wd=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),r=Math.max(.9,wd/34);let o="";
+  for(let k=0;k<4;k++){const t=.3+k*.13,b=L(L(q[0],q[1],t),L(q[3],q[2],t),.06),h=r*4;
+    o+=`<rect x="${(b[0]-r*.7).toFixed(1)}" y="${(b[1]-h).toFixed(1)}" width="${(r*1.4).toFixed(1)}" height="${h.toFixed(1)}" fill="#c0392b"/>`;
+    if(k<CAL.adv)o+=`<ellipse class="tw" cx="${b[0].toFixed(1)}" cy="${(b[1]-h-r).toFixed(1)}" rx="${(r*.7).toFixed(1)}" ry="${(r*1.2).toFixed(1)}" fill="#ffd25a" filter="url(#wglow)"/>`}
+  return o}
+// ISS: nächster sichtbarer Überflug (ISS in der Sonne, hier dunkel, mind. 10° hoch), alle 10 min neu gerechnet
+let ISSPASS={t:0,p:null};
+function issSunlit(p,date){const n=date/864e5+2440587.5-2451545,R=Math.PI/180,L=280.46+.9856474*n,g=(357.528+.9856003*n)*R,la=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,
+  s=[Math.cos(la),Math.cos(e)*Math.sin(la),Math.sin(e)*Math.sin(la)],r=p.r,d=r[0]*s[0]+r[1]*s[1]+r[2]*s[2];
+  return d>0||Math.hypot(r[0]-d*s[0],r[1]-d*s[1],r[2]-d*s[2])>6378}
+function issNextPass(now){if(!ISS)return null;if(Date.now()-ISSPASS.t<6e5)return ISSPASS.p;let cur=null,best=null;
+  for(let t=+now;t<+now+20*3600e3;t+=30e3){const d=new Date(t),p=issPos(d);if(!p)break;
+    const vis=p.el>=10&&sunPos(d,SITE.lat,SITE.lon).el<-6&&issSunlit(p,d);
+    if(vis){if(!cur)cur={a:d,az0:p.az,max:p.el};cur.b=d;cur.az1=p.az;cur.max=Math.max(cur.max,p.el)}
+    else if(cur){if(cur.b-cur.a>=6e4){best=cur;break}cur=null}}
+  ISSPASS={t:Date.now(),p:best||cur};return ISSPASS.p}
+const compass=a=>["N","NO","O","SO","S","SW","W","NW"][Math.round(a/45)%8];
+// Tageslicht: Auf-/Untergang (−0,83°) per Suche, einmal am Tag
+let DAYL={k:"",v:null};
+function sunTimes(day){const f=t=>sunPos(new Date(t),SITE.lat,SITE.lon).el+.833,b0=+dOnly(day.getFullYear(),day.getMonth()+1,day.getDate()),noon=b0+12*3600e3,cut=(a,b)=>{for(let i=0;i<30;i++){const m=(a+b)/2;(f(a)<0)==(f(m)<0)?a=m:b=m}return new Date((a+b)/2)};
+  return f(noon)<0?null:{up:cut(b0,noon),dn:cut(noon,b0+24*3600e3)}}
+function dayLight(now){const k=isoDay(now);if(DAYL.k==k)return DAYL.v;const a=sunTimes(now),y=sunTimes(addD(now,-1));if(!a){DAYL={k,v:null};return null}
+  const len=a.dn-a.up,dl=y?Math.round((len-(y.dn-y.up))/6e4):0,ws=dOnly(now.getFullYear(),12,21),ss=dOnly(now.getFullYear(),6,21),td=dOnly(now.getFullYear(),now.getMonth()+1,now.getDate()),hm=d=>d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  let note=dl>0?`+${dl} min`:dl<0?`−${-dl} min`:"±0 min";const nw=Math.round((ws-td)/864e5);
+  if(nw>0&&nw<=21)note+=`, ab 21.12. wieder länger`;else if(nw==0)note="Wintersonnenwende";else if(sameD(td,ss))note="Sommersonnenwende";
+  const v=`☀️ ${hm(a.up)}–${hm(a.dn)} · ${Math.floor(len/36e5)} h ${String(Math.round(len%36e5/6e4)).padStart(2,"0")} min Tag (${note})`;DAYL={k,v};return v}
+function sceneInfo(){const now=SIMT||new Date(),it=[];CAL.txt&&it.push(CAL.txt);const dl=dayLight(now);dl&&it.push(dl);
+  const m=showerNow(now);if(m){const S=m.S,pk=m.pk,n=addD(pk,1);it.push(`☄️ ${S[0]}: ${m.dd==0?"heute Nacht":"Nacht "+pk.getDate()+"./"+n.getDate()+"."} bis ${S[5]}/h${m.dd==0?", am besten nach Mitternacht":""}`)}
+  const p=issNextPass(now);if(p){const day=sameD(p.a,now)?"heute":"morgen",hm=p.a.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+    it.push(`🛰️ ISS sichtbar ${day} ${hm} von ${compass(p.az0)} nach ${compass(p.az1)}, ${Math.max(1,Math.round((p.b-p.a)/6e4))} min, bis ${Math.round(p.max)}°`)}
+  return it.length?`<div class="scene-info">${it.map(x=>`<span>${x}</span>`).join("")}</div>`:""}
 /* Zeitraffer: heutiger Tag in ca. 12 s (nur über den ▶-Knopf) */
 let TL=null;
 async function timelapse(){if(TL)return;const now=new Date(),s0=new Date(now);s0.setHours(0,0,0,0);
@@ -705,7 +776,7 @@ function sceneSVG(f){
     <rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   // echter Sternenhimmel ab bürgerlicher Dämmerung, bei Wolken schwächer
   s+=skySVG(now,hy,Math.max(0,Math.min(1,(-sun.el-4)/8))*(1-.85*clouds)*(WX&&WX.now&&/fog/.test(WX.now.icon||"")?.35:1),W);
-  s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxSky(W,hy,night);
+  s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxMeteors(now,hy,W,sun,clouds)+fxFireworks(W,hy)+fxSky(W,hy,night);
   // heutige Sonnenbahn (gleiche Kamera wie das Haus)
   const sd=sunDay(now),tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";
   {const q=sd.path.filter(p=>p.el>-1).map(p=>dirPJ(p.az,p.el)).filter(Boolean);
@@ -1019,7 +1090,7 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${wasteFoot()}</span><span></span></div></div>
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${wasteFoot()}</span><span></span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
