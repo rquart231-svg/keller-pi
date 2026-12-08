@@ -301,6 +301,55 @@ def money(t):
             "without_pv_eur": round(load * fx + fixed_day_eur(), 2)}
 
 
+def _sun_el(t, lat=52.7265, lon=13.6394):
+    """Sonnenhoehe in Grad (NOAA-Naeherung, ca. 1 Grad genau)."""
+    import math
+    r = math.pi / 180
+    n = t.timestamp() / 86400 + 2440587.5 - 2451545
+    L = (280.46 + 0.9856474 * n) % 360
+    g = ((357.528 + 0.9856003 * n) % 360) * r
+    lam = (L + 1.915 * math.sin(g) + 0.02 * math.sin(2 * g)) * r
+    eps = (23.439 - 4e-7 * n) * r
+    ra = math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    gmst = (280.46061837 + 360.98564736629 * n) % 360
+    ha = (gmst + lon) * r - ra
+    return math.asin(math.sin(lat * r) * math.sin(dec) + math.cos(lat * r) * math.cos(dec) * math.cos(ha)) / r
+
+
+def money_outlook(t, soc, cap_kwh, min_soc):
+    """Hochrechnung bis Mitternacht: Ersparnis bisher + was heute noch moeglich ist.
+    PV-Rest = Tagesmenge laut Ertragsmodell (Monatswert / Tage) x Anteil der Sonnenbahn (sin Hoehe), der noch kommt.
+    Verbrauch-Rest = bisheriger Durchschnitt heute x verbleibende Stunden. Akku = nutzbarer Inhalt ueber Mindest-SOC."""
+    import calendar, math
+    now = datetime.now(TZ)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    step = timedelta(minutes=10)
+    w_all = w_rest = 0.0
+    tt = midnight
+    while tt < midnight + timedelta(days=1):
+        w = max(0.0, math.sin(_sun_el(tt) * math.pi / 180))
+        w_all += w
+        if tt >= now:
+            w_rest += w
+        tt += step
+    c = cfg()
+    day_kwh = c["plant"]["pv_monthly_kwh"][now.month - 1] / calendar.monthrange(now.year, now.month)[1]
+    pv_rest = day_kwh * (w_rest / w_all if w_all else 0)
+    h_done = max(0.5, (now - midnight).total_seconds() / 3600)
+    h_rest = 24 - (now - midnight).total_seconds() / 3600
+    load_rest = t.get("load_energy_today", 0) / h_done * h_rest
+    bat = max(0.0, (soc or 0) - min_soc) / 100 * cap_kwh
+    self_rest = min(load_rest, pv_rest + bat)
+    fx = fixed_ct() / 100
+    now_m = money(t)
+    return {"saved_so_far_eur": now_m["saved_eur"], "saved_rest_eur": round(self_rest * fx, 2),
+            "saved_day_eur": round(now_m["saved_eur"] + self_rest * fx, 2),
+            "pv_rest_kwh": round(pv_rest, 1), "load_rest_kwh": round(load_rest, 1), "bat_kwh": round(bat, 1),
+            "grid_rest_kwh": round(max(0.0, load_rest - pv_rest - bat), 1),
+            "sun_left": w_rest > 0}
+
+
 @router.get("/days")
 def days(start: str | None = None, end: str | None = None):
     """Tageswerte (kWh und Euro) fuer einen Zeitraum, hoechstens 62 Tage."""

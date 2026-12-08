@@ -717,12 +717,13 @@ function priceCard(){
 }
 function moneyCard(s){
   const m=s.money_today||{},mine=PRICE&&PRICE.mine;
-  return`<div class="card tap" data-go="geld"><h2>Geld heute <span class="go">›</span></h2>
+  return`<div class="card tap" data-go="geld"><h2>Geld heute bisher <span class="go">›</span></h2>
     <div class="money">
       <div><div class="k">Netzstrom kostet</div><div class="v">${eur(m.grid_eur)}</div><div class="small">inkl. Grundpreis</div></div>
       <div><div class="k">Solar + Akku sparen</div><div class="v plus">${eur(m.saved_eur)}</div><div class="small">${fmt(m.self_kwh,1)} kWh selbst</div></div>
       <div><div class="k">Einspeisung</div><div class="v plus">${eur(m.feed_eur)}</div><div class="small">${fmt(CFG?.feed_in?.ct_kwh,2)} ct EEG</div></div>
     </div>
+    ${s.money_outlook?(o=>`<div class="sep"></div><div class="small">Hochrechnung bis Mitternacht: gespart <b>${eur(o.saved_day_eur)}</b> (bisher ${eur(o.saved_so_far_eur)} + noch ${eur(o.saved_rest_eur)}) · ${o.sun_left?`noch ca. ${fmt(o.pv_rest_kwh,1)} kWh Sonne`:"heute keine Sonne mehr"}, Akku ${fmt(o.bat_kwh,1)} kWh nutzbar, Verbrauch noch ca. ${fmt(o.load_rest_kwh,1)} kWh${o.grid_rest_kwh>0?` → ca. ${fmt(o.grid_rest_kwh,1)} kWh aus dem Netz`:""}</div>`)(s.money_outlook):""}
     ${mine?`<div class="sep"></div><div class="small">Netzbezug heute ${fmt(mine.kwh,1)} kWh: Festpreis <b>${eur(mine.fixed_eur)}</b> · dynamisch wären es <b>${eur(mine.dyn_eur)}</b></div>`:""}</div>`;
 }
 function mixCard(){
@@ -762,7 +763,7 @@ function renderHome(){
   </div>
   <div id="pricebox">${priceCard()}</div>
   <div class="duo"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div>
-  <div class="card tap" data-go="haus"><h2>Woher kam der Strom heute? <span class="go">›</span></h2>
+  <div class="card tap" data-go="haus"><h2>Woher kam der Strom heute bisher? <span class="go">›</span></h2>
     <div class="bar"><span style="width:${100*(t.pv_energy_today||0)/tot}%;background:var(--pv)"></span><span style="width:${100*(t.bat_discharge_today||0)/tot}%;background:var(--bat)"></span><span style="width:${100*(t.import_today||0)/tot}%;background:var(--grid)"></span></div>
     <div class="legend"><span><i class="sw" style="background:var(--pv)"></i>Solar ${fmt(t.pv_energy_today,1)} kWh</span><span><i class="sw" style="background:var(--bat)"></i>Akku ${fmt(t.bat_discharge_today,1)} kWh</span><span><i class="sw" style="background:var(--grid)"></i>Netz ${fmt(t.import_today,1)} kWh</span></div>
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>

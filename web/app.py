@@ -115,6 +115,10 @@ def summary():
         else:
             out["battery_eta"] = {"mode": "ruhe"}
     out["battery_kwh"] = round(soc / 100 * cap, 1) if soc is not None else None
+    try:
+        out["money_outlook"] = energy.money_outlook({k: v or 0 for k, v in out["today"].items()}, soc, cap, min_soc)
+    except Exception:
+        out["money_outlook"] = None
     # Meldungen in drei Stufen: rot = Handeln nötig, gelb = beobachten, info = Hinweis. Jede mit "todo".
     w, warn = [], cfg["warn"]
     for e in open_events():
