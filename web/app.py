@@ -94,7 +94,7 @@ def summary():
                    "temp_dc": g("temp_dc"), "temp_ac": g("temp_ac"), "temp_bat": g("battery_temp"),
                    "state": g("device_state")}
     # Autarkie = Anteil des Verbrauchs, der NICHT aus dem Netz kam; Eigenverbrauch = Anteil PV, der nicht eingespeist wurde
-    load_t, imp_t, pv_t, exp_t = g("load_energy_today"), g("import_today"), g("pv_energy_today"), g("export_today")
+    load_t, imp_t, pv_t, exp_t = (g(k) or 0 for k in ("load_energy_today", "import_today", "pv_energy_today", "export_today"))
     out["autarky_today"] = round(100 * max(0, 1 - imp_t / load_t), 0) if load_t else None
     out["self_use_today"] = round(100 * max(0, 1 - exp_t / pv_t), 0) if pv_t else None
     out["today"] = {k: g(k) for k in ("pv_energy_today", "load_energy_today", "import_today", "export_today",
