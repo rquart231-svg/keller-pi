@@ -243,7 +243,7 @@ const SITE={
   cellar:{x:6.3,v:27.45,w:3.3,d:3.6,h:2.1},              // Keller unter Kind 3 (Grundriss: Kind 3 v 27,45–31,09, ab 1 m von der Westwand bis Raumende)
   apple:{x:4.2,v:16.6,r:3.2,h:6},                        // großer Apfelbaum vor dem Büro
 };
-const VIEW_AZ=205;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
+const VIEW_AZ=180;   // genau nach Süden (Nutzer 08.12. 21:42): Grundstück steht 25° schräg, man sieht die Westseite mit Büro und Firstknick
 const RAD=Math.PI/180;
 // Grundstück -> Welt (Ost, Nord, Oben)
 const EX=[Math.sin((SITE.axis+90)*RAD),Math.cos((SITE.axis+90)*RAD)],EV=[Math.sin(SITE.axis*RAD),Math.cos(SITE.axis*RAD)];
@@ -251,7 +251,7 @@ const W3=(x,v,z)=>[x*EX[0]+v*EV[0],x*EX[1]+v*EV[1],z];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Zwei Kameras mit gleicher Blickrichtung: Grundstück aus großer Entfernung mit Teleobjektiv (kaum Verkürzung,
 // Maße wirken wie im Lageplan), Himmel darüber als Band mit eigener Weitwinkel-Projektion (Sonne, Mond, Sterne).
-const CAMP={g:[11,21],dist:55,h:20.3,F:789,oyG:330,hy:150,Fs:250};
+const CAMP={g:[11,22],dist:55,h:20.3,F:680,oyG:330,hy:150,Fs:250};
 function sceneW(){const w=innerWidth,h=innerHeight;if(w<1000||w<=h)return 400;
   return Math.round(Math.max(400,Math.min(1000,480*(w*.96-560)/Math.max(300,h-190))))}
 function makeCam(o={}){
