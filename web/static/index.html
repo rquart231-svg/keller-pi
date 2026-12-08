@@ -586,13 +586,12 @@ function socRGB(p){const h=Math.max(0,Math.min(100,p))*1.2/360,s=.72,l=.45,q=l<.
 function cellarSVG(K,soc,f,W,H){
   const x0=K.x,x1=K.x+K.w,v0=K.v,v1=K.v+K.d,zb=-K.h,e=.35,P=(x,v,z)=>V(x,v,KZ(v,z));
   const bp=f.battery||0,dir=bp<-15?"up":bp>15?"down":"",C=cellarParts(K);let o='<g class="cellar">';
-  // Erdreich und Kellerraum (vordere Wände weggeschnitten)
-  const ex0=x0-e,ex1=x1+e,ev0=v0-e,ev1=v1+e,ez=zb-e;
-  o+=poly([P(ex0,ev1,0),P(ex1,ev1,0),P(ex1,ev1,ez),P(ex0,ev1,ez)],"rgba(122,92,58,.75)")+poly([P(ex0,ev0,0),P(ex0,ev1,0),P(ex0,ev1,ez),P(ex0,ev0,ez)],"rgba(100,74,46,.75)");
-  o+=poly([P(x0,v0,zb),P(x1,v0,zb),P(x1,v1,zb),P(x0,v1,zb)],"#d9d1bf");
-  o+=poly([P(x0,v0,zb),P(x1,v0,zb),P(x1,v0,0),P(x0,v0,0)],"#efe8d8",'stroke="#6b665c" stroke-width=".8"');
-  o+=poly([P(x1,v0,zb),P(x1,v1,zb),P(x1,v1,0),P(x1,v0,0)],"#e6dfcd",'stroke="#6b665c" stroke-width=".8"');
-  o+=poly([P(ex0,ev0,0),P(ex1,ev0,0),P(ex1,ev1,0),P(ex0,ev1,0)],"none",'stroke="#5f9a4a" stroke-width="1.4"');
+  // Stil wie im ersten Entwurf: Lichtschein, heller Boden orange umrandet, Kellerkanten gestrichelt
+  const ft=[[x0,v0],[x1,v0],[x1,v1],[x0,v1]],cc=P((x0+x1)/2,(v0+v1)/2,zb+K.h/2);
+  o+=`<ellipse cx="${cc[0].toFixed(1)}" cy="${cc[1].toFixed(1)}" rx="50" ry="32" fill="url(#kglow)"/>`;
+  o+=poly(ft.map(([x,v])=>P(x,v,zb)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.4"');
+  o+=poly(ft.map(([x,v])=>P(x,v,0)),"none",'stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".9"');
+  for(const [x,v] of ft){const a=P(x,v,0),b=P(x,v,zb);o+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
   // WR-Würfel und Speicherblöcke als echte Körper (Rückseiten weg, nach Entfernung sortiert)
   const B=(b,col)=>box(b.x0,b.v0,b.x1,b.v1,v=>KZ(v,b.z0),v=>KZ(v,b.z1),col),list=[...B(C.wr,[238,240,242])];
   const sc=socRGB(soc);for(const b of C.bat)list.push(...B(b,sc));
