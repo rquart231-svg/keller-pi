@@ -486,3 +486,41 @@ def weather():
                 raise HTTPException(503, f"Wetter nicht abrufbar: {e}")
             _wx["t"] = time.time() - 600  # in 5 min erneut versuchen
     return _wx["data"]
+
+
+# ---------- Tagesrekorde (fuer Konfetti) und ISS-Bahndaten ----------
+_rec = {"t": 0, "data": None}
+
+
+@router.get("/records")
+def records():
+    """Bisherige Bestwerte je Tag (ohne heute): Solar-kWh und selbst genutzte kWh. Cache 1 h."""
+    if _rec["data"] is None or time.time() - _rec["t"] > 3600:
+        today = datetime.now(TZ).date()
+        rows = day_range(today - timedelta(days=365), today - timedelta(days=1))
+        pv = [t.get("pv_energy_today", 0) or 0 for t in rows.values()]
+        self_kwh = [max(0.0, (t.get("load_energy_today", 0) or 0) - (t.get("import_today", 0) or 0)) for t in rows.values()]
+        _rec["data"] = {"days": len(pv), "pv_kwh": round(max(pv), 2) if pv else None,
+                        "self_kwh": round(max(self_kwh), 2) if self_kwh else None}
+        _rec["t"] = time.time()
+    return _rec["data"]
+
+
+_iss = {"t": 0, "tle": None}
+
+
+@router.get("/iss")
+def iss():
+    """Bahnelemente (TLE) der ISS von CelesTrak, hoechstens alle 12 h abgerufen; Rechnung im Browser."""
+    if _iss["tle"] is None or time.time() - _iss["t"] > 43200:
+        try:
+            r = requests.get("https://celestrak.org/NORAD/elements/gp.php", params={"CATNR": 25544, "FORMAT": "TLE"}, timeout=15)
+            r.raise_for_status()
+            lines = [l.strip() for l in r.text.splitlines() if l.strip()]
+            if len(lines) >= 3 and lines[1].startswith("1 ") and lines[2].startswith("2 "):
+                _iss["tle"], _iss["t"] = lines[:3], time.time()
+        except Exception:
+            _iss["t"] = time.time() - 43200 + 1800   # in 30 min erneut versuchen
+        if _iss["tle"] is None:
+            raise HTTPException(503, "ISS-Bahndaten nicht abrufbar")
+    return {"tle": _iss["tle"], "fetched": _iss["t"]}

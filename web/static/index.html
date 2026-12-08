@@ -75,6 +75,14 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .flowp.rev{animation-direction:reverse}
 .flowbase{fill:none;stroke-linecap:round;opacity:.18}
 @keyframes dash{to{stroke-dashoffset:-22}}
+.beat{animation:beat 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes beat{0%,100%{transform:scale(.7);opacity:.7}15%{transform:scale(1.25);opacity:1}30%{transform:scale(.9)}45%{transform:scale(1.1)}}
+.rain{animation:rain .6s linear infinite}@keyframes rain{from{transform:translate(0,-40px)}to{transform:translate(-10px,0)}}
+.snow{animation:snow 6s linear infinite}@keyframes snow{from{transform:translate(0,-60px)}to{transform:translate(12px,60px)}}
+.frost{opacity:.28;animation:frost 3s ease-in-out infinite}@keyframes frost{50%{opacity:.42}}
+.batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
+.record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
+.tlbtn{all:unset;cursor:pointer;font-weight:650;color:var(--text);margin-right:6px}.tl{font-variant-numeric:tabular-nums;font-weight:650}
 /* Breite Bildschirme (PC, Fernseher, iPad quer): Bild links groß, Energiefluss und Wetter rechts */
 @media (min-width:1000px) and (orientation:landscape){
   main{max-width:min(1900px,96vw)}
@@ -83,7 +91,7 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
   .scene svg{height:calc(100vh - 190px);min-height:420px;width:100%}
   main .tiles{grid-template-columns:repeat(4,1fr)}
 }
-@media (prefers-reduced-motion:reduce){.flowp{animation:none;stroke-dasharray:none}}
+@media (prefers-reduced-motion:reduce){.flowp{animation:none;stroke-dasharray:none}.rain,.snow,.beat,.frost,.batcol{animation:none}}
 .scene-foot{display:flex;justify-content:space-between;gap:8px;padding:8px 14px 12px;font-size:12.5px;color:var(--dim);flex-wrap:wrap}
 .scene-foot b{color:var(--text);font-variant-numeric:tabular-nums}
 /* Kacheln */
@@ -316,9 +324,11 @@ function drawF(list){return list.filter(Boolean).sort((a,b)=>b.dp-a.dp).map(f=>{
   let o=`<polygon points="${f.pr.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="${fill}" ${f.opt.extra||'stroke="rgba(0,0,0,.28)" stroke-width=".5" stroke-linejoin="round"'}/>`;
   const pp=w=>w.map(p=>{const q=PJ(W3(...p));return[q[0],q[1]]});
   for(const w of f.opt.band||[])o+=poly(pp(w),shade(COL.plinth,f.n));
-  if(f.opt.eave)o+=poly(pp(f.opt.eave),"#000",'opacity=".22"');   // Schatten unter dem Dachüberstand
+  if(f.opt.eave)o+=poly(pp(f.opt.eave),"#000",'opacity=".22"');
+  if(f.opt.frost&&FROST)o+=`<polygon class="frost" points="${f.pr.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="#eef6ff"/>`;   // Schatten unter dem Dachüberstand
   for(const w of f.opt.win||[]){const q=pp(w),sw=Math.max(.8,Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/9);   // helle Fensterfasche, Rollladen dunkelgrün
-    o+=poly(q,"#eeeae2")+poly(q,"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"`)}
+    const lit=WINGLOW>0&&((WINIX++*.618)%1)<WINGLOW;
+    o+=poly(q,"#eeeae2")+poly(q,lit?"#ffcf6e":"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"${lit?' filter="url(#wglow)"':""}`)}
   return o}).join("")}
 const qx=(x,v0,v1,z0,z1)=>[[x,v0,z0],[x,v1,z0],[x,v1,z1],[x,v0,z1]];   // Rechteck in Wand x = const
 const qv=(v,x0,x1,z0,z1)=>[[x0,v,z0],[x1,v,z0],[x1,v,z1],[x0,v,z1]];   // Rechteck in Wand v = const
@@ -330,7 +340,7 @@ function box(x0,v0,x1,v1,zb,zt,col){ // Quader; zb/zt = Unter-/Oberkante (Zahl o
     F3([[x1,v0,B(v0)],[x1,v1,B(v1)],[x1,v1,T(v1)],[x1,v0,T(v0)]],[1,0,0],col),
     F3([[x0,v0,T(v0)],[x1,v0,T(v0)],[x1,v1,T(v1)],[x0,v1,T(v1)]],[0,(T(v0)-T(v1))/Math.max(.01,v1-v0),1],col)]}
 // Wohnhaus + Büro + Windfang, flaches Satteldach
-function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;
+function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   const H=SITE.house,O=SITE.office,P=SITE.porch,R=SITE.roof,zr=zRoof,zu=v=>zr(v)-.3;
   const x0=H.x,x1=H.x+H.w,vS=H.v,vN=H.v+H.d,ox1=O.x+O.w,ov0=O.v,rv=R.rv;
   const xa=x0-R.ov,xb=x1+R.ov,vN2=vN+R.ov,vS2=ov0-R.ovS,vT=vS-R.ov,xd=xa+SITE.roof2.w;
@@ -354,10 +364,10 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;
   for(const v of [pv0+.05,pv1-.05])pw.push(...box(px1-.1,v-.05,px1,v+.05,0,zu(v),[235,235,230]));
   // Dach: Nordfläche, Dach 2 über dem Büro, schmaler Überstand über der Terrasse, Windfang-Dach
   const RC=COL.roof,E='url(#slate)',r=[],th=R.th,pr0=pv0-.1,pr1=pv1+.1,px2=px1+.1;
-  r.push(F3([[xa,rv,zr(rv)],[xb,rv,zr(rv)],[xb,vN2,zr(vN2)],[xa,vN2,zr(vN2)]],[0,tN,1],RC));
-  r.push(F3([[xb,pr0,zr(pr0)],[px2,pr0,zr(pr0)],[px2,pr1,zr(pr1)],[xb,pr1,zr(pr1)]],[0,tN,1],RC));
-  r.push(F3([[xa,vS2,zr(vS2)],[xd,vS2,zr(vS2)],[xd,rv,zr(rv)],[xa,rv,zr(rv)]],[0,-tS,1],RC));
-  r.push(F3([[xd,vT,zr(vT)],[xb,vT,zr(vT)],[xb,rv,zr(rv)],[xd,rv,zr(rv)]],[0,-tS,1],RC));
+  r.push(F3([[xa,rv,zr(rv)],[xb,rv,zr(rv)],[xb,vN2,zr(vN2)],[xa,vN2,zr(vN2)]],[0,tN,1],RC,{frost:1}));
+  r.push(F3([[xb,pr0,zr(pr0)],[px2,pr0,zr(pr0)],[px2,pr1,zr(pr1)],[xb,pr1,zr(pr1)]],[0,tN,1],RC,{frost:1}));
+  r.push(F3([[xa,vS2,zr(vS2)],[xd,vS2,zr(vS2)],[xd,rv,zr(rv)],[xa,rv,zr(rv)]],[0,-tS,1],RC,{frost:1}));
+  r.push(F3([[xd,vT,zr(vT)],[xb,vT,zr(vT)],[xb,rv,zr(rv)],[xd,rv,zr(rv)]],[0,-tS,1],RC,{frost:1}));
   const band=(pts,n)=>r.push(F3([...pts.map(p=>[p[0],p[1],zr(p[1])-th]),...pts.slice().reverse().map(p=>[p[0],p[1],zr(p[1])])],n,E));
   band([[xa,vN2],[xb,vN2]],[0,1,0]);
   band([[xa,vS2],[xa,rv],[xa,vN2]],[-1,0,0]);
@@ -438,7 +448,8 @@ function pvmod(x,v,w,d,z,tilt,glow){const dz=Math.tan(tilt*RAD)*d;
   const n=[0,-Math.sin(tilt*RAD),Math.cos(tilt*RAD)],nw=W3(n[0],n[1],0);nw[2]=n[2];
   const inc=Math.max(0,dot(nw,LIGHT.s))*LIGHT.k;
   return poly(a,"url(#mg)",'stroke="#a9bddc" stroke-opacity=".55" stroke-width=".5"')+
-    (inc>0?poly(a,"#cfe3ff",`opacity="${(inc*.35).toFixed(2)}"`):"")+(glow>0?poly(a,"var(--pv)",`opacity="${(0.08+0.5*glow).toFixed(2)}"`):"")}
+    (inc>0?poly(a,"#cfe3ff",`opacity="${(inc*.35).toFixed(2)}"`):"")+(glow>0?poly(a,"var(--pv)",`opacity="${(0.08+0.5*glow).toFixed(2)}"`):"")+
+    (MODFX.dim>0?poly(a,"#000",`opacity="${MODFX.dim.toFixed(2)}"`):"")+(MODFX.snow?poly(a,"#f4f7fa",'opacity=".9"'):"")}
 
 /* ---------- Sonnenstand (NOAA-Näherung, genau auf ca. 1°) ---------- */
 function sunPos(date,lat,lon){
@@ -519,8 +530,83 @@ function sceneFlows(f,S,K){
   o+=node(bat,"🔋",`Akku ${fmt(f.soc)} % · ${bl}`,kw(Math.abs(f.battery||0)),"var(--bat)","akku",-70,40);
   o+=node(inv,"🔥","WR selbst",kw(f.loss),"var(--loss)","wr",72,34);
   return o}
+/* ---------- Lebendiges Haus: Wetter, Wolkenschatten, Schnee, Fenster, Akku-Säule, Herzschlag, grüne Stunde, Rekord, Zeitraffer, ISS ---------- */
+let FROST=false,WINIX=0,SIMT=null,REC=null,ISS=null,WINGLOW=0,MODFX={dim:0,snow:false};
+const kwpTot=()=>{const s=CFG&&CFG.plant&&CFG.plant.strings;return s?Object.values(s).reduce((a,x)=>a+(x.kwp||0),0):12.2};
+function pvState(f,sun,clouds){ // Verhältnis gemessene PV zu grober Klarhimmel-Erwartung
+  if(sun.el<6)return{ratio:null};const exp=kwpTot()*1000*Math.sin(sun.el*RAD)*.8;return{ratio:Math.max(0,(f.pv||0))/Math.max(1,exp)}}
+function fxPrepare(f,sun,clouds,night,dusk){
+  const ps=pvState(f,sun,clouds),t=WX&&WX.now?WX.now.temp:null;
+  MODFX.dim=ps.ratio!=null&&ps.ratio<.35?Math.min(.45,(.35-ps.ratio)*1.3):0;                       // Wolkenschatten
+  MODFX.snow=ps.ratio!=null&&sun.el>12&&clouds<.5&&ps.ratio<.08&&t!=null&&t<=2;                   // Schnee auf den Modulen?
+  WINGLOW=(night||dusk)?Math.min(1,Math.max(.12,(f.load||0)/1200)):0;                            // Fenster nach Hausverbrauch
+}
+function fxSky(W,hy,night){ // grüne Stunde
+  const m=MIX&&MIX.now,p=PRICE&&PRICE.now,green=(m&&m.ren>=60)||(p&&p.spot!=null&&p.spot<=3);
+  if(!green)return"";const why=m&&m.ren>=60?`${fmt(m.ren)} % erneuerbar`:`Börse ${fmt(p.spot,1)} ct`;
+  return`<rect width="${W}" height="${hy}" fill="#4cd38a" opacity="${night?.12:.16}"/><g class="pill" data-go="mix"><rect x="8" y="${hy-30}" width="${why.length*6.2+108}" height="22" rx="11"/><text x="18" y="${hy-15}" class="fl">🌿 Grüne Stunde · ${why}</text></g>`}
+function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
+  const w=WX&&WX.now;if(!w)return"";const ic=w.icon||"",rain=(w.rain_1h||0)>0||/rain|sleet/.test(ic),snow=/snow/.test(ic)||(rain&&w.temp!=null&&w.temp<=1),fog=/fog/.test(ic);
+  let s="";
+  if(rain&&!snow){let d="";for(let i=0;i<70;i++){const x=(i*53.7)%W,y=(i*97.3)%H;d+=`M${x.toFixed(0)} ${y.toFixed(0)}l-3 11`}
+    s+=`<path class="rain" d="${d}" stroke="#a9c4e8" stroke-width="1" opacity=".55"/>`}
+  if(snow){let d="";for(let i=0;i<60;i++){const x=(i*61.3)%W,y=(i*89.1)%H;s+=`<circle class="snow" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${1+(i%3)*.6}" fill="#fff" opacity=".85" style="animation-delay:-${(i%9)*.7}s"/>`}}
+  if(fog)s+=`<rect width="${W}" height="${H}" fill="#dfe3e6" opacity=".45"/>`;
+  return s}
+function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
+function fxPulse(W,f){ // Netzfrequenz als Herzschlag
+  const fr=f.freq;if(fr==null)return"";const d=Math.abs(fr-50),col=d>=.1?"#e5484d":d>=.05?"#f5a524":"#30a46c";
+  return`<g class="pill" data-go="frequenz" transform="translate(10,10)"><rect width="92" height="26" rx="13"/><circle class="beat" cx="15" cy="13" r="5" fill="${col}" style="animation-duration:${(60/ (60+d*600)).toFixed(2)}s"/><text x="27" y="17.5" class="fl">${fmt(fr,2)} Hz</text></g>`}
+function fxBattery(K,soc,bp){ // leuchtende Füllstandssäule im Keller
+  const x=K.x+2.6,v=K.v+K.d-.5,h=K.h-.15,z0=-K.h+.05,z1=z0+h*soc/100,dir=(bp||0)<-15?"up":(bp||0)>15?"down":"";
+  const P=(z)=>[V(x-.22,v,z),V(x+.22,v,z)],a=P(z0),b=P(z0+h),c=P(z1);
+  return poly([a[0],a[1],b[1],b[0]],"rgba(255,255,255,.35)",'stroke="var(--bat)" stroke-width=".8"')+
+    poly([a[0],a[1],c[1],c[0]],"var(--bat)",`class="batcol ${dir}"`)}
+function fxRecord(t){ // Tagesrekord: einmal am Tag Konfetti
+  if(!REC||!REC.days||REC.days<3)return"";const msgs=[];
+  if(REC.pv_kwh!=null&&(t.pv_energy_today||0)>REC.pv_kwh)msgs.push(`Solar ${fmt(t.pv_energy_today,1)} kWh`);
+  const self=Math.max(0,(t.load_energy_today||0)-(t.import_today||0));if(REC.self_kwh!=null&&self>REC.self_kwh)msgs.push(`selbst genutzt ${fmt(self,1)} kWh`);
+  if(!msgs.length)return"";const key="rekord-"+new Date().toDateString()+msgs.length;
+  if(!localStorage.getItem(key)){localStorage.setItem(key,"1");setTimeout(confetti,300)}
+  return`<div class="record">🏆 Tagesrekord: ${msgs.join(" · ")}</div>`}
+function confetti(){const box=document.createElement("div");box.className="confetti";const cols=["#f5a524","#30a46c","#3e63dd","#e5484d","#ffd25a"];
+  for(let i=0;i<60;i++){const p=document.createElement("i");p.style.left=Math.random()*100+"%";p.style.background=cols[i%5];p.style.animationDelay=Math.random()*.6+"s";p.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(p)}
+  document.body.appendChild(box);setTimeout(()=>box.remove(),3500)}
+/* ISS aus TLE: Kepler-Bahn mit J2-Störung (für die Anzeige genau genug, Bahndaten höchstens 12 h alt) */
+function issPos(date){if(!ISS)return null;const l1=ISS.tle[1],l2=ISS.tle[2],R=Math.PI/180;
+  const yy=+l1.slice(18,20),doy=+l1.slice(20,32),ep=Date.UTC(yy<57?2000+yy:1900+yy,0,1)+(doy-1)*864e5;
+  const inc=+l2.slice(8,16)*R,raan0=+l2.slice(17,25)*R,e=+("."+l2.slice(26,33).trim()),w0=+l2.slice(34,42)*R,M0=+l2.slice(43,51)*R,n=+l2.slice(52,63)*2*Math.PI/86400;
+  const mu=398600.4418,Re=6378.137,J2=1.08263e-3,a=Math.cbrt(mu/(n*n)),p=a*(1-e*e),dt=(date-ep)/1000;
+  const k=1.5*J2*(Re/p)**2*n,raan=raan0-k*Math.cos(inc)*dt,w=w0+k*(2-2.5*Math.sin(inc)**2)*dt;
+  let M=(M0+n*dt)%(2*Math.PI),E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
+  const nu=2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2),Math.sqrt(1-e)*Math.cos(E/2)),r=a*(1-e*Math.cos(E)),u=w+nu;
+  const X=r*(Math.cos(raan)*Math.cos(u)-Math.sin(raan)*Math.sin(u)*Math.cos(inc)),Y=r*(Math.sin(raan)*Math.cos(u)+Math.cos(raan)*Math.sin(u)*Math.cos(inc)),Z=r*Math.sin(u)*Math.sin(inc);
+  const d=date/864e5+2440587.5-2451545,th=(280.46061837+360.98564736629*d)%360*R,xe=X*Math.cos(th)+Y*Math.sin(th),ye=-X*Math.sin(th)+Y*Math.cos(th);
+  const la=SITE.lat*R,lo=SITE.lon*R,ox=Re*Math.cos(la)*Math.cos(lo),oy=Re*Math.cos(la)*Math.sin(lo),oz=Re*Math.sin(la);
+  const dx=xe-ox,dy=ye-oy,dz=Z-oz,E_=-Math.sin(lo)*dx+Math.cos(lo)*dy,N=-Math.sin(la)*Math.cos(lo)*dx-Math.sin(la)*Math.sin(lo)*dy+Math.cos(la)*dz,U=Math.cos(la)*Math.cos(lo)*dx+Math.cos(la)*Math.sin(lo)*dy+Math.sin(la)*dz;
+  return{az:(Math.atan2(E_,N)/R+360)%360,el:Math.atan2(U,Math.hypot(E_,N))/R}}
+function fxISS(now,hy,W,dark){if(!ISS||!dark)return"";const p=issPos(now);if(!p||p.el<1)return"";let tr="";
+  for(let m=-3;m<=0;m+=.25){const q=issPos(new Date(+now+m*6e4));const s=q&&q.el>0?dirPJ(q.az,q.el):null;if(s)tr+=(tr?"L":"M")+s[0].toFixed(1)+" "+s[1].toFixed(1)}
+  const q=dirPJ(p.az,p.el);if(!q||q[0]<0||q[0]>W||q[1]>hy)return"";
+  return`<path d="${tr}" stroke="#fff" stroke-width="1" opacity=".5" fill="none"/><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.6" fill="#fff"/><text class="lab sky" x="${(q[0]+5).toFixed(1)}" y="${(q[1]-4).toFixed(1)}" font-size="9.5">ISS</text>`}
+/* Zeitraffer: heutiger Tag in ca. 12 s (Wischen nach links über das Bild oder ▶) */
+let TL=null;
+async function timelapse(){if(TL)return;const now=new Date(),s0=new Date(now);s0.setHours(0,0,0,0);
+  const keys=["pv1_power","pv2_power","load_power","battery_power","grid_power","battery_soc"];
+  let r;try{r=await ser(keys,s0,now,900)}catch(e){return}
+  const S=r.series,ts=(S.pv1_power||[]).map(p=>p[0]);if(ts.length<2)return;
+  const at=(k,i)=>{const a=S[k]||[];return a[i]?a[i][1]:null};let i=0;TL=true;
+  const step=()=>{if(i>=ts.length){TL=null;SIMT=null;render();return}
+    const f={pv1:at("pv1_power",i),pv2:at("pv2_power",i),load:at("load_power",i),battery:at("battery_power",i),grid:at("grid_power",i),soc:at("battery_soc",i)};
+    f.pv=(f.pv1||0)+(f.pv2||0);f.loss=Math.max(0,f.pv+(f.battery||0)+(f.grid||0)-(f.load||0));SIMT=new Date(ts[i]*1000);
+    const box=document.querySelector(".scene");if(box){box.querySelector("svg").outerHTML=sceneSVG(f);bindGo(box);
+      const lab=box.querySelector(".tl");if(lab)lab.textContent="⏩ "+SIMT.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}
+    i++;setTimeout(step,120)};step()}
+function bindScene(){const sc=document.querySelector(".scene");if(!sc)return;let x0=null;
+  sc.addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});
+  sc.addEventListener("touchend",e=>{if(x0!=null&&x0-e.changedTouches[0].clientX>60)timelapse();x0=null},{passive:true})}
 function sceneSVG(f){
-  const now=new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;const SW=sceneW();CAM=makeCam({W:SW});SKYCAM=makeCam({sky:true,night:sun.el<-6,W:SW});const c=CAM,H=c.H,W=c.W;
+  const now=SIMT||new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;const SW=sceneW();CAM=makeCam({W:SW});SKYCAM=makeCam({sky:true,night:sun.el<-6,W:SW});const c=CAM,H=c.H,W=c.W;
   const clouds=(WX&&WX.now&&WX.now.clouds!=null)?WX.now.clouds/100:0.3;
   // Licht: Sonnenrichtung, Stärke nach Sonnenhöhe und Bewölkung (bedeckt = weiches Licht, kaum Schatten)
   LIGHT={s:[Math.sin(sun.az*RAD)*Math.cos(sun.el*RAD),Math.cos(sun.az*RAD)*Math.cos(sun.el*RAD),Math.sin(sun.el*RAD)],
@@ -528,15 +614,17 @@ function sceneSVG(f){
   const kwp=k=>((CFG&&CFG.plant.strings[k]&&CFG.plant.strings[k].kwp)||4)*1000;
   const g1=Math.min(1,(f.pv1||0)/kwp("pv1")/.6),g3=Math.min(1,(f.pv2||0)/kwp("pv2")/.6);
   const hz=dirPJ(VIEW_AZ,0),hy=hz?hz[1]:H*.35,night=sun.el<-6,dusk=!night&&sun.el<4;
+  fxPrepare(f,sun,clouds,night,dusk);FROST=fxFrost();
   const sky=night?["#0b1430","#1c2950"]:dusk?["#5f78a8","#f2c18f"]:clouds>.75?["#aeb8c2","#d9dde0"]:["#5f9fe0","#cfe4f5"];
   let s=`<defs><pattern id="slate" width="7" height="5" patternUnits="userSpaceOnUse"><rect width="7" height="5" fill="#3c3f45"/><path d="M0 5 Q1.75 1.6 3.5 5 Q5.25 1.6 7 5 M-3.5 2.5 Q-1.75 -.9 0 2.5 Q1.75 -.9 3.5 2.5 Q5.25 -.9 7 2.5" fill="none" stroke="#5a5e66" stroke-width=".6"/></pattern><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d4d86"/><stop offset="1" stop-color="#18294d"/></linearGradient>
     <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${hy}"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
     <linearGradient id="gnd" gradientUnits="userSpaceOnUse" x1="0" y1="${hy}" x2="0" y2="${H}"><stop offset="0" stop-color="${night?"#18221a":"#a9bf93"}"/><stop offset="1" stop-color="${night?"#223024":"#c3d8ab"}"/></linearGradient>
     <radialGradient id="sung"><stop offset="0" stop-color="#fff3c4" stop-opacity="1"/><stop offset=".25" stop-color="#ffd76a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
-    <radialGradient id="kglow"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".85"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient><filter id="blur"><feGaussianBlur stdDeviation="6"/></filter></defs>
+    <radialGradient id="kglow"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".85"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient><filter id="blur"><feGaussianBlur stdDeviation="6"/></filter><filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   // echter Sternenhimmel ab bürgerlicher Dämmerung, bei Wolken schwächer
   s+=skySVG(now,hy,Math.max(0,Math.min(1,(-sun.el-4)/8))*(1-.85*clouds),W);
+  s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxSky(W,hy,night);
   // heutige Sonnenbahn (gleiche Kamera wie das Haus)
   const sd=sunDay(now),tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";
   {const q=sd.path.filter(p=>p.el>-1).map(p=>dirPJ(p.az,p.el)).filter(Boolean);
@@ -580,6 +668,7 @@ function sceneSVG(f){
      s+=poly([V(x0,wv,z0),V(x0+.44,wv,z0),V(x0+.44,wv,z0+.38),V(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
    s+=poly([V(K.x+1.6,wv,-1.5),V(K.x+2.1,wv,-1.5),V(K.x+2.1,wv,-.75),V(K.x+1.6,wv,-.75)],"#eef0f2",'stroke="#8a9599" stroke-width=".6"');
    }
+  s+=fxBattery(K,soc,f.battery);
   s+=sceneFlows(f,S,K);
   // Werte an den Dächern
   {const cp=S.carport,a=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.4),r=S.roof2,b=V(r.x+r.w/2,r.v+r.d/2,r.zN);
@@ -594,6 +683,8 @@ function sceneSVG(f){
   if(mp.el>0&&(night||ph.illum>.15))s+=sky_obj(mp.az,mp.el,(x,y,edge)=>`<g opacity="${night?1:.75}">${moonIcon(x,y,edge?6:9,ph.frac)}</g>`,night?moonName(ph.frac):"");
   else if(night){const t=moonNext(now,true);s+=moonIcon(W-60,hy-40,7,ph.frac)+`<text class="lab sky" x="${W-60}" y="${hy-22}" text-anchor="middle">${moonName(ph.frac)}</text><text class="lab sky" x="${W-60}" y="${hy-10}" text-anchor="middle">${t?"Mondaufgang "+tm(t):""}</text>`}
   if(sun.el>-0.833)s+=sky_obj(sun.az,Math.max(sun.el,0),(x,y,edge)=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?14:30}" fill="url(#sung)" opacity="${(1-.5*clouds).toFixed(2)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?5:8}" fill="#ffe08a" opacity="${(1-.45*clouds).toFixed(2)}"/>`,`☀ ${fmt(sun.el,0)}° hoch · ${dirName(sun.az)}`);
+  s+=fxWeather(W,H,hy)+fxPulse(W,f);
+  if(MODFX.snow)s+=`<g class="pill" data-go="pv"><rect x="${W/2-110}" y="${hy+8}" width="220" height="24" rx="12" style="stroke:#3e63dd"/><text x="${W/2}" y="${hy+24}" text-anchor="middle" class="fl">❄️ Module vermutlich verschneit</text></g>`;
   s+=wxChip();
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Haus und Carport mit Sonnenstand, Blick nach Süden">${s}</svg>`}
 
@@ -851,8 +942,8 @@ function renderHome(){
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   $("#v-home").innerHTML=`${warnBlock(s.warnings)}
-  <div class="hero"><div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span>Blick nach Südwesten · Sonne, Mond und Sterne an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
+  ${fxRecord(t)}<div class="hero"><div class="card scene">${sceneSVG(f)}
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Südwesten · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
@@ -868,7 +959,7 @@ function renderHome(){
     <div class="legend"><span><i class="sw" style="background:var(--pv)"></i>Solar ${fmt(t.pv_energy_today,1)} kWh</span><span><i class="sw" style="background:var(--bat)"></i>Akku ${fmt(t.bat_discharge_today,1)} kWh</span><span><i class="sw" style="background:var(--grid)"></i>Netz ${fmt(t.import_today,1)} kWh</span></div>
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
   <div id="yearbox">${yearCard()}</div>`;
-  bindGo($("#v-home"));
+  bindGo($("#v-home"));bindScene();
 }
 function bindGo(root){root.querySelectorAll("[data-go]").forEach(el=>el.onclick=e=>{e.stopPropagation();openPage(el.dataset.go)})}
 
@@ -1176,9 +1267,10 @@ let lastMarket=0;
 async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 15 min
   if(!force&&Date.now()-lastMarket<5*60e3)return;lastMarket=Date.now();
   const [p,m,c,y,w]=await Promise.allSettled([api("prices"),api("mix"),api("compare?days_back=7"),api("year"),api("weather")]);
+  api("records").then(x=>REC=x).catch(()=>{});if(!ISS||Date.now()-ISS._t>6*3600e3)api("iss").then(x=>{ISS=x;ISS._t=Date.now()}).catch(()=>{});
   if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;if(w.status=="fulfilled")WX=w.value;
 }
-function render(){if(!SUM)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch()}
+function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch()}
 (async()=>{[SCHEMA,CFG]=await Promise.all([api("schema"),api("config")]);await refresh();
   const h=location.hash.slice(1);
   if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
