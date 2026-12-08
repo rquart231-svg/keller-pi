@@ -48,6 +48,6 @@ plant:
 # Müllabfuhr: Termine der Kreiswerke Barnim (BDG Abfall App, Jumomind)
 waste:
   service: bdg
-  city: Rüdnitz
+  city: Rüdnitz-Rüdnitz   # BDG führt Orte als "Gemeinde-Ortsteil"
   street: Wiesensteig
   house_number: 3

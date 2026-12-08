@@ -38,7 +38,9 @@ def _fetch(cfg):
     s = requests.Session()
     s.headers.update({"Accept-Encoding": "identity"})
     cities = s.get(url, params={"r": "cities_web"}, timeout=20).json()
-    city = next((c for c in cities if _norm(cfg["city"]) in (_norm(c.get("name")), _norm(c.get("_name")))), None)
+    want = _norm(cfg["city"])
+    city = next((c for c in cities if want in (_norm(c.get("name")), _norm(c.get("_name")))), None) \
+        or next((c for c in cities if want in _norm(c.get("name")).split("-")), None)   # "Rüdnitz" findet auch "Rüdnitz-Rüdnitz"
     if not city:
         raise ValueError("Ort nicht gefunden")
     city_id, area_id = city["id"], city["area_id"]
