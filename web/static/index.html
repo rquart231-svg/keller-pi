@@ -680,12 +680,12 @@ function sceneSVG(f){
   s+=`<rect y="${hy}" width="${W}" height="${H-hy}" fill="url(#gnd)"/>`;
   {let d=`M0 ${hy}`;for(let x=0;x<=W;x+=8)d+=` L${x} ${(hy-2-((x*37)%13)/2.6).toFixed(1)}`;s+=`<path d="${d} L${W} ${hy} Z" fill="${night?"#0f1a12":"#6f8f5c"}" opacity=".8"/>`}
   for(const [az,n] of [[90,"Osten"],[135,"Südost"],[180,"Süden"],[225,"Südwest"],[270,"Westen"]]){const q=dirPJ(az,0);if(q&&q[0]>12&&q[0]<W-12)s+=`<text class="lab sky" x="${q[0].toFixed(1)}" y="${(hy+11).toFixed(1)}" text-anchor="middle" opacity=".75">${n}</text>`}
-  // Straße, Nachbarn, Grundstück
-  s+=rect(-30,-9,81,7.6,0,night?"#2a2d2c":"#b7b5ae")+rect(-30,-1.4,81,1.4,0,night?"#353733":"#d3d0c6");
+  // Straße und Grundstück
+  s+=rect(-150,-9,320,7.6,0,night?"#2a2d2c":"#b7b5ae")+rect(-150,-1.4,320,1.4,0,night?"#353733":"#d3d0c6");   // Straße über die ganze Bildbreite
   s+=rect(0,0,S.w,S.d,0.01,night?"#2a3e27":"#b4cf98",'stroke="#6f9a55" stroke-width="1.2"');
   s+=rect(15.12,0,5.88,7.89,0.02,night?"#4a4639":"#d9cfbb");                       // Stellplatz unter dem Carport
-  {const a=V(-2,12),b=V(23,12),q=V(10,-4.8);
-   s+=`<text class="lab" x="${Math.max(18,Math.min(382,a[0])).toFixed(1)}" y="${a[1].toFixed(1)}" text-anchor="middle">Nr. 1</text><text class="lab" x="${Math.max(18,Math.min(382,b[0])).toFixed(1)}" y="${b[1].toFixed(1)}" text-anchor="middle">Nr. 5</text><text class="lab" x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" text-anchor="middle">Wiesensteig</text>`}
+  {const q=V(36,-4.8);   // nur der Straßenname, keine Nachbar-Beschriftung (Nutzer)
+   s+=`<text class="lab" x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" text-anchor="middle">Wiesensteig</text>`}
   // Schatten
   const sh=LIGHT.k;
   if(sh>.05){const sb=(b,z0=0)=>shadow(b,sun,z0).replace(/opacity="[^"]*"/,`opacity="${(.08+.22*sh).toFixed(2)}"`);
