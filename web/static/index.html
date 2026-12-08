@@ -1066,8 +1066,11 @@ async function refresh(){
     const ts=Object.entries(LATEST).filter(([k])=>!k.startsWith("price")&&!k.startsWith("power")&&!k.startsWith("gen_")).map(([,x])=>new Date(x.ts)).sort((a,b)=>b-a)[0];
     const stale=!ts||Date.now()-ts>120e3;$("#dot").classList.toggle("stale",stale);
     $("#stamp").textContent=ts?"Stand "+ts.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"keine Daten";
-  }catch(e){$("#dot").classList.add("stale");$("#stamp").textContent="Pi nicht erreichbar"}
+    FAILS=0;
+  }catch(e){FAILS++;console.warn("refresh",e);   // erst nach 2 Fehlversuchen melden, mit Grund
+    if(FAILS>=2){$("#dot").classList.add("stale");$("#stamp").textContent="Pi nicht erreichbar"+(e&&e.message&&/^\d+$/.test(e.message)?" ("+e.message+")":"")}}
 }
+let FAILS=0;
 let lastMarket=0;
 async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 15 min
   if(!force&&Date.now()-lastMarket<5*60e3)return;lastMarket=Date.now();

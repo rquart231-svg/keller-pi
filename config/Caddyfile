@@ -1,5 +1,6 @@
 {
 	default_sni 192.168.178.63   # sonst schlaegt HTTPS per IP fehl (kein SNI)
+	auto_https disable_redirects   # Port 80 liefert die App selbst aus (keine Zertifikatswarnung im LAN)
 }
 
 # Nur im Heimnetz/VPN erreichbar. "tls internal" = eigenes Zertifikat.
@@ -11,8 +12,9 @@ keller-pi.local, 192.168.178.63 {
 	reverse_proxy web:8000
 }
 
-# Port 80: Stammzertifikat zum Installieren (iPhone/PC), sonst weiter zu HTTPS.
-http://192.168.178.63, http://keller-pi.local {
+# Port 80 (http, jeder Hostname im Heimnetz): die Web-App direkt, ohne Zertifikatswarnung
+# (iPhone, Fernseher, PC). HTTPS oben bleibt zusaetzlich bestehen.
+:80 {
 	handle /zertifikat {
 		root * /data/caddy/pki/authorities/local
 		rewrite * /root.crt
@@ -20,7 +22,10 @@ http://192.168.178.63, http://keller-pi.local {
 		header Content-Disposition "attachment; filename=keller-pi-ca.crt"
 		file_server
 	}
+	handle /ha/* {
+		reverse_proxy host.docker.internal:8123
+	}
 	handle {
-		redir https://{host}{uri} permanent
+		reverse_proxy web:8000
 	}
 }
