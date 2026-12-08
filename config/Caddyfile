@@ -1,27 +1,9 @@
 {
-	default_sni 192.168.178.63   # sonst schlaegt HTTPS per IP fehl (kein SNI)
-	auto_https disable_redirects   # Port 80 liefert die App selbst aus (keine Zertifikatswarnung im LAN)
+	auto_https off   # nur http im Heimnetz (Nutzer 08.12.: kein Zertifikat, Fernseher kann keins installieren); von außen nur per WireGuard
 }
 
-# Nur im Heimnetz/VPN erreichbar. "tls internal" = eigenes Zertifikat.
-keller-pi.local, 192.168.178.63 {
-	tls internal
-	handle /ha/* {
-		reverse_proxy host.docker.internal:8123
-	}
-	reverse_proxy web:8000
-}
-
-# Port 80 (http, jeder Hostname im Heimnetz): die Web-App direkt, ohne Zertifikatswarnung
-# (iPhone, Fernseher, PC). HTTPS oben bleibt zusaetzlich bestehen.
+# Port 80 (jeder Hostname im Heimnetz): Web-App und Home Assistant
 :80 {
-	handle /zertifikat {
-		root * /data/caddy/pki/authorities/local
-		rewrite * /root.crt
-		header Content-Type application/x-x509-ca-cert
-		header Content-Disposition "attachment; filename=keller-pi-ca.crt"
-		file_server
-	}
 	handle /ha/* {
 		reverse_proxy host.docker.internal:8123
 	}
