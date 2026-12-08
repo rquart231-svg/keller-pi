@@ -665,9 +665,7 @@ function fitPills(root){if(!root)return;for(const g of root.querySelectorAll(".p
   let mx=-1e9;for(const t of g.querySelectorAll("text")){try{const b=t.getBBox();mx=Math.max(mx,b.x+b.width)}catch(e){}}
   const x=+r.getAttribute("x"),w=+r.getAttribute("width");if(mx<=-1e9)continue;const nw=Math.max(44,mx+11-x);r.setAttribute("width",nw.toFixed(1));
   const ln=g.querySelector("path");if(ln&&!g.querySelector("text[font-size]")){const d=ln.getAttribute("d").split(" L")[0];const y2=+r.getAttribute("y")+32;ln.setAttribute("d",`${d} L${(x+nw/2).toFixed(1)} ${y2.toFixed(1)}`)}}}
-function bindScene(){const sc=document.querySelector(".scene");if(!sc)return;fitPills(sc);if(sc._bound)return;sc._bound=1;let x0=null;
-  sc.addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});
-  sc.addEventListener("touchend",e=>{if(x0!=null&&x0-e.changedTouches[0].clientX>60)timelapse();x0=null},{passive:true})}
+function bindScene(){const sc=document.querySelector(".scene");if(!sc)return;fitPills(sc);}   // Zeitraffer nur über den ▶-Knopf (Nutzer: Zoomen/Wischen darf ihn nicht starten)
 function sceneSVG(f){
   const now=SIMT||new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;const SW=sceneW();CAM=makeCam({W:SW});SKYCAM=makeCam({sky:true,night:sun.el<-6,W:SW});const c=CAM,H=c.H,W=c.W;
   const clouds=(WX&&WX.now&&WX.now.clouds!=null)?WX.now.clouds/100:0.3;
