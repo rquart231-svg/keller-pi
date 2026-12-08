@@ -35,12 +35,12 @@ VIRTUAL = {
     "gridside_load": "clamp_min(deye_grid_power - ((deye_internal_power < 40000) > -40000), 0)",
 }
 
-# Strommix: Kategorie -> (Farbe, erneuerbar, CO2 g/kWh direkt (UBA-Naeherung), Energy-Charts-Schluessel, SMARD-Schluessel)
+# Strommix: Kategorie -> (Farbe, wetterabhängig = nur Wind und Solar (Nutzer 08.12.: Biomasse/Wasser sind regelbar und zählen nicht mit), CO2 g/kWh direkt (UBA-Naeherung), Energy-Charts-Schluessel, SMARD-Schluessel)
 MIX = [
     ("Wind", "#3b82c4", True, 0, ["wind_onshore", "wind_offshore"], ["gen_wind_onshore", "gen_wind_offshore"]),
     ("Solar", "#e0a21a", True, 0, ["solar"], ["gen_solar"]),
-    ("Biomasse", "#5e9e48", True, 0, ["biomass"], ["gen_biomass"]),
-    ("Wasser", "#38a3a5", True, 0, ["hydro_run_of_river", "hydro_water_reservoir", "geothermal"], ["gen_hydro", "gen_other_renewable"]),
+    ("Biomasse", "#5e9e48", False, 0, ["biomass"], ["gen_biomass"]),
+    ("Wasser", "#38a3a5", False, 0, ["hydro_run_of_river", "hydro_water_reservoir", "geothermal"], ["gen_hydro", "gen_other_renewable"]),
     ("Gas", "#c47a3b", False, 400, ["fossil_gas", "fossil_coal_derived_gas"], ["gen_gas"]),
     ("Steinkohle", "#6b6b6b", False, 830, ["fossil_hard_coal"], ["gen_hard_coal"]),
     ("Braunkohle", "#7a5230", False, 1090, ["fossil_brown_coal_lignite"], ["gen_lignite"]),
@@ -239,7 +239,7 @@ def _mix_from(res, prefix, idx):
 
 @router.get("/mix")
 def mix(day: str | None = None):
-    """Strommix Deutschland (oeffentliche Nettoerzeugung) je Stunde eines Tages, Anteil Erneuerbare, CO2."""
+    """Strommix Deutschland (oeffentliche Nettoerzeugung) je Stunde eines Tages, Anteil Wind + Solar (wetterabhängig), CO2."""
     d, s, e = local_day(day)
     e = min(e, time.time() + 3600)
     src = "Energy-Charts (Fraunhofer ISE)"

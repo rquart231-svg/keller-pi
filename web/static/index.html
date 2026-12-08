@@ -573,7 +573,7 @@ function fxPrepare(f,sun,clouds,night,dusk){
 }
 function fxSky(W,hy,night){ // grüne Stunde
   const m=MIX&&MIX.now,p=PRICE&&PRICE.now,green=(m&&m.ren>=60)||(p&&p.spot!=null&&p.spot<=3);
-  if(!green)return"";const why=m&&m.ren>=60?`${fmt(m.ren)} % erneuerbar`:`Börse ${fmt(p.spot,1)} ct`;
+  if(!green)return"";const why=m&&m.ren>=60?`${fmt(m.ren)} % Wind + Solar`:`Börse ${fmt(p.spot,1)} ct`;
   return`<rect width="${W}" height="${hy}" fill="#4cd38a" opacity="${night?.12:.16}"/><g class="pill" data-go="mix"><rect x="8" y="${hy-30}" width="${why.length*6.2+108}" height="22" rx="11"/><text x="18" y="${hy-15}" class="fl">🌿 Grüne Stunde · ${why}</text></g>`}
 function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
   const w=WX&&WX.now;if(!w)return"";const ic=w.icon||"",rain=(w.rain_1h||0)>0||/rain|sleet/.test(ic),snow=/snow/.test(ic)||(rain&&w.temp!=null&&w.temp<=1),fog=/fog/.test(ic);
@@ -980,7 +980,7 @@ function mixCard(){
   const bar=cats.map(c=>`<span style="width:${100*m.mw[c.name]/tot}%;background:${c.color}" title="${c.name}"></span>`).join("");
   const top=[...cats].sort((a,b)=>m.mw[b.name]-m.mw[a.name]).slice(0,5).map(c=>`<span><i class="sw" style="background:${c.color}"></i>${c.name} ${fmt(100*m.mw[c.name]/tot)} %</span>`).join("");
   return`<div class="card tap" data-go="mix"><h2>Strommix Deutschland · ${hm(m.t)} Uhr <span class="go">›</span></h2>
-    <div style="display:flex;gap:14px;align-items:baseline"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> erneuerbar</small></div><div class="muted">≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
+    <div style="display:flex;gap:14px;align-items:baseline"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> Wind + Solar</small></div><div class="muted">≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
     <div class="bar">${bar}</div><div class="legend">${top}</div></div>`;
 }
 function yearCard(){
@@ -1196,9 +1196,9 @@ async function pageMix(s,e){
   for(const h of [0,6,12,18])g+=`<text class="axis" x="${Lm+h*bw}" y="${H-5}">${String(h).padStart(2,"0")}:00</text>`;
   const ren=m.hours.map(h=>[h.t+1800,h.ren]),co2=m.hours.map(h=>[h.t+1800,h.co2]);
   const avg=a=>a.reduce((x,y)=>x+y[1],0)/a.length;
-  return`<div class="kpis"><div class="kpi"><div class="k">Erneuerbar Ø</div><div class="v">${fmt(avg(ren))} %</div></div><div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(avg(co2))} g/kWh</div></div><div class="kpi"><div class="k">Erneuerbar min/max</div><div class="v">${fmt(Math.min(...ren.map(x=>x[1])))}–${fmt(Math.max(...ren.map(x=>x[1])))} %</div></div></div>
+  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar Ø</div><div class="v">${fmt(avg(ren))} %</div></div><div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(avg(co2))} g/kWh</div></div><div class="kpi"><div class="k">Erneuerbar min/max</div><div class="v">${fmt(Math.min(...ren.map(x=>x[1])))}–${fmt(Math.max(...ren.map(x=>x[1])))} %</div></div></div>
    <div class="card"><h2>Erzeugung je Stunde (GW)</h2><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><div class="legend">${m.cats.map(c=>`<span><i class="sw" style="background:${c.color}"></i>${c.name}</span>`).join("")}</div></div>
-   <div class="card">${chart("m2",[{label:"Anteil erneuerbar %",color:C("green"),data:ren}],{h:150,unit:"%",from:s/1000,to:e/1000})}</div>
+   <div class="card">${chart("m2",[{label:"Anteil Wind + Solar %",color:C("green"),data:ren}],{h:150,unit:"%",from:s/1000,to:e/1000})}</div>
    <div class="card">${chart("m3",[{label:"CO₂ g/kWh (geschätzt)",color:C("dim"),data:co2}],{h:150,unit:"g",from:s/1000,to:e/1000})}</div>
    <p class="note">Öffentliche Nettostromerzeugung Deutschland, Quelle: ${esc(m.source)}. CO₂ = direkte Emissionen je Energieträger (Näherungswerte nach UBA), ohne Import.</p>`;
 }
