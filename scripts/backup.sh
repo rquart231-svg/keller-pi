@@ -9,6 +9,12 @@ DEST=backups/$(date +%F)
 mkdir -p "$DEST"
 docker compose exec -T mariadb mariadb-dump -u root -p"$MARIADB_ROOT_PASSWORD" --single-transaction "$MARIADB_DATABASE" | gzip > "$DEST/keller.sql.gz"
 tar czf "$DEST/config.tgz" --exclude='data/homeassistant/home-assistant_v2.db*' config data/homeassistant .env
+# Langzeitspeicher: konsistenter Snapshot von VictoriaMetrics, dann packen und Snapshot wieder loeschen
+SNAP=$(curl -s http://127.0.0.1:8428/snapshot/create | sed -n 's/.*"snapshot":"\([^"]*\)".*/\1/p')
+if [ -n "$SNAP" ]; then
+  tar czf "$DEST/victoriametrics.tgz" -C data/victoriametrics/snapshots "$SNAP"
+  curl -s "http://127.0.0.1:8428/snapshot/delete?snapshot=$SNAP" > /dev/null
+fi
 find backups -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +   # 14 Tage behalten
 # Kopie ausser Haus (spaeter einrichten, z. B. rsync auf NAS/PC):
 # rsync -a backups/ backup@nas:/keller-pi/

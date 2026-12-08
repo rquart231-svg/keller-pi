@@ -1,0 +1,85 @@
+"""SMARD – Strommarktdaten der Bundesnetzagentur (https://www.smard.de). Amtliche Quelle, offene Daten (CC BY 4.0).
+
+Abruf ohne Konto ueber die oeffentlichen JSON-Dateien, die auch die SMARD-Webseite nutzt:
+  /app/chart_data/{filter}/{region}/index_{aufloesung}.json            -> Liste der Wochen-Startzeitpunkte
+  /app/chart_data/{filter}/{region}/{filter}_{region}_{aufloesung}_{ts}.json -> series [[ms, wert], ...]
+Werte: Preise in EUR/MWh (gespeichert als ct/kWh), Erzeugung/Verbrauch in MWh je Intervall
+(gespeichert als mittlere Leistung in MW, damit 15-min- und Stundenwerte vergleichbar sind).
+"""
+import logging
+import time
+
+import requests
+
+log = logging.getLogger("smard")
+BASE = "https://www.smard.de/app/chart_data"
+
+# Filter-IDs laut SMARD (Downloadcenter / API-Doku)
+FILTERS = {
+    4169: ("price_day_ahead_de_lu", "price"),
+    410: ("load_total", "power"),            # Netzlast (Stromverbrauch gesamt)
+    4068: ("gen_solar", "power"),
+    4067: ("gen_wind_onshore", "power"),
+    1225: ("gen_wind_offshore", "power"),
+    4066: ("gen_biomass", "power"),
+    1226: ("gen_hydro", "power"),
+    1228: ("gen_other_renewable", "power"),
+    1223: ("gen_lignite", "power"),
+    4069: ("gen_hard_coal", "power"),
+    4071: ("gen_gas", "power"),
+    4070: ("gen_pumped_storage", "power"),
+    1227: ("gen_other_conventional", "power"),
+    1224: ("gen_nuclear", "power"),
+}
+
+
+class Source:
+    def __init__(self, name, cfg):
+        self.name = name
+        self.region = cfg.get("region", "DE")
+        self.weeks_back = cfg.get("weeks_back", 1)    # beim ersten Lauf so viele Wochen nachholen
+        self.backfilled = False
+        self.res = {}                                  # Filter -> verwendete Aufloesung
+        self.s = requests.Session()
+        self.s.headers["User-Agent"] = "keller-pi/1.0"
+
+    def _json(self, url):
+        r = self.s.get(url, timeout=30)
+        r.raise_for_status()
+        time.sleep(1)
+        return r.json()
+
+    def _index(self, f):
+        for res in ([self.res[f]] if f in self.res else ["quarterhour", "hour"]):
+            try:
+                idx = self._json(f"{BASE}/{f}/{self.region}/index_{res}.json")["timestamps"]
+                self.res[f] = res
+                return res, idx
+            except requests.HTTPError:
+                continue
+        raise IOError(f"SMARD-Filter {f}: kein Index")
+
+    def series(self):
+        out = []
+        n = (self.weeks_back if not self.backfilled else 0) + 1
+        for f, (metric, kind) in FILTERS.items():
+            try:
+                res, idx = self._index(f)
+                hours = 0.25 if res == "quarterhour" else 1.0
+                for ts in idx[-n:]:
+                    data = self._json(f"{BASE}/{f}/{self.region}/{f}_{self.region}_{res}_{ts}.json")
+                    for ms, v in data.get("series", []):
+                        if v is None:
+                            continue
+                        if kind == "price":
+                            out.append((metric, ms / 1000, v / 10, "ct/kWh"))
+                        else:
+                            out.append((metric, ms / 1000, v / hours, "MW"))
+            except Exception as e:
+                log.warning("SMARD %s (%s): %s", f, metric, e)
+        self.backfilled = True
+        log.info("SMARD: %d Werte", len(out))
+        return out
+
+    def read(self):
+        return []

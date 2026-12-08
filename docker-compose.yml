@@ -27,18 +27,36 @@ services:
       - ./data/mosquitto:/mosquitto/data
     restart: unless-stopped
 
+  # Langzeitspeicher fuer alle Messwerte (Zeitreihen). Sehr sparsam, Daten auf der SSD, unbegrenzt aufbewahrt.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:latest
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=100y            # praktisch unbegrenzt
+      - -memory.allowedBytes=96MiB       # Pi 3 mit 1 GB RAM schonen
+      - -search.maxConcurrentRequests=2
+      - -dedup.minScrapeInterval=1ms     # gleiche Zeitstempel (erneut geladene Preise) nur einmal speichern
+      - -loggerLevel=WARN
+    volumes:
+      - ./data/victoriametrics:/storage
+    ports:
+      - "127.0.0.1:8428:8428"            # nur lokal
+    mem_limit: 200m
+    restart: unless-stopped
+
   collector:
     build: ./collector
     env_file: .env
     environment:
       DB_HOST: mariadb
       MQTT_HOST: mosquitto
+      TSDB_URL: http://victoriametrics:8428
     volumes:
       - ./config:/app/config:ro
       - ./db:/app/db:ro
     devices:
       - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
-    depends_on: [mariadb, mosquitto]
+    depends_on: [mariadb, mosquitto, victoriametrics]
     restart: unless-stopped
 
   web:

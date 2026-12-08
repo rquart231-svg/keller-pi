@@ -13,6 +13,23 @@ sources:
     temp_warm_c: 65              # ab hier "warm" (gelb)
     temp_hot_c: 75               # ab hier "heiß": Deye drosselt, Meldung rot, temp_status=2 (für Lüfter-Automation)
 
+  # Amtliche Strommarktdaten der Bundesnetzagentur: Börsenpreis DE-LU (15 min), Erzeugung je Energieträger, Netzlast
+  smard:
+    type: smard
+    enabled: true
+    interval: 3600               # stündlich; Day-Ahead-Preise für morgen kommen ca. 13 Uhr
+    region: DE
+    weeks_back: 1                # beim ersten Start eine Woche nachholen
+
+  # Fraunhofer ISE Energy-Charts: dieselben Daten, aktueller (Strommix fast in Echtzeit). Zweitquelle/Abgleich.
+  energy_charts:
+    type: energy_charts
+    enabled: true
+    interval: 900                # alle 15 min (Fair Use: max. 2 Abrufe/Minute)
+    bzn: DE-LU
+    country: de
+    days_back: 2
+
   shelly_carport:
     type: shelly_http
     enabled: false          # spaeter: IP eintragen

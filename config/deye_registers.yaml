@@ -17,7 +17,7 @@ groups:
   - id: pv
     title: Photovoltaik
     icon: "☀️"
-    interval: 10
+    interval: 5
     intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 und PV2 hängen an MPPT 1 (Dach 1, zwei Strings à 9 Module), PV3 an MPPT 2 (Dach 2, 8 Module)."
     items:
       - {key: pv1_power, label: "PV1 Leistung", addr: 672, unit: W, ha: true, help: "Leistung von String 1 (Dach 1)."}
@@ -33,10 +33,18 @@ groups:
       - {key: pv4_voltage, label: "PV4 Spannung", addr: 682, scale: 0.1, unit: V}
       - {key: pv4_current, label: "PV4 Strom", addr: 683, scale: 0.1, unit: A}
 
+  - id: frequency
+    title: Netzfrequenz
+    icon: "〰️"
+    interval: 1
+    intro: "Die Netzfrequenz zeigt, wie gut Erzeugung und Verbrauch im europäischen Stromnetz gerade zusammenpassen. Sollwert 50,00 Hz. Wird jede Sekunde gemessen und dauerhaft gespeichert."
+    items:
+      - {key: grid_frequency, label: "Netzfrequenz", addr: 609, scale: 0.01, unit: Hz, ha: true, help: "Normal 49,90–50,10 Hz. Unter 49,8 Hz greifen die Netzbetreiber ein."}
+
   - id: battery
     title: Speicher
     icon: "🔋"
-    interval: 10
+    interval: 5
     intro: "Werte des Akkus aus Sicht des Wechselrichters. Speicher-Leistung: plus = Akku wird entladen, minus = Akku wird geladen."
     items:
       - {key: battery_soc, label: "Ladestand", addr: 588, unit: "%", ha: true, help: "Wie voll der Akku ist (State of Charge)."}
@@ -68,7 +76,7 @@ groups:
   - id: grid
     title: Netz
     icon: "⚡"
-    interval: 10
+    interval: 5
     intro: "Netzanschluss, gemessen am Smart Meter (Chint DTSU666) im Zählerschrank. Netzleistung: plus = Bezug aus dem Netz, minus = Einspeisung."
     items:
       - {key: grid_power, label: "Netzleistung", addr: 625, hi: 690, words: 2, signed: true, unit: W, ha: true, help: "Plus = du beziehst Strom, minus = du speist ein."}
@@ -78,7 +86,6 @@ groups:
       - {key: grid_l1_voltage, label: "Spannung L1", addr: 598, scale: 0.1, unit: V, help: "Netzspannung je Phase, normal 220–245 V."}
       - {key: grid_l2_voltage, label: "Spannung L2", addr: 599, scale: 0.1, unit: V}
       - {key: grid_l3_voltage, label: "Spannung L3", addr: 600, scale: 0.1, unit: V}
-      - {key: grid_frequency, label: "Netzfrequenz", addr: 609, scale: 0.01, unit: Hz, help: "Normal 49,9–50,1 Hz."}
       - {key: meter_power, label: "Zähler gesamt", addr: 619, hi: 707, words: 2, signed: true, unit: W, help: "Summe am externen Zähler."}
       - {key: meter_l1_power, label: "Zähler L1", addr: 616, hi: 704, words: 2, signed: true, unit: W}
       - {key: meter_l2_power, label: "Zähler L2", addr: 617, hi: 705, words: 2, signed: true, unit: W}
@@ -91,7 +98,7 @@ groups:
   - id: load
     title: Haus
     icon: "🏠"
-    interval: 10
+    interval: 5
     intro: "Verbrauch im Haus. Bei dir hängt das ganze Haus am LOAD-Ausgang (Notstrom für alles)."
     items:
       - {key: load_power, label: "Hausverbrauch", addr: 653, hi: 659, words: 2, signed: true, unit: W, ha: true, help: "Was das Haus gerade verbraucht."}
@@ -110,7 +117,7 @@ groups:
   - id: inverter
     title: Wechselrichter
     icon: "🔌"
-    interval: 10
+    interval: 5
     intro: "Der Wechselrichter selbst: Ausgangsleistung je Phase und Zustand."
     items:
       - {key: inverter_power, label: "WR-Ausgang gesamt", addr: 636, hi: 694, words: 2, signed: true, unit: W, help: "Wechselstrom, den der Wechselrichter gerade abgibt."}

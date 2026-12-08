@@ -10,6 +10,7 @@ Speichern:
 """
 import logging
 import os
+import threading
 import time
 from datetime import datetime
 
@@ -18,6 +19,7 @@ import yaml
 
 import mqtt
 import sources
+import tsdb
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("collector")
@@ -58,6 +60,34 @@ def sync_events(conn, name, active):
                 cur.execute("UPDATE events SET ended=%s WHERE id=%s", (now, i))
 
 
+def series_worker(name, src, interval):
+    """Eigener Thread fuer Internet-Quellen (Boersenpreis, Strommix): blockiert den Modbus-Takt nicht."""
+    writer = tsdb.Writer()
+    conn = None
+    while True:
+        try:
+            pts = src.series()
+            for m, t, v, u in pts:
+                writer.add(name, m, v, t)
+            writer.flush()
+            latest = {}
+            for m, t, v, u in pts:   # juengster Wert bis jetzt je Metrik fuer die Live-Anzeige
+                if t <= time.time() and (m not in latest or t > latest[m][0]):
+                    latest[m] = (t, v, u)
+            if conn is None:
+                conn = db()
+            conn.ping()
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO latest (source, metric, value, unit, grp, ts) VALUES (%s,%s,%s,%s,%s,FROM_UNIXTIME(%s)) "
+                    "ON DUPLICATE KEY UPDATE value=VALUES(value), unit=VALUES(unit), ts=VALUES(ts)",
+                    [(name, m, v, u, name, t) for m, (t, v, u) in latest.items()])
+        except Exception as e:
+            log.warning("%s: %s", name, e)
+            conn = None
+        time.sleep(interval)
+
+
 def main():
     cfg = yaml.safe_load(open("config/sources.yaml"))
     history_every = cfg.get("history_every", 60)
@@ -68,7 +98,11 @@ def main():
     conn = db()
     migrate(conn)
     bus = mqtt.Publisher()
-    log.info("Aktive Quellen: %s", ", ".join(active) or "keine")
+    ts_db = tsdb.Writer()
+    for n in [n for n, src in active.items() if hasattr(src, "series")]:
+        threading.Thread(target=series_worker, args=(n, active.pop(n), scfg[n].get("interval", 900)),
+                         daemon=True, name=n).start()
+    log.info("Aktive Quellen: %s", ", ".join(n for n in scfg if scfg[n].get("enabled")) or "keine")
     while True:
         now = time.time()
         for name, src in active.items():
@@ -81,6 +115,9 @@ def main():
                 if not rows:
                     continue
                 ts = datetime.now()
+                for m, v, u, g in rows:   # Langzeitspeicher: jeder Wert, ohne Ausduennung
+                    ts_db.add(name, m, v)
+                ts_db.flush()
                 meta = getattr(src, "meta", {})
                 hist = []
                 for m, v, u, g in rows:
@@ -107,7 +144,7 @@ def main():
                     sync_events(conn, name, src.active)
             except Exception as e:  # eine Quelle darf die anderen nicht stoppen
                 log.warning("%s: %s", name, e)
-        time.sleep(1)
+        time.sleep(max(0.05, 1 - (time.time() % 1)))   # im Sekundentakt
 
 
 if __name__ == "__main__":
