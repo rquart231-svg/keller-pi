@@ -235,7 +235,7 @@ const SITE={
   office:{x:5.3,v:23.6-4.045,w:4.955,d:4.045},           // Büro 4,955 breit, 4,045 vor der Hausfront (17,28 - 13,235)
   porch:{x:17.765,v:23.6+13.235-4.93-4.82,w:1.5,d:4.82}, // Windfang 4,82 x 1,50, 4,93 ab Nordwand, unter dem Hausdach
   // Flaches Satteldach: First über der Hausfront (Wand Büro/Haus), Nordfläche 6,3°, Südfläche (Dach 2) 5,2° (Wasserwaage)
-  roof:{rv:23.6,rz:3.30,tN:4.2,tS:5.2,ov:.43,ovS:.75,th:.45},  // aus Gartenfoto zurückgerechnet (Kamera-Fit 2,8 px): Bürokante 2,86 (Schnitt Blatt 6: 2,87), Kante über Terrasse 3,26, Süd 5,2° (Wasserwaage); Nordkante 2,29 laut Schnitt -> 4,2°; Schieferblende 0,45
+  roof:{rv:23.6,rz:3.30,tN:2.0,tS:5.2,ov:.43,ovS:.75,th:.45},  // aus Gartenfoto (Kamera-Fit 2,8 px): Bürokante 2,86, Kante über Terrasse 3,26, Süd 5,2° (Wasserwaage); Untersicht = Deckenhöhe wie am Büro -> Nordkante 2,82 (2,0°), sonst lägen die Nordfenster hinter der Blende
   roof2:{x:5.3-.43,v:23.6-4.045-.75,w:6.263,d:4.795,tilt:5.2,zN:4.2},
   // Holz-Carport auf Süd- und Ostgrenze; Dach fällt 1,15° nach Norden, Module 6,5° zur Waagrechten
   carport:{x:21-5.88,v:0,w:5.88,d:7.89,h:2.6,tilt:6.5},
@@ -281,6 +281,7 @@ function PJ(w){const c=CAM,d=[w[0]-c.C[0],w[1]-c.C[1],w[2]-c.C[2]],zc=Math.max(.
   return[c.ox+c.F*dot(d,c.r)/zc,c.oy-c.F*dot(d,c.u)/zc,zc]}
 function V(x,v,z=0){const p=PJ(W3(x,v,z));return[p[0],p[1]]}
 const depth=(x,v,z=0)=>PJ(W3(x,v,z))[2];
+const VK=(x,v,z)=>V(x,v,zRoof(v)+.08+(z+SITE.cellar.h)*.3);   // Keller-Röntgenblick über dem Dach von Kind 3 (z = -h..0 gestaucht)
 function dirPJ(az,el){ // Richtung am Himmel (unendlich weit) -> Bildpunkt im Himmelsband; null, wenn hinter dem Betrachter
   const c=SKYCAM,s=[Math.sin(az*RAD)*Math.cos(el*RAD),Math.cos(az*RAD)*Math.cos(el*RAD),Math.sin(el*RAD)],zc=dot(s,c.f);
   if(zc<=0.02)return null;return[c.ox+c.F*dot(s,c.r)/zc,c.oy-c.F*dot(s,c.u)/zc]}
@@ -402,7 +403,6 @@ function carportSVG(g1){
   for(const x of [xW,xE])st.push(...box(x-.06,.02,x+.06,cp.d-.02,v=>zs(v)-.42,v=>zs(v)-.22,WD));   // Fetten 12x20
   const gaps=[.715,.71,.71,.715,.715,.707,.754,.685,.708,.71];let sv=cp.v+.11;   // 11 Sparren 6x20, freie Abstände gemessen
   for(let i=0;i<11;i++){st.push(...box(cp.x+.04,sv,cp.x+cp.w-.04,sv+.06,v=>zs(v)-.22,v=>zs(v)-.02,WD));sv+=.06+(gaps[i]||0)}
-  st.push(...box(20.96,cp.d,21.0,cp.d+6,0,1.8,COL.fence));   // Sichtschutzzaun Holz an der Grenze Nr. 5
   let s=drawF(st);
   // Trapezblech 7,89 x 5,88 m, Blende an den Sparrenenden
   const x0=cp.x,x1=cp.x+cp.w,v0=cp.v,v1=cp.v+cp.d,rf=[];
@@ -505,7 +505,7 @@ function tag(x,y,label,val,go,dx=0){ // kleines Wertekärtchen mit Zeiger auf da
 // Energiefluss im Bild (Vorbild: Power-Flow-Karten von Tesla/Home Assistant): Linien vom Wechselrichter im
 // Keller zu den Dächern, zum Akku, zum Netzanschluss und ins Haus. Dicke ~ Leistung, Punkte laufen in Flussrichtung.
 function sceneFlows(f,S,K){
-  const inv=V(K.x+1.85,K.v+K.d,-1.1),bat=V(K.x+.9,K.v+K.d,-1.5),cp=S.carport,r=S.roof2;
+  const inv=VK(K.x+1.85,K.v+K.d,-1.1),bat=VK(K.x+.9,K.v+K.d,-1.5),cp=S.carport,r=S.roof2;
   const cpP=V(cp.x+cp.w/2,cp.v+cp.d*.8,cp.h+.1),ofP=V(r.x+r.w/2,r.v+r.d*.6,4.1),meter=V(15.0,-0.3,1.0),haus=V(11.5,31,1.6);
   const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1);
   const line=(a,b,bend,w,col,dir,label)=>{if(Math.abs(w)<15&&!label)return"";
@@ -564,7 +564,7 @@ function fxPulse(W,f){ // Netzfrequenz als Herzschlag
   return`<g class="pill" data-go="frequenz" transform="translate(10,10)"><rect width="92" height="26" rx="13"/><circle class="beat" cx="15" cy="13" r="5" fill="${col}" style="animation-duration:${(60/ (60+d*600)).toFixed(2)}s"/><text x="27" y="17.5" class="fl">${fmt(fr,2)} Hz</text></g>`}
 function fxBattery(K,soc,bp){ // leuchtende Füllstandssäule im Keller
   const x=K.x+2.6,v=K.v+K.d-.5,h=K.h-.15,z0=-K.h+.05,z1=z0+h*soc/100,dir=(bp||0)<-15?"up":(bp||0)>15?"down":"";
-  const P=(z)=>[V(x-.22,v,z),V(x+.22,v,z)],a=P(z0),b=P(z0+h),c=P(z1);
+  const P=(z)=>[VK(x-.22,v,z),VK(x+.22,v,z)],a=P(z0),b=P(z0+h),c=P(z1);
   return poly([a[0],a[1],b[1],b[0]],"rgba(255,255,255,.35)",'stroke="var(--bat)" stroke-width=".8"')+
     poly([a[0],a[1],c[1],c[0]],"var(--bat)",`class="batcol ${dir}"`)}
 function fxRecord(t){ // Tagesrekord: einmal am Tag Konfetti
@@ -662,16 +662,17 @@ function sceneSVG(f){
      <ellipse cx="${t[0].toFixed(1)}" cy="${(t[1]-R*.35).toFixed(1)}" rx="${(R*.95).toFixed(1)}" ry="${(R*.8).toFixed(1)}" fill="${night?"#2f5228":"#5f9a4a"}" opacity=".93"/>
      <ellipse cx="${(t[0]+R*.25*(LIGHT.s[0]>0?-1:1)).toFixed(1)}" cy="${(t[1]-R*.6).toFixed(1)}" rx="${(R*.5).toFixed(1)}" ry="${(R*.38).toFixed(1)}" fill="#8fc46f" opacity="${(.15+.35*LIGHT.k).toFixed(2)}"/>`})}
   items.sort((a,b)=>b.dp-a.dp).forEach(i=>s+=i.fn());
-  // Keller unter Kind 3 als Röntgenblick: WR und Akkus an Wand 1
+  // Keller unter Kind 3 als Röntgenblick: WR und Akkus an Wand 1. Gezeichnet direkt über dem Dach von Kind 3 (Höhe gestaucht),
+  // sonst rutscht er bei der Draufsicht optisch vor die Nordwand
   const K=S.cellar,soc=Math.max(0,Math.min(100,f.soc||0));
-  {const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],cc=V(K.x+K.w/2,K.v+K.d/2,-K.h/2);
+  {const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],cc=VK(K.x+K.w/2,K.v+K.d/2,-K.h/2);
    s+=`<ellipse cx="${cc[0].toFixed(1)}" cy="${cc[1].toFixed(1)}" rx="46" ry="30" fill="url(#kglow)"/>`;
-   s+=poly(box.map(([x,v])=>V(x,v,-K.h)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.2"')+poly(box.map(([x,v])=>V(x,v,zRoof(v)+.03)),"rgba(255,170,60,.18)",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
-   for(const [x,v] of box){const a=V(x,v,zRoof(v)+.03),b=V(x,v,-K.h);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
+   s+=poly(box.map(([x,v])=>VK(x,v,-K.h)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.2"')+poly(box.map(([x,v])=>VK(x,v,0)),"none",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
+   for(const [x,v] of box){const a=VK(x,v,0),b=VK(x,v,-K.h);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
    const wv=K.v+K.d-.05,xb=K.x+.4;
    for(let st=0;st<2;st++)for(let i=0;i<2;i++){const x0=xb+st*.5,z0=-K.h+.05+i*.42,n=st*2+i;
-     s+=poly([V(x0,wv,z0),V(x0+.44,wv,z0),V(x0+.44,wv,z0+.38),V(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
-   s+=poly([V(K.x+1.6,wv,-1.5),V(K.x+2.1,wv,-1.5),V(K.x+2.1,wv,-.75),V(K.x+1.6,wv,-.75)],"#eef0f2",'stroke="#8a9599" stroke-width=".6"');
+     s+=poly([VK(x0,wv,z0),VK(x0+.44,wv,z0),VK(x0+.44,wv,z0+.38),VK(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
+   s+=poly([VK(K.x+1.6,wv,-1.5),VK(K.x+2.1,wv,-1.5),VK(K.x+2.1,wv,-.75),VK(K.x+1.6,wv,-.75)],"#eef0f2",'stroke="#8a9599" stroke-width=".6"');
    }
   s+=fxBattery(K,soc,f.battery);
   s+=sceneFlows(f,S,K);
