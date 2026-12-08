@@ -241,7 +241,9 @@ const SITE={
   carport:{x:21-5.88,v:0,w:5.88,d:7.89,h:2.6,tilt:6.5},
   shed:{x:21-3.0,v:7.85-2.5,w:2.9,d:2.45,h:2.0},         // Geräteschuppen am Nordende (Holz)
   cellar:{x:6.3,v:27.45,w:3.3,d:3.6,h:2.1},              // Keller unter Kind 3 (Grundriss: Kind 3 v 27,45–31,09, ab 1 m von der Westwand bis Raumende)
-  apple:{x:4.2,v:16.6,r:3.2,h:6},                        // großer Apfelbaum vor dem Büro
+  apple:{x:4.0,v:17.1,r:4.6,h:7},                        // großer Obstbaum (Apfel) vor dem Büro, Kronenkreis laut Lageplan
+  trees:[{x:10.8,v:6.1,r:2.2,h:4.5},                      // Kirsche vorn Mitte neben dem Carport (Lageplan: Obstbaum u. 0,6)
+         {x:5.1,v:37.5,r:1.2,h:3.0}],                     // kleiner Baum hinten neben Kind 1 (Lageplan-Symbol)
 };
 const VIEW_AZ=180;   // genau nach Süden (Nutzer 08.12. 21:42): Grundstück steht 25° schräg, man sieht die Westseite mit Büro und Firstknick
 const RAD=Math.PI/180;
@@ -571,6 +573,38 @@ function fxBattery(K,soc,bp){ // leuchtende Füllstandssäule im Keller
   const P=(z)=>[VK(x-.22,v,z),VK(x+.22,v,z)],a=P(z0),b=P(z0+h),c=P(z1);
   return poly([a[0],a[1],b[1],b[0]],"rgba(255,255,255,.35)",'stroke="var(--bat)" stroke-width=".8"')+
     poly([a[0],a[1],c[1],c[0]],"var(--bat)",`class="batcol ${dir}"`)}
+// Keller als Schnitt: oben Haus (Kind 3) auf dem Gelände, darunter der Keller mit WR an der Westwand und 4 Speichermodulen.
+// Farbe der Module nach Ladestand: grün = 100 %, gelb, rot = 0 %. Der WR liefert nur einen Gesamt-Ladestand, daher gleiche Farbe für alle 4.
+function socCol(p){return`hsl(${Math.round(Math.max(0,Math.min(100,p))*1.2)},72%,${DARK?48:42}%)`}
+function cellarSVG(K,soc,f,W,H){
+  const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],m=VK(K.x+K.w/2,K.v+K.d/2,0);
+  let o=poly(box.map(([x,v])=>VK(x,v,-K.h)),"rgba(255,170,60,.22)",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
+  const pw=Math.min(178,W*.42),ph=118,px=W-pw-8,py=H-ph-8,g=py+40,cy=g+8,ch=ph-52,sc=(pw-28)/K.w;   // Schnitt: 1 m = sc px
+  const bp=f.battery||0,dir=bp<-15?"up":bp>15?"down":"";
+  o+=`<path d="M${m[0].toFixed(1)} ${m[1].toFixed(1)} L${px+pw*.45} ${py}" stroke="var(--loss)" stroke-dasharray="3 3" stroke-width="1" opacity=".8"/>`;
+  o+=`<g class="cellar"><rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="9" fill="var(--card,#fff)" opacity=".94" stroke="var(--line,#ccc)"/>`;
+  // Haus über dem Gelände (Ausschnitt Kind 3): Wände, Decke, flaches Dach
+  const hx0=px+10,hx1=px+pw-10;
+  o+=`<rect x="${hx0}" y="${g-30}" width="${hx1-hx0}" height="30" fill="rgb(236,190,172)" opacity=".55"/><path d="M${hx0-4} ${g-32} L${hx1+4} ${g-34}" stroke="#5a5e66" stroke-width="4"/>`;
+  o+=`<text x="${(hx0+hx1)/2}" y="${g-12}" text-anchor="middle" font-size="9" fill="var(--text)">Kind 3</text>`;
+  // Gelände und Erdreich
+  o+=`<rect x="${px+1}" y="${g}" width="${pw-2}" height="${ph-41}" fill="#8b6f4e" opacity=".55"/><path d="M${px+1} ${g} L${px+pw-1} ${g}" stroke="#5f9a4a" stroke-width="3"/>`;
+  o+=`<text x="${px+6}" y="${g-3}" font-size="8" fill="var(--muted,#777)">Gelände</text>`;
+  // Kellerraum
+  const kx0=px+14,kx1=px+pw-14;
+  o+=`<rect x="${kx0}" y="${cy}" width="${kx1-kx0}" height="${ch}" fill="#efe9dc" stroke="#6b665c" stroke-width="2"/>`;
+  o+=`<text x="${kx0+4}" y="${cy+10}" font-size="8.5" fill="#6b665c">Keller</text>`;
+  // Wechselrichter an der Westwand (links), Deye-Gehäuse mit Display
+  const iw=26,ix=kx1-3-iw,ihh=38,iy=cy+8;   // Westwand liegt im Bild rechts
+  o+=`<rect x="${ix}" y="${iy}" width="${iw}" height="${ihh}" rx="2" fill="#f4f5f6" stroke="#7c8790"/><rect x="${ix+6}" y="${iy+6}" width="${iw-12}" height="8" rx="1" fill="#2b6cb0"/>`;
+  o+=`<text x="${ix+iw/2}" y="${iy+ihh+9}" text-anchor="middle" font-size="8" fill="#444">WR</text>`;
+  // 4 Speichermodule daneben, Füllstand + Farbe nach Ladestand
+  const bw=Math.min(17,(ix-kx0-14)/4-4),bh=ch-14,by=cy+ch-bh-2,col=socCol(soc);
+  for(let n=0;n<4;n++){const bx=ix-8-bw-n*(bw+4),fh=bh*soc/100;
+    o+=`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="2" fill="#dfe3e2" stroke="#8a9599"/>`;
+    o+=`<rect class="batcol ${dir}" x="${bx+1.5}" y="${(by+bh-fh).toFixed(1)}" width="${bw-3}" height="${fh.toFixed(1)}" rx="1" fill="${col}" style="filter:none"/>`}
+  o+=`<text x="${ix-8-2*(bw+4)+2}" y="${by-3}" text-anchor="middle" font-size="9" font-weight="600" fill="${col}">${Math.round(soc)} %${dir=="up"?" ▲":dir=="down"?" ▼":""}</text>`;
+  return o+"</g>"}
 function fxRecord(t){ // Tagesrekord: einmal am Tag Konfetti
   if(!REC||!REC.days||REC.days<3)return"";const msgs=[];
   if(REC.pv_kwh!=null&&(t.pv_energy_today||0)>REC.pv_kwh)msgs.push(`Solar ${fmt(t.pv_energy_today,1)} kWh`);
@@ -656,29 +690,19 @@ function sceneSVG(f){
   const sh=LIGHT.k;
   if(sh>.05){const sb=(b,z0=0)=>shadow(b,sun,z0).replace(/opacity="[^"]*"/,`opacity="${(.08+.22*sh).toFixed(2)}"`);
     s+=sb({...S.house,h:3.4})+sb({...S.office,h:3.9})+sb({...S.carport,h:.3},S.carport.h-.3)+sb(S.shed);
-    const a=S.apple;s+=sb({x:a.x-a.r*.7,v:a.v-a.r*.7,w:a.r*1.4,d:a.r*1.4,h:a.h})}
+    for(const a of [S.apple,...S.trees])s+=sb({x:a.x-a.r*.7,v:a.v-a.r*.7,w:a.r*1.4,d:a.r*1.4,h:a.h})}
   // Körper von hinten nach vorne (Malerverfahren nach Entfernung zur Kamera)
   const items=[],add=(x,v,fn)=>items.push({dp:depth(x,v),fn});
   add(S.house.x+S.house.w/2,S.house.v+S.house.d/2-2,()=>houseSVG(g3,.94));
   add(S.carport.x+S.carport.w/2,S.carport.v+S.carport.d/2,()=>carportSVG(g1));
-  {const a=S.apple;add(a.x,a.v,()=>{const b=V(a.x,a.v,0),t=V(a.x,a.v,a.h-a.r*.8),R=a.r*c.F/PJ(W3(a.x,a.v,a.h-a.r))[2];
+  for(const a of [S.apple,...S.trees])add(a.x,a.v,()=>{const b=V(a.x,a.v,0),t=V(a.x,a.v,a.h-a.r*.8),R=a.r*c.F/PJ(W3(a.x,a.v,a.h-a.r))[2];
     return`<path d="M${b[0].toFixed(1)} ${b[1].toFixed(1)} L${t[0].toFixed(1)} ${t[1].toFixed(1)}" stroke="#6e5034" stroke-width="${(R/7).toFixed(1)}"/>
      <ellipse cx="${t[0].toFixed(1)}" cy="${(t[1]-R*.35).toFixed(1)}" rx="${(R*.95).toFixed(1)}" ry="${(R*.8).toFixed(1)}" fill="${night?"#2f5228":"#5f9a4a"}" opacity=".93"/>
-     <ellipse cx="${(t[0]+R*.25*(LIGHT.s[0]>0?-1:1)).toFixed(1)}" cy="${(t[1]-R*.6).toFixed(1)}" rx="${(R*.5).toFixed(1)}" ry="${(R*.38).toFixed(1)}" fill="#8fc46f" opacity="${(.15+.35*LIGHT.k).toFixed(2)}"/>`})}
+     <ellipse cx="${(t[0]+R*.25*(LIGHT.s[0]>0?-1:1)).toFixed(1)}" cy="${(t[1]-R*.6).toFixed(1)}" rx="${(R*.5).toFixed(1)}" ry="${(R*.38).toFixed(1)}" fill="#8fc46f" opacity="${(.15+.35*LIGHT.k).toFixed(2)}"/>`})
   items.sort((a,b)=>b.dp-a.dp).forEach(i=>s+=i.fn());
-  // Keller unter Kind 3 als Röntgenblick: WR und Akkus an Wand 1. Gezeichnet direkt über dem Dach von Kind 3 (Höhe gestaucht),
-  // sonst rutscht er bei der Draufsicht optisch vor die Nordwand
+  // Keller unter Kind 3: Markierung auf dem Dach + Schnittbild unten links (Haus, Gelände, Keller mit WR an der Westwand und 4 Speichern)
   const K=S.cellar,soc=Math.max(0,Math.min(100,f.soc||0));
-  {const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],cc=VK(K.x+K.w/2,K.v+K.d/2,-K.h/2);
-   s+=`<ellipse cx="${cc[0].toFixed(1)}" cy="${cc[1].toFixed(1)}" rx="46" ry="30" fill="url(#kglow)"/>`;
-   s+=poly(box.map(([x,v])=>VK(x,v,-K.h)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.2"')+poly(box.map(([x,v])=>VK(x,v,0)),"none",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
-   for(const [x,v] of box){const a=VK(x,v,0),b=VK(x,v,-K.h);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
-   const wv=K.v+K.d-.05,xb=K.x+.4;
-   for(let st=0;st<2;st++)for(let i=0;i<2;i++){const x0=xb+st*.5,z0=-K.h+.05+i*.42,n=st*2+i;
-     s+=poly([VK(x0,wv,z0),VK(x0+.44,wv,z0),VK(x0+.44,wv,z0+.38),VK(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
-   s+=poly([VK(K.x+1.6,wv,-1.5),VK(K.x+2.1,wv,-1.5),VK(K.x+2.1,wv,-.75),VK(K.x+1.6,wv,-.75)],"#eef0f2",'stroke="#8a9599" stroke-width=".6"');
-   }
-  s+=fxBattery(K,soc,f.battery);
+  s+=cellarSVG(K,soc,f,W,H);
   s+=sceneFlows(f,S,K);
   // Werte an den Dächern
   {const cp=S.carport,a=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.4),r=S.roof2,b=V(r.x+r.w/2,r.v+r.d/2,r.zN);
