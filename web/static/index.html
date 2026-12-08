@@ -243,7 +243,7 @@ const SITE={
   cellar:{x:6.3,v:27.45,w:3.3,d:3.6,h:2.1},              // Keller unter Kind 3 (Grundriss: Kind 3 v 27,45–31,09, ab 1 m von der Westwand bis Raumende)
   apple:{x:4.0,v:17.1,r:4.6,h:7},                        // großer Obstbaum (Apfel) vor dem Büro, Kronenkreis laut Lageplan
   trees:[{x:10.8,v:6.1,r:2.2,h:4.5},                      // Kirsche vorn Mitte neben dem Carport (Lageplan: Obstbaum u. 0,6)
-         {x:5.1,v:37.5,r:1.2,h:3.0}],                     // kleiner Baum hinten neben Kind 1 (Lageplan-Symbol)
+         {x:2.6,v:35.4,r:1.2,h:3.0}],                     // kleiner Baum auf der Westseite vor dem Fenster Kind 1 (Nutzer)
 };
 const VIEW_AZ=180;   // genau nach Süden (Nutzer 08.12. 21:42): Grundstück steht 25° schräg, man sieht die Westseite mit Büro und Firstknick
 const RAD=Math.PI/180;
@@ -283,7 +283,7 @@ function PJ(w){const c=CAM,d=[w[0]-c.C[0],w[1]-c.C[1],w[2]-c.C[2]],zc=Math.max(.
   return[c.ox+c.F*dot(d,c.r)/zc,c.oy-c.F*dot(d,c.u)/zc,zc]}
 function V(x,v,z=0){const p=PJ(W3(x,v,z));return[p[0],p[1]]}
 const depth=(x,v,z=0)=>PJ(W3(x,v,z))[2];
-const VK=(x,v,z)=>V(x,v,zRoof(v)+.08+(z+SITE.cellar.h)*.3);   // Keller-Röntgenblick über dem Dach von Kind 3 (z = -h..0 gestaucht)
+const VK=(x,v,z)=>V(x,v,zRoof(v)+.05+(z+SITE.cellar.h)*.75);   // Keller-Röntgenblick über dem Dach von Kind 3 (z = -h..0 gestaucht)
 function dirPJ(az,el){ // Richtung am Himmel (unendlich weit) -> Bildpunkt im Himmelsband; null, wenn hinter dem Betrachter
   const c=SKYCAM,s=[Math.sin(az*RAD)*Math.cos(el*RAD),Math.cos(az*RAD)*Math.cos(el*RAD),Math.sin(el*RAD)],zc=dot(s,c.f);
   if(zc<=0.02)return null;return[c.ox+c.F*dot(s,c.r)/zc,c.oy-c.F*dot(s,c.u)/zc]}
@@ -357,7 +357,7 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   // Wände (Fenster nach Ansichten Blatt 3b)
   o.push(F3([[x0,ov0,0],[x0,vN,0],[x0,vN,zu(vN)],[x0,rv,zu(rv)],[x0,ov0,zu(ov0)]],[-1,0,0],W,{xray:1,sockel:1,win:[
     fl(qx(x0-.01,34.42,35.71,.875,2.135),2),qx(x0-.01,31.56,32.77,.935,2.195),fl(qx(x0-.01,27.925,29.225,.89,2.15),2),
-    fl(qx(x0-.01,20.95,22.21,1.41,1.96),2)]}));   // Kind 1–3 laut Maßkette West (BrH 77,5/83,5/79; Kind 2 einflügelig), Büro: schmales Zweiflügelfenster mittig (Nutzer)
+    fl(qx(x0-.01,20.58,22.58,1.41,1.96),2)]}));   // Kind 1–3 laut Maßkette West (BrH 77,5/83,5/79; Kind 2 einflügelig), Büro: schmales Zweiflügelfenster mittig, ca. 2 m breit (Nutzer)
   o.push(F3([[x0,vN,0],[x1,vN,0],[x1,vN,zu(vN)],[x0,vN,zu(vN)]],[0,1,0],W,{xray:1,sockel:1,win:[
     fl(qv(vN+.01,10.16,12.2,1.31,1.96),3),fl(qv(vN+.01,6.75,8.14,1.41,1.96),2)]}));   // Bad dreiflügelig (BrH 121), Kind 1 schmal zweiflügelig (BrH 131)
   o.push(F3([[x1,vS,0],[x1,vN,0],[x1,vN,zu(vN)],[x1,vS,zu(vS)]],[1,0,0],W,{xray:1,sockel:1,win:[
@@ -577,33 +577,32 @@ function fxBattery(K,soc,bp){ // leuchtende Füllstandssäule im Keller
 // Farbe der Module nach Ladestand: grün = 100 %, gelb, rot = 0 %. Der WR liefert nur einen Gesamt-Ladestand, daher gleiche Farbe für alle 4.
 function socCol(p){return`hsl(${Math.round(Math.max(0,Math.min(100,p))*1.2)},72%,${DARK?48:42}%)`}
 function cellarSVG(K,soc,f,W,H){
-  const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],m=VK(K.x+K.w/2,K.v+K.d/2,0);
-  let o=poly(box.map(([x,v])=>VK(x,v,-K.h)),"rgba(255,170,60,.22)",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
-  const pw=Math.min(178,W*.42),ph=118,px=W-pw-8,py=H-ph-8,g=py+40,cy=g+8,ch=ph-52,sc=(pw-28)/K.w;   // Schnitt: 1 m = sc px
-  const bp=f.battery||0,dir=bp<-15?"up":bp>15?"down":"";
-  o+=`<path d="M${m[0].toFixed(1)} ${m[1].toFixed(1)} L${px+pw*.45} ${py}" stroke="var(--loss)" stroke-dasharray="3 3" stroke-width="1" opacity=".8"/>`;
-  o+=`<g class="cellar"><rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="9" fill="var(--card,#fff)" opacity=".94" stroke="var(--line,#ccc)"/>`;
-  // Haus über dem Gelände (Ausschnitt Kind 3): Wände, Decke, flaches Dach
-  const hx0=px+10,hx1=px+pw-10;
-  o+=`<rect x="${hx0}" y="${g-30}" width="${hx1-hx0}" height="30" fill="rgb(236,190,172)" opacity=".55"/><path d="M${hx0-4} ${g-32} L${hx1+4} ${g-34}" stroke="#5a5e66" stroke-width="4"/>`;
-  o+=`<text x="${(hx0+hx1)/2}" y="${g-12}" text-anchor="middle" font-size="9" fill="var(--text)">Kind 3</text>`;
-  // Gelände und Erdreich
-  o+=`<rect x="${px+1}" y="${g}" width="${pw-2}" height="${ph-41}" fill="#8b6f4e" opacity=".55"/><path d="M${px+1} ${g} L${px+pw-1} ${g}" stroke="#5f9a4a" stroke-width="3"/>`;
-  o+=`<text x="${px+6}" y="${g-3}" font-size="8" fill="var(--muted,#777)">Gelände</text>`;
-  // Kellerraum
-  const kx0=px+14,kx1=px+pw-14;
-  o+=`<rect x="${kx0}" y="${cy}" width="${kx1-kx0}" height="${ch}" fill="#efe9dc" stroke="#6b665c" stroke-width="2"/>`;
-  o+=`<text x="${kx0+4}" y="${cy+10}" font-size="8.5" fill="#6b665c">Keller</text>`;
-  // Wechselrichter an der Westwand (links), Deye-Gehäuse mit Display
-  const iw=26,ix=kx1-3-iw,ihh=38,iy=cy+8;   // Westwand liegt im Bild rechts
-  o+=`<rect x="${ix}" y="${iy}" width="${iw}" height="${ihh}" rx="2" fill="#f4f5f6" stroke="#7c8790"/><rect x="${ix+6}" y="${iy+6}" width="${iw-12}" height="8" rx="1" fill="#2b6cb0"/>`;
-  o+=`<text x="${ix+iw/2}" y="${iy+ihh+9}" text-anchor="middle" font-size="8" fill="#444">WR</text>`;
-  // 4 Speichermodule daneben, Füllstand + Farbe nach Ladestand
-  const bw=Math.min(17,(ix-kx0-14)/4-4),bh=ch-14,by=cy+ch-bh-2,col=socCol(soc);
-  for(let n=0;n<4;n++){const bx=ix-8-bw-n*(bw+4),fh=bh*soc/100;
-    o+=`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="2" fill="#dfe3e2" stroke="#8a9599"/>`;
-    o+=`<rect class="batcol ${dir}" x="${bx+1.5}" y="${(by+bh-fh).toFixed(1)}" width="${bw-3}" height="${fh.toFixed(1)}" rx="1" fill="${col}" style="filter:none"/>`}
-  o+=`<text x="${ix-8-2*(bw+4)+2}" y="${by-3}" text-anchor="middle" font-size="9" font-weight="600" fill="${col}">${Math.round(soc)} %${dir=="up"?" ▲":dir=="down"?" ▼":""}</text>`;
+  // Keller an seiner echten Stelle unter Kind 3, als Röntgen-Schnitt durch Haus und Erdreich (übliche Phantom-Darstellung):
+  // Erdreich als halbtransparenter Block, Kellerraum offen, WR und 4 Speicher an der Westwand, gestrichelte Lote zur Dachmarke.
+  const x0=K.x,x1=K.x+K.w,v0=K.v,v1=K.v+K.d,zb=-K.h,e=.35,P=(x,v,z)=>VK(x,v,z),L=(a,b,st,w,d="")=>`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="${st}" stroke-width="${w}" ${d}/>`;
+  const bp=f.battery||0,dir=bp<-15?"up":bp>15?"down":"",col=socCol(soc);let o='<g class="cellar">';
+  // Erdreich-Block (Schnitt): Ober-, Nord- und Westseite, halbtransparent braun
+  const ex0=x0-e,ex1=x1+e,ev0=v0-e,ev1=v1+e,ez=zb-e,EB="rgba(122,92,58,.62)";
+  o+=poly([P(ex0,ev1,0),P(ex1,ev1,0),P(ex1,ev1,ez),P(ex0,ev1,ez)],EB)+poly([P(ex0,ev0,0),P(ex0,ev1,0),P(ex0,ev1,ez),P(ex0,ev0,ez)],"rgba(100,74,46,.62)");
+  o+=poly([P(ex0,ev0,0),P(ex1,ev0,0),P(ex1,ev1,0),P(ex0,ev1,0)],"rgba(95,154,74,.35)",'stroke="#5f9a4a" stroke-width="1.2"');   // Geländeoberkante
+  // Kellerraum: Boden, Rück- und Seitenwände innen hell, vordere Wände weggeschnitten
+  const RM="#efe8d8";
+  o+=poly([P(x0,v0,zb),P(x1,v0,zb),P(x1,v1,zb),P(x0,v1,zb)],"#d9d1bf");
+  o+=poly([P(x0,v0,zb),P(x1,v0,zb),P(x1,v0,0),P(x0,v0,0)],RM,'stroke="#6b665c" stroke-width=".8"');   // Südwand
+  o+=poly([P(x1,v0,zb),P(x1,v1,zb),P(x1,v1,0),P(x1,v0,0)],"#e6dfcd",'stroke="#6b665c" stroke-width=".8"');   // Ostwand
+  for(const [a,b] of [[[x0,v1,zb],[x1,v1,zb]],[[x0,v0,zb],[x0,v1,zb]],[[x0,v1,zb],[x0,v1,0]],[[x0,v1,0],[x1,v1,0]],[[x0,v0,0],[x0,v1,0]]])o+=L(P(...a),P(...b),"#6b665c",1.1);
+  // An der Westwand (x0): WR, daneben 4 Speichermodule, Füllstand und Farbe nach Ladestand
+  const wx=x0+.06,vc=v0+K.d*.72,cube=(xa,xb,va,vb,za,zz,fill,st)=>
+    poly([P(xa,va,za),P(xa,vb,za),P(xa,vb,zz),P(xa,va,zz)],fill,st)+poly([P(xa,vb,za),P(xb,vb,za),P(xb,vb,zz),P(xa,vb,zz)],fill,st+' opacity=".85"')+poly([P(xa,va,zz),P(xb,va,zz),P(xb,vb,zz),P(xa,vb,zz)],fill,st);
+  const wv0=v1-.95,wv1=v1-.2;   // WR am Nordende der Westwand, Speicher daneben Richtung Süden
+  o+=cube(wx,wx+.25,wv0,wv1,zb+.7,zb+1.8,"#f4f5f6",'stroke="#7c8790" stroke-width=".7"');
+  o+=poly([P(wx-.01,wv0+.2,zb+1.62),P(wx-.01,wv1-.2,zb+1.62),P(wx-.01,wv1-.2,zb+1.42),P(wx-.01,wv0+.2,zb+1.42)],"#2b6cb0");
+  {const t=P(wx,(wv0+wv1)/2,zb+.45);o+=`<text x="${t[0].toFixed(1)}" y="${t[1].toFixed(1)}" text-anchor="middle" font-size="8" font-weight="600" fill="#444">WR</text>`}
+  for(let n=0;n<4;n++){const vb=wv0-.15-n*.66,va=vb-.56,h=1.35,fh=h*soc/100;
+    o+=cube(wx,wx+.45,va,vb,zb,zb+h,"#dfe3e2",'stroke="#8a9599" stroke-width=".6"');
+    o+=poly([P(wx-.01,va+.06,zb+.05),P(wx-.01,vb-.06,zb+.05),P(wx-.01,vb-.06,zb+.05+fh*.9),P(wx-.01,va+.06,zb+.05+fh*.9)],col,`class="batcol ${dir}" style="filter:none"`)}
+  {const t=P(x0,v0+1.4,zb+1.75);o+=`<text x="${t[0].toFixed(1)}" y="${t[1].toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${col}" stroke="var(--bg,#fff)" stroke-width="2.5" paint-order="stroke">${Math.round(soc)} %${dir=="up"?" ▲":dir=="down"?" ▼":""}</text>`}
+  {const t=P(x0,v1,zb-e);o+=`<text x="${t[0].toFixed(1)}" y="${(t[1]+10).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="var(--text)" stroke="var(--bg,#fff)" stroke-width="2.5" paint-order="stroke">Keller unter Kind 3</text>`}
   return o+"</g>"}
 function fxRecord(t){ // Tagesrekord: einmal am Tag Konfetti
   if(!REC||!REC.days||REC.days<3)return"";const msgs=[];
