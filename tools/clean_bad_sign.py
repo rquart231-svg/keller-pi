@@ -34,7 +34,7 @@ def post(path, data=b"", **params):
 
 apply = "--apply" in sys.argv
 if apply:
-    print("Snapshot:", get("/snapshot/create").decode().strip())
+    print("Snapshot:", post("/snapshot/create").decode().strip())  # neuere VM-Versionen nur per POST
 total_bad = 0
 for m in METRICS:
     lines = [json.loads(l) for l in get("/api/v1/export", **{"match[]": m}).splitlines() if l.strip()]
