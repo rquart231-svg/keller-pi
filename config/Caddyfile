@@ -1,10 +1,18 @@
 {
-	auto_https off   # nur http im Heimnetz (Nutzer 08.12.: kein Zertifikat, Fernseher kann keins installieren); von außen nur per WireGuard
+	auto_https disable_redirects   # kein automatisches http->https
+	default_sni 192.168.178.63     # https per IP (ohne SNI) braucht das
+}
+
+# Heimnetz nur per http (Nutzer 08.12.). Port 443 nur noch, damit alte https-Lesezeichen
+# sofort auf http weitergeleitet werden; Daten laufen nie ueber https.
+https://192.168.178.63, https://keller-pi.local {
+	tls internal
+	redir http://{host}{uri} 301
 }
 
 # Port 80 (jeder Hostname im Heimnetz): Web-App und Home Assistant
 :80 {
-	encode zstd gzip   # Seite ~134 KB -> ~35 KB
+	encode zstd gzip   # Seite ~134 KB -> ~52 KB
 	handle /ha/* {
 		reverse_proxy host.docker.internal:8123
 	}

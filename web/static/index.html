@@ -581,7 +581,8 @@ function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
   if(rain&&!snow){let d="";for(let i=0;i<70;i++){const x=(i*53.7)%W,y=(i*97.3)%H;d+=`M${x.toFixed(0)} ${y.toFixed(0)}l-3 11`}
     s+=`<path class="rain" d="${d}" stroke="#a9c4e8" stroke-width="1" opacity=".55"/>`}
   if(snow){let d="";for(let i=0;i<60;i++){const x=(i*61.3)%W,y=(i*89.1)%H;s+=`<circle class="snow" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${1+(i%3)*.6}" fill="#fff" opacity=".85" style="animation-delay:-${(i%9)*.7}s"/>`}}
-  if(fog)s+=`<rect width="${W}" height="${H}" fill="#dfe3e6" opacity=".45"/>`;
+  if(fog){const nt=sunPos(SIMT||new Date(),SITE.lat,SITE.lon).el<-4,c=nt?"#7d8790":"#dfe3e6",o=nt?.42:.6;   // Nebel: in der Ferne dicht, vorn fast klar; nachts dunkler Dunst
+    s+=`<defs><linearGradient id="fogg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${(o*.7).toFixed(2)}"/><stop offset="${(hy/H).toFixed(3)}" stop-color="${c}" stop-opacity="${o}"/><stop offset="${Math.min(.95,(hy+90)/H).toFixed(3)}" stop-color="${c}" stop-opacity="${(o*.35).toFixed(2)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#fogg)" pointer-events="none"/>`}
   return s}
 function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
 function fxPulse(W,f){ // Netzfrequenz als Herzschlag
@@ -685,7 +686,7 @@ function sceneSVG(f){
     <radialGradient id="kglow"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".85"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient><filter id="blur"><feGaussianBlur stdDeviation="6"/></filter><filter id="wglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   // echter Sternenhimmel ab bürgerlicher Dämmerung, bei Wolken schwächer
-  s+=skySVG(now,hy,Math.max(0,Math.min(1,(-sun.el-4)/8))*(1-.85*clouds),W);
+  s+=skySVG(now,hy,Math.max(0,Math.min(1,(-sun.el-4)/8))*(1-.85*clouds)*(WX&&WX.now&&/fog/.test(WX.now.icon||"")?.35:1),W);
   s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxSky(W,hy,night);
   // heutige Sonnenbahn (gleiche Kamera wie das Haus)
   const sd=sunDay(now),tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";
