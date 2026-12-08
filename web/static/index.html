@@ -999,7 +999,7 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
   ${fxRecord(t)}<div class="hero"><div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>Haus über WR (Notstrom-Ausgang) <b>${kw(f.ups)}</b>${f.gridside>50?` · direkt am Netz <b>${kw(f.gridside)}</b>`:""}</span></div></div>
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span></span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
@@ -1118,7 +1118,7 @@ const PAGES={
   netz:{t:"⚡ Netz",intro:"Plus = Bezug aus dem Netz, minus = Einspeisung. Gemessen am Smart Meter.",
     sets:[["grid_power","Netzleistung","grid",true]],days:[["import_today","Bezug","grid"],["export_today","Einspeisung","pv",1]]},
   haus:{t:"🏠 Verbrauch",intro:"Hausverbrauch laut Wechselrichter, Notstrom-(USV-)Ausgang und Verbraucher zwischen Zähler und Wechselrichter (netzseitig, berechnet).",
-    sets:[["load_power","Haus","load",true],["ups_power","Haus über WR (Notstrom-Ausgang)","grid"],["gridside_load","Haus direkt am Netz","red"]],days:[["load_energy_today","Verbrauch","load"]]},
+    sets:[["load_power","Haus","load",true],["ups_power","Notstrom-Ausgang (LOAD)","grid"]],days:[["load_energy_today","Verbrauch","load"]]},
   wr:{t:"⚡ Eigenverbrauch Wechselrichter",intro:"Was der Wechselrichter selbst verbraucht (Elektronik, Lüfter, Wandlungsverluste). Berechnet aus der Leistungsbilanz. Darunter die Temperaturen.",
     sets:[["inverter_loss_power","Eigenverbrauch","loss",true]],sets2:[["temp_dc","WR DC °C","red"],["temp_ac","WR AC °C","pv"],["battery_temp","Akku °C","bat"]],unit2:"°C",zero2:false,days:[["inverter_loss_today","Eigenverbrauch","loss"]]},
   frequenz:{t:"〰️ Netzfrequenz",intro:"Sollwert 50,00 Hz. Die Fläche zeigt Minimum und Maximum je Zeitschritt, die Linie den Mittelwert. Ab ±200 mHz greifen Reserven, ab 49,8 Hz Notmaßnahmen.",
