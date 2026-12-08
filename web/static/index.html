@@ -80,6 +80,9 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .snow{animation:snow 6s linear infinite}@keyframes snow{from{transform:translate(0,-60px)}to{transform:translate(12px,60px)}}
 .frost{opacity:.28;animation:frost 3s ease-in-out infinite}@keyframes frost{50%{opacity:.42}}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
+.waste{display:flex;align-items:center;gap:8px;border-radius:14px;padding:9px 13px;margin-bottom:10px;font-size:15px;background:var(--card);border:2px solid var(--yellow)}
+.waste.morgen{animation:wpulse 2.4s ease-in-out infinite}@keyframes wpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--yellow) 25%,transparent)}}
+.waste svg{flex:none}.wnext{display:inline-flex;align-items:center;gap:3px}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
 .tlbtn{all:unset;cursor:pointer;font-weight:650;color:var(--text);margin-right:6px}.tl{font-variant-numeric:tabular-nums;font-weight:650}
@@ -229,9 +232,9 @@ function patchKids(a,b){const A=[...a.childNodes],B=[...b.childNodes];
   for(let i=A.length-1;i>=B.length;i--)a.removeChild(A[i])}
 // Letzte Daten im Browser merken: beim Öffnen sofort anzeigen, dann im Hintergrund auffrischen
 const CACHE_KEY="kp_cache_v1";
-function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),SCHEMA,CFG,LATEST,SUM,PRICE,MIX,CMP,YEAR,WX}))}catch(e){}}
+function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),SCHEMA,CFG,LATEST,SUM,PRICE,MIX,CMP,YEAR,WX,WASTE}))}catch(e){}}
 function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||"null");if(!c||Date.now()-c.t>7*864e5)return false;
-  ({SCHEMA,CFG,LATEST,SUM}=c);PRICE=c.PRICE||PRICE;MIX=c.MIX||MIX;CMP=c.CMP||CMP;YEAR=c.YEAR||YEAR;WX=c.WX||WX;return !!(SCHEMA&&CFG&&SUM)}catch(e){return false}}
+  ({SCHEMA,CFG,LATEST,SUM}=c);PRICE=c.PRICE||PRICE;MIX=c.MIX||MIX;CMP=c.CMP||CMP;YEAR=c.YEAR||YEAR;WX=c.WX||WX;WASTE=c.WASTE||null;return !!(SCHEMA&&CFG&&SUM)}catch(e){return false}}
 const hm=t=>new Date(t*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
 let SCHEMA=null,LATEST={},SUM=null,CFG=null,PRICE=null,MIX=null,CMP=null,YEAR=null,WX=null,view="home",detailGroup=null;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -561,6 +564,7 @@ function sceneFlows(f,S,K){
   o+=node(inv,"⚡","WR selbst",kw(f.loss),"var(--loss)","wr",72,34);
   return o}
 /* ---------- Lebendiges Haus: Wetter, Wolkenschatten, Schnee, Fenster, Akku-Säule, Herzschlag, grüne Stunde, Rekord, Zeitraffer, ISS ---------- */
+let WASTE=null;
 let FROST=false,WINIX=0,SIMT=null,REC=null,ISS=null,WINGLOW=0,MODFX={dim:0,snow:false};
 const kwpTot=()=>{const s=CFG&&CFG.plant&&CFG.plant.strings;return s?Object.values(s).reduce((a,x)=>a+(x.kwp||0),0):12.2};
 function pvState(f,sun,clouds){ // Verhältnis gemessene PV zu grober Klarhimmel-Erwartung
@@ -584,6 +588,20 @@ function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
   if(fog){const nt=sunPos(SIMT||new Date(),SITE.lat,SITE.lon).el<-4,c=nt?"#7d8790":"#dfe3e6",o=nt?.42:.6;   // Nebel: in der Ferne dicht, vorn fast klar; nachts dunkler Dunst
     s+=`<defs><linearGradient id="fogg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${(o*.7).toFixed(2)}"/><stop offset="${(hy/H).toFixed(3)}" stop-color="${c}" stop-opacity="${o}"/><stop offset="${Math.min(.95,(hy+90)/H).toFixed(3)}" stop-color="${c}" stop-opacity="${(o*.35).toFixed(2)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#fogg)" pointer-events="none"/>`}
   return s}
+/* ---------- Müllabfuhr (BDG): Vorabend ab 14 Uhr bis Abholtag 12 Uhr deutlich, sonst nur nächster Termin klein ---------- */
+const BIN={rest:["Restmüll","#2b2d2f"],bio:["Biotonne","#7a5230"],papier:["Papiertonne","#2f6fd6"],gelb:["Gelbe Tonne","#f2c200"],sonst:["Tonne","#8a8a8a"]};
+const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function wasteDue(now=SIMT||new Date()){const L=WASTE&&WASTE.dates;if(!L||!L.length)return null;
+  const td=isoDay(now),tm=isoDay(new Date(+now+864e5)),h=now.getHours();
+  const today=L.filter(x=>x.day==td),tom=L.filter(x=>x.day==tm);
+  if(today.length&&h<12)return{when:"heute",bins:today};if(tom.length&&h>=14)return{when:"morgen",bins:tom};return null}
+function wasteNext(){const L=WASTE&&WASTE.dates;if(!L||!L.length)return null;const d=L[0].day;return{day:d,bins:L.filter(x=>x.day==d)}}
+function binIcon(col,s=26){return`<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="5" y="7" width="16" height="17" rx="2" fill="${col}" stroke="#0004"/><rect x="3.5" y="4" width="19" height="3.6" rx="1.4" fill="${col}" stroke="#0005"/><circle cx="8" cy="24" r="1.8" fill="#333"/><circle cx="18" cy="24" r="1.8" fill="#333"/><path d="M9 11v9M13 11v9M17 11v9" stroke="#0003" stroke-width="1.2"/></svg>`}
+function wasteBanner(){const w=wasteDue();if(!w)return"";const names=w.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]);
+  const txt=w.when=="morgen"?`Heute Abend rausstellen: <b>${names.join(" + ")}</b>`:`Heute wird abgeholt: <b>${names.join(" + ")}</b>`;
+  return`<div class="waste ${w.when}">${w.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],30)).join("")}<span>${txt}<span class="small"> · ${w.when=="morgen"?"Abholung morgen früh":"falls noch nicht draußen: jetzt"}</span></span></div>`}
+function wasteFoot(){const n=wasteNext();if(!n)return"";const d=new Date(n.day+"T12:00:00");
+  return`<span class="wnext">${n.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],15)).join("")} ${d.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})} ${n.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]).join(", ")}</span>`}
 function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
 function fxPulse(W,f){ // Netzfrequenz als Herzschlag
   const fr=f.freq;if(fr==null)return"";const d=Math.abs(fr-50),col=d>=.1?"#e5484d":d>=.05?"#f5a524":"#30a46c";
@@ -998,8 +1016,8 @@ function renderHome(){
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
-  ${fxRecord(t)}<div class="hero"><div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span></span></div></div>
+  ${fxRecord(t)}${wasteBanner()}<div class="hero"><div class="card scene">${sceneSVG(f)}
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${wasteFoot()}</span><span></span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
@@ -1323,7 +1341,7 @@ let lastMarket=0;
 async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 15 min
   if(!force&&Date.now()-lastMarket<5*60e3)return;lastMarket=Date.now();
   const [p,m,c,y,w]=await Promise.allSettled([api("prices"),api("mix"),api("compare?days_back=7"),api("year"),api("weather")]);
-  api("records").then(x=>REC=x).catch(()=>{});if(!ISS||Date.now()-ISS._t>6*3600e3)api("iss").then(x=>{ISS=x;ISS._t=Date.now()}).catch(()=>{});
+  api("records").then(x=>REC=x).catch(()=>{});api("waste").then(x=>WASTE=x).catch(()=>{});if(!ISS||Date.now()-ISS._t>6*3600e3)api("iss").then(x=>{ISS=x;ISS._t=Date.now()}).catch(()=>{});
   if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;if(w.status=="fulfilled")WX=w.value;
 }
 function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch()}

@@ -14,9 +14,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 import energy
+import waste
 
 app = FastAPI(title="Keller")
 app.include_router(energy.router)
+app.include_router(waste.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"
