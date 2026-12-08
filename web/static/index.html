@@ -227,7 +227,7 @@ const SITE={
   cellar:{x:6.3,v:27.9,w:3.5,d:3.4,h:2.1},               // Keller unter Kind 3: WR und Akkus an Wand 1
   apple:{x:4.2,v:16.6,r:3.2,h:6},                        // großer Apfelbaum vor dem Büro
 };
-const VIEW_AZ=192;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
+const VIEW_AZ=215;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
 const RAD=Math.PI/180;
 // Grundstück -> Welt (Ost, Nord, Oben)
 const EX=[Math.sin((SITE.axis+90)*RAD),Math.cos((SITE.axis+90)*RAD)],EV=[Math.sin(SITE.axis*RAD),Math.cos(SITE.axis*RAD)];
@@ -235,7 +235,7 @@ const W3=(x,v,z)=>[x*EX[0]+v*EV[0],x*EX[1]+v*EV[1],z];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Zwei Kameras mit gleicher Blickrichtung: Grundstück aus großer Entfernung mit Teleobjektiv (kaum Verkürzung,
 // Maße wirken wie im Lageplan), Himmel darüber als Band mit eigener Weitwinkel-Projektion (Sonne, Mond, Sterne).
-const CAMP={g:[10.5,20.6],dist:88,h:50,F:1080,oyG:318,hy:150,Fs:250};
+const CAMP={g:[11,21],dist:92,h:30,F:1320,oyG:330,hy:150,Fs:250};
 function makeCam(o={}){
   let C,f,r,u,W=400,H=480,F=CAMP.F,ox=W/2,oy=CAMP.oyG,sc=0;
   const a=VIEW_AZ*RAD;
@@ -296,7 +296,8 @@ function rect(x,v,w,d,z,fill,extra=""){return poly([V(x,v,z),V(x+w,v,z),V(x+w,v+
 let XRAY=false;   // Röntgenblick: auch abgewandte Wände zeichnen (Haus halbtransparent)
 const zRoof=v=>{const R=SITE.roof;return v>=R.rv?R.rz-(v-R.rv)*Math.tan(R.tN*RAD):R.rz-(R.rv-v)*Math.tan(R.tS*RAD)}; // Oberkante Dachhaut
 function F3(pts,n,col,opt={}){
-  if(opt.sockel){const b=pts.filter(p=>p[2]===0);if(b.length==2)opt.band=[[b[0],b[1],[b[1][0],b[1][1],.3],[b[0][0],b[0][1],.3]]]} // Fläche in Grundstücksachsen; null, wenn von der Kamera aus Rückseite
+  if(opt.sockel){const b=pts.filter(p=>p[2]===0);if(b.length==2)opt.band=[[b[0],b[1],[b[1][0],b[1][1],.3],[b[0][0],b[0][1],.3]]];
+    const t=pts.filter(p=>p[2]>0);if(t.length>=2)opt.eave=[...t,...t.slice().reverse().map(p=>[p[0],p[1],p[2]-.45])]} // Fläche in Grundstücksachsen; null, wenn von der Kamera aus Rückseite
   const q=pts[0],c=CAM,vis=(c.px-q[0])*n[0]+(c.pv-q[1])*n[1]+(c.pz-q[2])*n[2];
   if(vis<=1e-6&&!(opt.xray&&XRAY))return null;
   const pr=pts.map(p=>PJ(W3(...p)));return{pr,dp:pr.reduce((a,p)=>a+p[2],0)/pr.length,n,col,opt}}
@@ -305,6 +306,7 @@ function drawF(list){return list.filter(Boolean).sort((a,b)=>b.dp-a.dp).map(f=>{
   let o=`<polygon points="${f.pr.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="${fill}" ${f.opt.extra||'stroke="rgba(0,0,0,.28)" stroke-width=".5" stroke-linejoin="round"'}/>`;
   const pp=w=>w.map(p=>{const q=PJ(W3(...p));return[q[0],q[1]]});
   for(const w of f.opt.band||[])o+=poly(pp(w),shade(COL.plinth,f.n));
+  if(f.opt.eave)o+=poly(pp(f.opt.eave),"#000",'opacity=".22"');   // Schatten unter dem Dachüberstand
   for(const w of f.opt.win||[]){const q=pp(w),sw=Math.max(.8,Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/9);   // helle Fensterfasche, Rollladen dunkelgrün
     o+=poly(q,"#eeeae2")+poly(q,"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"`)}
   return o}).join("")}
@@ -352,6 +354,11 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;
   band([[xb,vT],[xb,rv],[xb,pr0]],[1,0,0]);band([[xb,pr1],[xb,vN2]],[1,0,0]);
   band([[xa,vS2],[xd,vS2]],[0,-1,0]);band([[xd,vS2],[xd,vT]],[1,0,0]);band([[xd,vT],[xb,vT]],[0,-1,0]);
   band([[px2,pr0],[px2,pr1]],[1,0,0]);band([[xb,pr0],[px2,pr0]],[0,-1,0]);band([[xb,pr1],[px2,pr1]],[0,1,0]);
+  // Zinkrinnen an den Traufen (Nord, vorn an Dach 2) und Fallrohre an den Ecken
+  const ZK=[178,184,190],gz=v=>zr(v)-th-.02;
+  r.push(...box(xa,vN2,xb,vN2+.13,gz(vN2)-.1,gz(vN2),ZK),...box(xa,vS2-.13,xd,vS2,gz(vS2)-.1,gz(vS2),ZK));
+  for(const [x,v] of [[x0+.15,vN+.12],[x1-.15,vN+.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vN2),ZK));
+  for(const [x,v] of [[x0+.15,ov0-.12],[ox1-.15,ov0-.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vS2),ZK));
   let s=`<g opacity="${op}">`+drawF([...o,...pw])+drawF(r);
   {const a=V(xa,rv,zr(rv)+.005),b=V(xb,rv,zr(rv)+.005);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>`}
   // Schornstein (Fertig-Bausatz, schieferverkleidet), steht in der Südwest-Ecke des Wohnzimmers (Wohnzimmer 4,43 m breit laut Grundriss), gesamt ca. 5,2 m
@@ -492,7 +499,7 @@ function sceneFlows(f,S,K){
   o+=line(inv,akkuN,[10,20],f.battery||0,"var(--bat)",(f.battery||0)<0?1:-1);
   o+=line(inv,wrN,[0,0],Math.max(16,f.loss||0),"var(--loss)",1);
   // Knoten
-  const node=(q,icon,label,val,col,go,dx=0,dy=0)=>{const x=q[0]+dx,y=q[1]+dy,w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30);
+  const node=(q,icon,label,val,col,go,dx=0,dy=0)=>{const w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30),x=Math.max(w/2+4,Math.min(396-w/2,q[0]+dx)),y=q[1]+dy;
     return`<g class="pill" data-go="${go}"><rect x="${(x-w/2).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${w.toFixed(1)}" height="30" rx="15" style="stroke:${col};stroke-width:1.5"/>
      <text x="${(x-w/2+9).toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="13">${icon}</text><text class="t" x="${(x-w/2+27).toFixed(1)}" y="${(y-3).toFixed(1)}">${label}</text>
      <text class="v" x="${(x-w/2+27).toFixed(1)}" y="${(y+11).toFixed(1)}" style="font-size:12.5px">${val}</text></g>`};
@@ -545,7 +552,7 @@ function sceneSVG(f){
     const a=S.apple;s+=sb({x:a.x-a.r*.7,v:a.v-a.r*.7,w:a.r*1.4,d:a.r*1.4,h:a.h})}
   // Körper von hinten nach vorne (Malerverfahren nach Entfernung zur Kamera)
   const items=[],add=(x,v,fn)=>items.push({dp:depth(x,v),fn});
-  add(S.house.x+S.house.w/2,S.house.v+S.house.d/2-2,()=>houseSVG(g3,.88));
+  add(S.house.x+S.house.w/2,S.house.v+S.house.d/2-2,()=>houseSVG(g3,.94));
   add(S.carport.x+S.carport.w/2,S.carport.v+S.carport.d/2,()=>carportSVG(g1));
   {const a=S.apple;add(a.x,a.v,()=>{const b=V(a.x,a.v,0),t=V(a.x,a.v,a.h-a.r*.8),R=a.r*c.F/PJ(W3(a.x,a.v,a.h-a.r))[2];
     return`<path d="M${b[0].toFixed(1)} ${b[1].toFixed(1)} L${t[0].toFixed(1)} ${t[1].toFixed(1)}" stroke="#6e5034" stroke-width="${(R/7).toFixed(1)}"/>
