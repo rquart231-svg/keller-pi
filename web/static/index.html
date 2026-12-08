@@ -203,6 +203,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
   <button data-v="details"><span class="i">📋</span>Details</button>
   <button data-v="switch"><span class="i">💡</span>Schalten</button>
 </nav>
+<script src="sky.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -684,8 +685,10 @@ function sceneSVG(f){
   s+=rect(-150,-9,320,7.6,0,night?"#2a2d2c":"#b7b5ae")+rect(-150,-1.4,320,1.4,0,night?"#353733":"#d3d0c6");   // Straße über die ganze Bildbreite
   s+=rect(0,0,S.w,S.d,0.01,night?"#2a3e27":"#b4cf98",'stroke="#6f9a55" stroke-width="1.2"');
   s+=rect(15.12,0,5.88,7.89,0.02,night?"#4a4639":"#d9cfbb");                       // Stellplatz unter dem Carport
-  {const q=V(36,-4.8);   // nur der Straßenname, keine Nachbar-Beschriftung (Nutzer)
-   s+=`<text class="lab" x="${q[0].toFixed(1)}" y="${q[1].toFixed(1)}" text-anchor="middle">Wiesensteig</text>`}
+  {// Straßenname mittig auf der Fahrbahn, gedreht und perspektivisch gestaucht wie die Straße (Nutzer)
+   const xs=41,a=V(xs-9,-5.2),b=V(xs+9,-5.2),m=V(xs,-5.2),up=V(xs,-3.4),dn=V(xs,-7.0),ang0=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,ang=ang0>90?ang0-180:ang0<-90?ang0+180:ang0;
+   const len=Math.hypot(b[0]-a[0],b[1]-a[1]),hgt=Math.max(6,Math.abs(dn[1]-up[1])*.95),fs=Math.min(len/5.2,hgt*1.6),sy=Math.min(1,hgt/fs);
+   s+=`<g transform="translate(${m[0].toFixed(1)} ${m[1].toFixed(1)}) rotate(${ang.toFixed(2)}) scale(1 ${sy.toFixed(3)})"><text x="0" y="${(fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="700" letter-spacing="${(fs*.18).toFixed(1)}" fill="${night?"#c9c6bc":"#fbfaf6"}" opacity="${night?.45:.85}" style="paint-order:stroke" stroke="${night?"#1c1e1d":"#8f8d86"}" stroke-width=".6">WIESENSTEIG</text></g>`}
   // Schatten
   const sh=LIGHT.k;
   if(sh>.05){const sb=(b,z0=0)=>shadow(b,sun,z0).replace(/opacity="[^"]*"/,`opacity="${(.08+.22*sh).toFixed(2)}"`);
@@ -715,7 +718,7 @@ function sceneSVG(f){
     let d=((az-VIEW_AZ+540)%360)-180,x=d<0?14:W-14,y=q&&q[1]<0?14:Math.max(16,hy-24);if(q&&q[0]>0&&q[0]<W){x=q[0];y=14}
     return draw(x,y,true)+`<text class="lab sky" x="${Math.max(36,Math.min(W-36,x)).toFixed(1)}" y="${(y+20).toFixed(1)}" text-anchor="middle">${q&&q[1]<0?"↑ ":d<0?"← ":""}${label||""}${q&&q[1]<0?"":d<0?"":" →"}</text>`};
   if(mp.el>0&&(night||ph.illum>.15))s+=sky_obj(mp.az,mp.el,(x,y,edge)=>`<g opacity="${night?1:.75}">${moonIcon(x,y,edge?6:9,ph.frac)}</g>`,night?moonName(ph.frac):"");
-  else if(night){const t=moonNext(now,true);s+=moonIcon(W-60,hy-40,7,ph.frac)+`<text class="lab sky" x="${W-60}" y="${hy-22}" text-anchor="middle">${moonName(ph.frac)}</text><text class="lab sky" x="${W-60}" y="${hy-10}" text-anchor="middle">${t?"Mondaufgang "+tm(t):""}</text>`}
+  else if(night){const t=moonNext(now,true),az=t?moonPos(t).az:null,mx=16;s+=moonIcon(mx+6,hy+34,7,ph.frac)+`<text class="lab sky" x="${mx+20}" y="${hy+31}" opacity=".85">Mond: ${moonName(ph.frac)}</text><text class="lab sky" x="${mx+20}" y="${hy+45}" opacity=".85">${t?"geht "+tm(t)+" im "+({N:"Norden",NO:"Nordosten",O:"Osten",SO:"Südosten",S:"Süden",SW:"Südwesten",W:"Westen",NW:"Nordwesten"})[dirName(az)]+" auf":"unter dem Horizont"}</text>`}
   if(sun.el>-0.833)s+=sky_obj(sun.az,Math.max(sun.el,0),(x,y,edge)=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?14:30}" fill="url(#sung)" opacity="${(1-.5*clouds).toFixed(2)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?5:8}" fill="#ffe08a" opacity="${(1-.45*clouds).toFixed(2)}"/>`,`☀ ${fmt(sun.el,0)}° hoch · ${dirName(sun.az)}`);
   s+=fxWeather(W,H,hy)+fxPulse(W,f);
   if(MODFX.snow)s+=`<g class="pill" data-go="pv"><rect x="${W/2-110}" y="${hy+8}" width="220" height="24" rx="12" style="stroke:#3e63dd"/><text x="${W/2}" y="${hy+24}" text-anchor="middle" class="fl">❄️ Module vermutlich verschneit</text></g>`;
@@ -803,22 +806,6 @@ const STARS={Beteigeuze:[5.919,7.407,.5],Rigel:[5.242,-8.202,.13],Bellatrix:[5.4
  Deneb:[20.69,45.28,1.25],Sadr:[20.37,40.257,2.23],Gienah:[20.77,33.97,2.48],dCyg:[19.75,45.131,2.87],Albireo:[19.512,27.96,3.05],Atair:[19.846,8.868,.77],Tarazed:[19.771,10.613,2.72],Alshain:[19.922,6.407,3.71],
  Rasalhague:[17.582,12.56,2.08],Fomalhaut:[22.961,-29.622,1.16],Alphard:[9.46,-8.659,1.98],GienahCrv:[12.263,-17.542,2.58],Kraz:[12.573,-23.397,2.65],Algorab:[12.498,-16.515,2.95],Minkar:[12.169,-22.62,3],
  Zubeneschamali:[15.283,-9.383,2.61],Zubenelgenubi:[14.848,-16.042,2.75],DenebAlgedi:[21.784,-16.127,2.85],Naos:[8.06,-40.003,2.21]};
-const CONST=[ // Sternbild: Name, Linien als Sternketten
- ["Orion",[["Meissa","Beteigeuze","Alnitak","Alnilam","Mintaka","Bellatrix","Meissa"],["Beteigeuze","Bellatrix"],["Alnitak","Saiph","Rigel","Mintaka"]]],
- ["Stier",[["Aldebaran","gTau","dTau","eTau","Elnath"],["Aldebaran","zTau"]]],
- ["Zwillinge",[["Castor","Mebsuta","Tejat"],["Pollux","Wasat","Alhena"],["Castor","Pollux"]]],
- ["Großer Hund",[["Mirzam","Sirius","Wezen","Adhara"],["Wezen","Aludra"]]],["Kleiner Hund",[["Prokyon","Gomeisa"]]],
- ["Fuhrmann",[["Kapella","Menkalinan","tAur","Elnath","iAur","eAur","Kapella"]]],["Perseus",[["gPer","Mirfak","dPer","ePer","zPer"],["Mirfak","Algol"]]],
- ["Kassiopeia",[["Caph","Schedar","gCas","Ruchbah","Segin"]]],["Andromeda",[["Alpheratz","dAnd","Mirach","Almach"]]],
- ["Pegasus",[["Alpheratz","Scheat","Markab","Algenib","Alpheratz"],["Markab","Homam","Enif"],["Scheat","Matar"]]],
- ["Widder",[["Hamal","Sheratan","Mesarthim"]]],["Walfisch",[["Diphda","tCet","Menkar"]]],["Hase",[["Arneb","Nihal"]]],
- ["Löwe",[["Regulus","hLeo","Algieba","Adhafera","mLeo","eLeo"],["Algieba","Zosma","Denebola","Chertan","Regulus"]]],
- ["Großer Wagen",[["Dubhe","Merak","Phecda","Megrez","Dubhe"],["Megrez","Alioth","Mizar","Alkaid"]]],
- ["Bärenhüter",[["Arktur","Izar","dBoo","Nekkar","Seginus","Arktur"],["Arktur","Muphrid"]]],
- ["Jungfrau",[["Spica","zVir","dVir","Vindemiatrix"],["dVir","Porrima","bVir"],["Porrima","Spica"]]],["Rabe",[["GienahCrv","Algorab","Kraz","Minkar","GienahCrv"]]],
- ["Skorpion",[["Acrab","Dschubba","piSco"],["Dschubba","sSco","Antares","tSco","eSco","muSco","zSco","hSco","Sargas","iSco","kSco","Shaula","Lesath"]]],
- ["Schütze",[["Alnasl","KausMedia","KausAustralis","Alnasl"],["KausMedia","KausBorealis","phSgr","Nunki","tSgr","Ascella","phSgr"],["Ascella","KausAustralis"],["KausMedia","phSgr"]]],
- ["Leier",[["Wega","zLyr","dLyr","Sulafat","Sheliak","zLyr"]]],["Schwan",[["Deneb","Sadr","Albireo"],["dCyg","Sadr","Gienah"]]],["Adler",[["Tarazed","Atair","Alshain"]]],["Waage",[["Zubeneschamali","Zubenelgenubi"]]]];
 const NAMED=new Set(["Beteigeuze","Rigel","Aldebaran","Sirius","Prokyon","Kapella","Castor","Pollux","Regulus","Arktur","Spica","Antares","Wega","Deneb","Atair","Fomalhaut","Polarstern","Plejaden"]);
 // Planeten: Bahnelemente J2000 + Änderung je Jahrhundert (JPL, Standish), a e I L varpi Omega
 const PLAN={Merkur:[[.38709927,.20563593,7.00497902,252.2503235,77.45779628,48.33076593],[3.7e-7,1.906e-5,-.00594749,149472.67411175,.16047689,-.12534081],"#d9c9a8"],
@@ -843,18 +830,33 @@ function planetsNow(date){const T=(date/864e5+2440587.5-2451545)/36525,E=helio(P
     const ye=y*Math.cos(eps)-z*Math.sin(eps),ze=y*Math.sin(eps)+z*Math.cos(eps);
     const ra=(Math.atan2(ye,x)*12/Math.PI+24)%24,dec=Math.atan2(ze,Math.hypot(x,ye))*180/Math.PI;out.push({n,col:p[2],...radec2hor(ra,dec,date)})}
   return out}
-function skySVG(now,hy,alpha,W){ // Sterne, Sternbild-Linien, Planeten im aktuellen Bildausschnitt; alpha 0..1 (Dämmerung, Wolken)
-  if(alpha<=.02)return"";const P={},inS=q=>q&&q[0]>-20&&q[0]<W+20&&q[1]>-20&&q[1]<hy-2;let s="",lab="";
-  for(const [n,[ra,de,m]] of Object.entries(STARS)){const h=radec2hor(ra,de,now);if(h.el<.5)continue;const q=dirPJ(h.az,h.el);if(!inS(q))continue;P[n]=q;
-    const rr=Math.max(.5,2.6-.55*m);s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${rr.toFixed(2)}" fill="#fff" opacity="${(alpha*Math.min(1,1.25-.18*m)).toFixed(2)}"/>`;
-    if(NAMED.has(n))lab+=`<text class="lab sky" x="${(q[0]+4).toFixed(1)}" y="${(q[1]-4).toFixed(1)}" font-size="9" opacity="${(alpha*.75).toFixed(2)}">${n}</text>`}
-  let ln="";for(const [name,chains] of CONST){let cx=0,cy=0,k=0;
-    for(const ch of chains)for(let i=1;i<ch.length;i++){const a=P[ch[i-1]],b=P[ch[i]];if(a&&b){ln+=`M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;cx+=a[0]+b[0];cy+=a[1]+b[1];k+=2}}
-    if(k>=4)lab+=`<text class="lab sky" x="${(cx/k).toFixed(1)}" y="${(cy/k+14).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="#9fc3ff" opacity="${(alpha*.8).toFixed(2)}">${name}</text>`}
-  s=`<path d="${ln}" stroke="#8fb4ff" stroke-width=".6" opacity="${(alpha*.45).toFixed(2)}" fill="none"/>`+s;
+function skySVG(now,hy,alpha,W){ // echter Sternhimmel: 1439 Sterne bis 4,9 mag + 89 Sternbilder (sky.js), wandert mit der Sternzeit; alpha 0..1 (Dämmerung, Wolken)
+  if(alpha<=.02||typeof SKY_STARS=="undefined")return"";
+  const r=Math.PI/180,d=now/864e5+2440587.5-2451545,lst=(280.46061837+360.98564736629*d+SITE.lon)%360,sp=Math.sin(SITE.lat*r),cp=Math.cos(SITE.lat*r);
+  const hor=(ra,de)=>{const H=(lst-ra*15)*r,dd=de*r,sd=Math.sin(dd),cd=Math.cos(dd),cH=Math.cos(H);
+    return[(Math.atan2(Math.sin(H),cH*sp-sd/cd*cp)/r+540)%360,Math.asin(sp*sd+cp*cd*cH)/r]};
+  const inS=q=>q&&q[0]>-20&&q[0]<W+20&&q[1]>-20&&q[1]<hy-2,f1=v=>v.toFixed(1),free=q=>!(q[1]<70&&(q[0]<150||q[0]>W-150));
+  const bvc=b=>b<0?"#cfdcff":b<.5?"#ffffff":b<1?"#fff1d6":"#ffd2a0";
+  let s="",lab="",ln="";
+  // Sternbild-Linien (Polylinien, an Horizont/Bildrand abgeschnitten) und Namen
+  for(const [name,rank,lra,lde,lines] of SKY_CONST){let k=0;
+    for(const L of lines){let prev=null;for(let i=0;i<L.length;i+=2){const h=hor(L[i],L[i+1]);let q=h[1]>-8?dirPJ(h[0],h[1]):null;
+      if(q&&(q[0]<-300||q[0]>W+300||q[1]>hy+150))q=null;
+      if(q&&prev){ln+=`M${f1(prev[0])} ${f1(prev[1])}L${f1(q[0])} ${f1(q[1])}`;if(h[1]>2)k++}prev=q}}
+    if(k>=2&&rank<=2){const h=hor(lra,lde);const q=h[1]>4?dirPJ(h[0],h[1]):null;
+      if(inS(q)&&q[1]<hy-14&&free(q))lab+=`<text class="lab sky" x="${f1(q[0])}" y="${f1(q[1])}" text-anchor="middle" font-size="9.5" fill="#9fc3ff" opacity="${(alpha*(rank==1?.8:.55)).toFixed(2)}">${name}</text>`}}
+  s+=`<path d="${ln}" stroke="#8fb4ff" stroke-width=".8" stroke-linecap="round" opacity="${(alpha*.55).toFixed(2)}" fill="none"/>`;
+  // Sterne: Größe und Deckkraft nach Helligkeit, Farbe nach B-V
+  for(let i=0;i<SKY_STARS.length;i+=4){const m=SKY_STARS[i+2],h=hor(SKY_STARS[i],SKY_STARS[i+1]);if(h[1]<.5)continue;
+    const q=dirPJ(h[0],h[1]);if(!inS(q))continue;const rr=Math.max(.55,2.9-.5*m),op=alpha*Math.min(1,1.25-.14*m)*(h[1]<8?.4+.075*h[1]:1),c=bvc(SKY_STARS[i+3]);
+    if(m<1.6)s+=`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${(rr*2.6).toFixed(1)}" fill="${c}" opacity="${(op*.18).toFixed(2)}"/>`;
+    s+=`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${rr.toFixed(2)}" fill="${c}" opacity="${op.toFixed(2)}"/>`}
+  // Namen der hellsten Sterne
+  for(const n of NAMED){const st=STARS[n];if(!st)continue;const h=hor(st[0],st[1]);if(h[1]<1)continue;const q=dirPJ(h[0],h[1]);if(!inS(q)||q[0]>W-60||!free(q))continue;
+    lab+=`<text class="lab sky" x="${f1(q[0]+5)}" y="${f1(q[1]-4)}" font-size="9" opacity="${(alpha*.75).toFixed(2)}">${n}</text>`}
   for(const p of planetsNow(now)){if(p.el<.5)continue;const q=dirPJ(p.az,p.el);if(!inS(q))continue;
-    s+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.6" fill="${p.col}" opacity="${alpha.toFixed(2)}"/>`;
-    lab+=`<text class="lab sky" x="${(q[0]+5).toFixed(1)}" y="${(q[1]+3).toFixed(1)}" font-size="9.5" fill="${p.col}" opacity="${alpha.toFixed(2)}">${p.n}</text>`}
+    s+=`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="2.6" fill="${p.col}" opacity="${alpha.toFixed(2)}"/>`;
+    if(free(q))lab+=`<text class="lab sky" x="${f1(q[0]+5)}" y="${f1(q[1]+3)}" font-size="9.5" fill="${p.col}" opacity="${alpha.toFixed(2)}">${p.n}</text>`}
   return s+lab}
 function moonPos(date,lat=SITE.lat,lon=SITE.lon){
   const r=Math.PI/180,d=date/864e5+2440587.5-2451545,e=23.4397*r;
@@ -977,7 +979,7 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   $("#v-home").innerHTML=`${warnBlock(s.warnings)}
   ${fxRecord(t)}<div class="hero"><div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Südwesten · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
