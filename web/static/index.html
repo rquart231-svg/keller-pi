@@ -14,14 +14,14 @@
   --bg:#f2f1ec;--card:#fff;--card2:#f7f6f2;--text:#1b1f1d;--dim:#69706c;--line:#e2e0d8;
   --pv:#d9940b;--load:#3b7dd8;--grid:#7a6cc9;--bat:#2e9e6a;--loss:#e0622a;--red:#d1453b;--yellow:#c98a00;--green:#2e9e6a;
   --wall:#fbfaf6;--wall2:#e4e1d8;--roof:#8d9096;--roof2:#9ea1a6;--sky1:#dbe9f5;--sky2:#eef3ea;--glass:#8fb0cc;
-  --road:#b9b8b2;--walk:#d6d3ca;--nb:#dfe6d6;--lawn:#bcd6a2;--hedge:#6f9a55;--pave:#e2d8c4;--deck:#cdb08a;--post:#8a8276;--cproof:#b9b2a6;--cpedge:#9b9488;--tree:#5f9a4a;
+  --road:#b9b8b2;--walk:#d6d3ca;--nb:#dfe6d6;--lawn:#bcd6a2;--hedge:#6f9a55;--pave:#e2d8c4;--deck:#cdb08a;--post:#8a8276;--cproof:#b9b2a6;--cpedge:#9b9488;--tree:#5f9a4a;--wood:#b08a5e;--wood2:#97744c;
   --r:18px;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0e1311;--card:#171d1a;--card2:#1d2420;--text:#e9ede9;--dim:#98a19c;--line:#29312d;
   --pv:#f2b632;--load:#62a0f0;--grid:#a497ea;--bat:#4cc48d;--loss:#ff8a4c;--red:#ef6a5f;--yellow:#e8b13a;--green:#4cc48d;
   --wall:#3a423e;--wall2:#2c3330;--roof:#4b5157;--roof2:#565c62;--sky1:#1a2a33;--sky2:#121a17;--glass:#4f6f8c;
-  --road:#2d302f;--walk:#3a3c38;--nb:#1d2620;--lawn:#2c4128;--hedge:#4b7a3a;--pave:#4a4639;--deck:#5e4c36;--post:#777064;--cproof:#5a554d;--cpedge:#4a463f;--tree:#3f6b33;
+  --road:#2d302f;--walk:#3a3c38;--nb:#1d2620;--lawn:#2c4128;--hedge:#4b7a3a;--pave:#4a4639;--deck:#5e4c36;--post:#777064;--cproof:#5a554d;--cpedge:#4a463f;--tree:#3f6b33;--wood:#6b5439;--wood2:#57442e;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
@@ -202,12 +202,15 @@ const SITE={
   w:21.0, d:41.3, axis:25, lat:52.7265, lon:13.6394,
   house:{x:5.3,v:23.6,w:7.65,d:13.2,h:4.1},          // Bestand (Wohnhaus), Pultdach flach geneigt
   wing:{x:12.95,v:23.6,w:4.82,d:13.2,h:3.0},         // Anbau Seite Nr. 5 (Schlafzimmer/Flur/Wohnzimmer), 2009
-  office:{x:5.3,v:18.65,w:4.365,d:4.955,h:3.5},      // Büro-Anbau Seite Nr. 1, trägt String 3
+  office:{x:5.3,v:18.65,w:4.365,d:4.955,h:3.3},      // Büro-Anbau Seite Nr. 1 (Lageplan)
+  roof2:{x:5.0,v:18.45,w:6.263,d:4.5,tilt:5.2},      // Dach 2 (Bitumen) laut K2-Aufmaß: 6,263 m breit, fällt nach Süden
   terrace:{x:9.665,v:18.65,w:7.51,d:4.955},
   porch:{x:17.77,v:26.6,w:1.5,d:4.82,h:2.6},         // Windfang/Podest Hauseingang
-  carport:{x:15.2,v:0.4,w:5.6,d:7.4,h:2.6},          // ANNAHME: vorn an der Straße, Grenze Nr. 5
-  pool:{x:1.4,v:3.6,w:6.0,d:3.2},                    // ANNAHME: statt Fichte, vorn Seite Nr. 1
-  trees:[{x:10.3,v:5.9,r:1.6}],                      // Obstbaum laut Lageplan (falls noch da)
+  carport:{x:21-5.88,v:0,w:5.88,d:7.89,h:2.6},       // Blech 5,88 x 7,89 m, steht auf Süd- und Ostgrenze
+  shed:{x:21-3.0,v:7.89-2.5,w:2.9,d:2.45,h:2.3},     // Geräteschuppen am Nordende des Carports
+  pool:{x:1.2,v:1.2,w:7.32,d:3.66,h:1.32},           // Intex 7,32 x 3,66 x 1,32 m, je 1,2 m von Süd- und Westgrenze
+  greenhouse:{x:6.0,v:38.6,w:3.08,d:1.86,h:2.2},     // Gewächshaus hinten (Lageplan 2009)
+  trees:[{x:11.6,v:4.6,r:1.8,h:4.5,name:"Kirsche"},{x:4.2,v:16.6,r:3.2,h:6,name:"Apfel"},{x:3.4,v:38.2,r:1.4,h:3.5,name:"Apfel klein"}],
 };
 const CAM={yaw:34*Math.PI/180,tilt:40*Math.PI/180,k:17.4,ox:200,oy:0,cx:10.5,cv:19};
 (function(){ // Kamera so einpassen, dass das ganze Grundstück mit Straße passt
@@ -298,14 +301,13 @@ function sceneSVG(f){
   s+=`<text class="lab" x="${V(-3,6)[0]}" y="${V(-3,6)[1]}" text-anchor="middle">Nr. 1</text><text class="lab" x="${V(24,6)[0]}" y="${V(24,6)[1]}" text-anchor="middle">Nr. 5</text>`;
   s+=`<text class="lab" x="${V(6,-4.6)[0]}" y="${V(6,-4.6)[1]}" text-anchor="middle">Wiesensteig</text>`;
   // Zufahrt entlang Grenze Nr. 5 bis zum Hauseingang, Terrasse
-  s+=rect(15.4,0,4.6,26.8,0.01,"var(--pave)");
+  s+=rect(15.4,7.9,4.6,18.9,0.01,"var(--pave)")+rect(15.12,0,5.88,7.89,0.01,"var(--pave)");
   s+=rect(S.terrace.x,S.terrace.v,S.terrace.w,S.terrace.d,0.02,"var(--deck)");
   // Pool
-  s+=rect(S.pool.x-.4,S.pool.v-.4,S.pool.w+.8,S.pool.d+.8,0.02,"var(--deck)")+rect(S.pool.x,S.pool.v,S.pool.w,S.pool.d,0.04,"url(#poolg)");
   // Schatten (vor den Körpern zeichnen)
-  for(const b of [S.house,S.wing,S.office,S.porch])s+=shadow(b,sun);
+  for(const b of [S.house,S.wing,S.office,S.porch,S.pool,S.greenhouse,S.shed])s+=shadow(b,sun);
   s+=shadow({...S.carport,h:.15},sun,S.carport.h);
-  for(const t of S.trees)s+=shadow({x:t.x-t.r*.7,v:t.v-t.r*.7,w:t.r*1.4,d:t.r*1.4,h:4.5},sun);
+  for(const t of S.trees)s+=shadow({x:t.x-t.r*.7,v:t.v-t.r*.7,w:t.r*1.4,d:t.r*1.4,h:t.h},sun);
   // Körper von hinten nach vorne (Malerverfahren)
   const items=[];
   const add=(x,v,fn)=>items.push({dp:depth(x,v),fn});
@@ -316,15 +318,24 @@ function sceneSVG(f){
   add(S.porch.x+.75,S.porch.v+2.4,()=>box(S.porch,"var(--glass)","var(--glass)","var(--glass)",'opacity=".7"'));
   add(S.office.x+S.office.w/2,S.office.v+S.office.d/2,()=>{let o=box(S.office,"var(--roof)","var(--wall)","var(--wall2)");
     o+=win(6.0,7.2,S.office.v,1.0,2.3)+winE(S.office.x+S.office.w,19.5,21.5,0.1,2.2);
-    // String 3: 8 Module, 2 nebeneinander x 4 Reihen (ANNAHME), 5,2° nach Süden
-    for(let r=0;r<4;r++)for(let c=0;c<2;c++)o+=pvmod(S.office.x+.45+c*1.78,S.office.v+.25+r*1.16,1.74,1.1,S.office.h+.05,5.2,g3);return o});
+    const r=S.roof2,zr=S.office.h,dz=Math.tan(r.tilt*Math.PI/180);
+    o+=poly([V(r.x,r.v,zr),V(r.x+r.w,r.v,zr),V(r.x+r.w,r.v+r.d,zr+r.d*dz),V(r.x,r.v+r.d,zr+r.d*dz)],"var(--roof)",'stroke="var(--wall2)" stroke-width=".6"');
+    o+=poly([V(r.x,r.v,zr-.25),V(r.x+r.w,r.v,zr-.25),V(r.x+r.w,r.v,zr),V(r.x,r.v,zr)],"var(--wall2)");
+    // String 3: 8 Module hochkant, 2 Reihen x 4 (K2-Plan: Feld x 0,834–5,430, y 0,84–4,404 ab Südkante)
+    for(let row=0;row<2;row++)for(let c=0;c<4;c++){const y0=.84+row*(1.762+.04),x0=r.x+.834+c*1.154;
+      o+=pvmod(x0,r.v+y0,1.134,1.762,zr+y0*dz+.05,r.tilt,g3)}
+    return o});
   add(S.carport.x+S.carport.w/2,S.carport.v+S.carport.d/2,()=>{const c=S.carport;let o="";
-    for(const [x,v] of [[c.x,c.v],[c.x+c.w,c.v],[c.x,c.v+c.d],[c.x+c.w,c.v+c.d]])o+=`<path d="M${P2(V(x,v,0))} L${P2(V(x,v,c.h))}" stroke="var(--post)" stroke-width="2.4"/>`;
-    o+=box({x:c.x,v:c.v,w:c.w,d:c.d,h:.16},"var(--cproof)","var(--cpedge)","var(--cpedge)","",c.h);
-    // 18 Module: 6 Reihen x 3 (Reihen 1–3 = S1 vorn, 4–6 = S2 hinten) – ANNAHME Querformat, Reihe 1 an der Straße
-    for(let r=0;r<6;r++)for(let k=0;k<3;k++)o+=pvmod(c.x+.12+k*1.79,c.v+.18+r*1.18,1.74,1.1,c.h+.18,6.5,r<3?g1:g2);
-    o+=`<path d="M${P2(V(c.x,c.v+3.72,c.h+.4))} L${P2(V(c.x+c.w,c.v+3.72,c.h+.4))}" stroke="var(--pv)" stroke-dasharray="3 3" stroke-width="1"/>`;return o});
-  for(const t of S.trees)add(t.x,t.v,()=>{const b=V(t.x,t.v,0),c=V(t.x,t.v,3.6);return`<path d="M${P2(b)} L${P2(c)}" stroke="#7a5a3a" stroke-width="2"/><ellipse cx="${c[0]}" cy="${c[1]-6}" rx="${t.r*CAM.k*.8}" ry="${t.r*CAM.k*.62}" fill="var(--tree)" opacity=".92"/>`});
+    o+=box(S.shed,"var(--cpedge)","var(--wood)","var(--wood2)");
+    for(let i=0;i<5;i++){const v=c.v+.1+i*(c.d-.2)/4;for(const x of [c.x+.1,c.x+c.w-.1])o+=`<path d="M${P2(V(x,v,0))} L${P2(V(x,v,c.h))}" stroke="var(--post)" stroke-width="2"/>`}
+    o+=box({x:c.x,v:c.v,w:c.w,d:c.d,h:.2},"var(--cproof)","var(--cpedge)","var(--cpedge)","",c.h);
+    // 18 Module quer: 3 Spalten (ab Ostkante 0,32/2,092/3,864 m) x 6 Reihen (Raster 1,286 m ab 0,166 m), S1 = Reihen 1–3 (Süd)
+    for(let r=0;r<6;r++)for(let k=0;k<3;k++){const xe=.32+k*1.772,x0=c.x+c.w-xe-1.762;
+      o+=pvmod(x0,c.v+.166+r*1.286,1.762,1.124,c.h+.22,7.7,r<3?g1:g2)}
+    o+=`<path d="M${P2(V(c.x,c.v+3.95,c.h+.45))} L${P2(V(c.x+c.w,c.v+3.95,c.h+.45))}" stroke="var(--pv)" stroke-dasharray="3 3" stroke-width="1"/>`;return o});
+  add(S.greenhouse.x+1.5,S.greenhouse.v+1,()=>box(S.greenhouse,"var(--glass)","var(--glass)","var(--glass)",'opacity=".75" stroke="#fff" stroke-width=".5"'));
+  add(S.pool.x+S.pool.w/2,S.pool.v+S.pool.d/2,()=>{const p=S.pool;return box(p,"url(#poolg)","#5d8fb0","#4d7c9a")+rect(p.x+.15,p.v+.15,p.w-.3,p.d-.3,p.h,"url(#poolg)")});
+  for(const t of S.trees)add(t.x,t.v,()=>{const b=V(t.x,t.v,0),c=V(t.x,t.v,t.h-t.r*.6);return`<path d="M${P2(b)} L${P2(c)}" stroke="#7a5a3a" stroke-width="2"/><ellipse cx="${c[0]}" cy="${c[1]-6}" rx="${t.r*CAM.k*.8}" ry="${t.r*CAM.k*.62}" fill="var(--tree)" opacity=".92"/>`});
   items.sort((a,b)=>b.dp-a.dp).forEach(i=>s+=i.fn());
   // Technik (ANNAHME: Ostwand neben dem Eingang) + Hausanschluss an der Straße
   const inv=V(17.8,30.2,1.6),bat=V(17.8,31.6,0.6),house=V(14.5,26.5,1.5),meter=V(15.0,-0.2,0.8);
@@ -333,7 +344,7 @@ function sceneSVG(f){
   for(let i=0;i<4;i++){const z=.05+i*.3;s+=poly([V(17.79,31.1,z),V(17.79,32.1,z),V(17.79,32.1,z+.26),V(17.79,31.1,z+.26)],(i+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".4"')}
   s+=poly([V(14.7,-.3,0),V(15.3,-.3,0),V(15.3,-.3,1.2),V(14.7,-.3,1.2)],"#d8d4c8",'stroke="#999" stroke-width=".5"');
   // Flüsse
-  const cpEnd=V(S.carport.x+S.carport.w,S.carport.v+S.carport.d,S.carport.h),roof=V(S.office.x+S.office.w,S.office.v+S.office.d/2,S.office.h);
+  const cpEnd=V(S.carport.x+S.carport.w,S.carport.v+S.carport.d,S.carport.h),roof=V(S.roof2.x+S.roof2.w,S.roof2.v+S.roof2.d/2,S.office.h+.3);
   s+=flow(`M${P2(cpEnd)} Q${P2(V(20.2,20,2.2))} ${P2(inv)}`,(f.pv1||0)+(f.pv2||0),"var(--pv)",(f.pv1||0)+(f.pv2||0)>15?1:0);
   s+=flow(`M${P2(roof)} Q${P2(V(14,22,4.4))} ${P2(inv)}`,f.pv3||0,"var(--pv)",(f.pv3||0)>15?1:0);
   s+=flow(`M${P2(inv)} L${P2(bat)}`,f.battery||0,"var(--bat)",(f.battery||0)<-20?1:(f.battery||0)>20?-1:0);
