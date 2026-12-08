@@ -32,7 +32,7 @@ VIRTUAL = {
     "pv": "(deye_pv1_power + deye_pv2_power)",  # 2 MPPT
     "dach1": "deye_pv1_power",  # MPPT1 = Carport S1+S2
     "price": "energy_charts_price_day_ahead or smard_price_day_ahead_de_lu",
-    "gridside_load": "clamp_min(deye_grid_power - deye_internal_power, 0)",
+    "gridside_load": "clamp_min(deye_grid_power - ((deye_internal_power < 40000) > -40000), 0)",
 }
 
 # Strommix: Kategorie -> (Farbe, erneuerbar, CO2 g/kWh direkt (UBA-Naeherung), Energy-Charts-Schluessel, SMARD-Schluessel)
@@ -92,7 +92,18 @@ def expr(key):
         return VIRTUAL[key]
     if not _ok.match(key):
         raise HTTPException(400, "ungueltiger Name")
-    return key if key.startswith(("deye_", "smard_", "energy_charts_")) else "deye_" + key
+    m = key if key.startswith(("deye_", "smard_", "energy_charts_")) else "deye_" + key
+    if m in BAD_SIGN:
+        return f"(({m} < 40000) > -40000)"
+    return m
+
+
+# Bis 08.12.2026 wurden diese Werte bei kleinen negativen Leistungen falsch gelesen (65528 statt -8,
+# -65534 statt +2, Sammler-Fix b85f0c0). Die alten Fehlpunkte stehen noch im Speicher und werden beim
+# Lesen ausgeblendet (|Wert| > 40 kW ist am 35-A-Anschluss unmoeglich).
+BAD_SIGN = {f"deye_{k}" for k in ("meter_power", "meter_l1_power", "meter_l2_power", "meter_l3_power",
+                                   "internal_power", "x_grid_internal_ct1_power", "x_grid_internal_ct2_power",
+                                   "x_grid_internal_ct3_power")}
 
 
 def local_day(d: str | None):
