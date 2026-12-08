@@ -75,6 +75,14 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .flowp.rev{animation-direction:reverse}
 .flowbase{fill:none;stroke-linecap:round;opacity:.18}
 @keyframes dash{to{stroke-dashoffset:-22}}
+/* Breite Bildschirme (PC, Fernseher, iPad quer): Bild links groß, Energiefluss und Wetter rechts */
+@media (min-width:1000px) and (orientation:landscape){
+  main{max-width:min(1900px,96vw)}
+  .hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30vw,520px);gap:14px;align-items:start;margin-bottom:12px}
+  .hero>.card,.side>.card{margin-bottom:0}.side{display:grid;gap:14px}
+  .scene svg{height:calc(100vh - 190px);min-height:420px;width:100%}
+  main .tiles{grid-template-columns:repeat(4,1fr)}
+}
 @media (prefers-reduced-motion:reduce){.flowp{animation:none;stroke-dasharray:none}}
 .scene-foot{display:flex;justify-content:space-between;gap:8px;padding:8px 14px 12px;font-size:12.5px;color:var(--dim);flex-wrap:wrap}
 .scene-foot b{color:var(--text);font-variant-numeric:tabular-nums}
@@ -236,8 +244,10 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Zwei Kameras mit gleicher Blickrichtung: Grundstück aus großer Entfernung mit Teleobjektiv (kaum Verkürzung,
 // Maße wirken wie im Lageplan), Himmel darüber als Band mit eigener Weitwinkel-Projektion (Sonne, Mond, Sterne).
 const CAMP={g:[11,21],dist:92,h:30,F:1320,oyG:330,hy:150,Fs:250};
+function sceneW(){const w=innerWidth,h=innerHeight;if(w<1000||w<=h)return 400;
+  return Math.round(Math.max(400,Math.min(1000,480*(w*.96-560)/Math.max(300,h-190))))}
 function makeCam(o={}){
-  let C,f,r,u,W=400,H=480,F=CAMP.F,ox=W/2,oy=CAMP.oyG,sc=0;
+  let C,f,r,u,W=o.W||400,H=480,F=CAMP.F*((o.W||400)>400?1.18:1),ox=W/2,oy=CAMP.oyG,sc=0;
   const a=VIEW_AZ*RAD;
   if(o.ortho){ // Parallelprojektion wie eine Bauzeichnung: Blickrichtung in Grundstücksachsen
     const fd=W3(o.dir[0],o.dir[1],0),c=W3(o.c[0],o.c[1],o.c[2]);f=fd;r=[f[1],-f[0],0];u=[0,0,1];
@@ -499,7 +509,7 @@ function sceneFlows(f,S,K){
   o+=line(inv,akkuN,[10,20],f.battery||0,"var(--bat)",(f.battery||0)<0?1:-1);
   o+=line(inv,wrN,[0,0],Math.max(16,f.loss||0),"var(--loss)",1);
   // Knoten
-  const node=(q,icon,label,val,col,go,dx=0,dy=0)=>{const w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30),x=Math.max(w/2+4,Math.min(396-w/2,q[0]+dx)),y=q[1]+dy;
+  const node=(q,icon,label,val,col,go,dx=0,dy=0)=>{const w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30),x=Math.max(w/2+4,Math.min(CAM.W-4-w/2,q[0]+dx)),y=q[1]+dy;
     return`<g class="pill" data-go="${go}"><rect x="${(x-w/2).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${w.toFixed(1)}" height="30" rx="15" style="stroke:${col};stroke-width:1.5"/>
      <text x="${(x-w/2+9).toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="13">${icon}</text><text class="t" x="${(x-w/2+27).toFixed(1)}" y="${(y-3).toFixed(1)}">${label}</text>
      <text class="v" x="${(x-w/2+27).toFixed(1)}" y="${(y+11).toFixed(1)}" style="font-size:12.5px">${val}</text></g>`};
@@ -510,7 +520,7 @@ function sceneFlows(f,S,K){
   o+=node(inv,"🔥","WR selbst",kw(f.loss),"var(--loss)","wr",72,34);
   return o}
 function sceneSVG(f){
-  const now=new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;CAM=makeCam();SKYCAM=makeCam({sky:true,night:sun.el<-6});const c=CAM,H=c.H,W=c.W;
+  const now=new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;const SW=sceneW();CAM=makeCam({W:SW});SKYCAM=makeCam({sky:true,night:sun.el<-6,W:SW});const c=CAM,H=c.H,W=c.W;
   const clouds=(WX&&WX.now&&WX.now.clouds!=null)?WX.now.clouds/100:0.3;
   // Licht: Sonnenrichtung, Stärke nach Sonnenhöhe und Bewölkung (bedeckt = weiches Licht, kaum Schatten)
   LIGHT={s:[Math.sin(sun.az*RAD)*Math.cos(sun.el*RAD),Math.cos(sun.az*RAD)*Math.cos(sun.el*RAD),Math.sin(sun.el*RAD)],
@@ -738,7 +748,7 @@ function moonNext(now,up){ // nächster Mondauf- (up) bzw. -untergang in den kom
 const WX_EMO={"clear-day":"☀️","clear-night":"🌙","partly-cloudy-day":"⛅","partly-cloudy-night":"☁️","cloudy":"☁️","fog":"🌫️","wind":"💨","rain":"🌧️","sleet":"🌨️","snow":"❄️","hail":"🌨️","thunderstorm":"⛈️"};
 const wxe=i=>WX_EMO[i]||"🌡️";
 function wxChip(){ // Wetter oben rechts im Bild
-  const w=WX&&WX.now;if(!w||w.temp==null)return"";const d=WX.today||{},x=306,y=8,W=88;
+  const w=WX&&WX.now;if(!w||w.temp==null)return"";const d=WX.today||{},x=CAM.W-94,y=8,W=88;
   return`<g class="dial wx" data-go="wetter"><rect x="${x}" y="${y}" width="${W}" height="50" rx="12" fill="var(--card)" opacity=".9" stroke="var(--line)"/>
     <text x="${x+10}" y="${y+24}" font-size="17">${wxe(w.icon)}</text><text x="${x+W-9}" y="${y+24}" text-anchor="end" class="wxt">${fmt(w.temp,1)}°</text>
     <text class="lab" x="${x+W/2}" y="${y+41}" text-anchor="middle">${d.min!=null?fmt(d.min,0)+"° / "+fmt(d.max,0)+"°":""}${d.rain_mm>=.1?" · "+fmt(d.rain_mm,1)+" mm":""}</text></g>`}
@@ -841,10 +851,10 @@ function renderHome(){
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   $("#v-home").innerHTML=`${warnBlock(s.warnings)}
-  <div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span>Blick nach Süden · Sonne und Mond an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
-  ${flowCard(f)}
-  ${wxCard()}
+  <div class="hero"><div class="card scene">${sceneSVG(f)}
+    <div class="scene-foot"><span>Blick nach Südwesten · Sonne, Mond und Sterne an ihrer echten Position</span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
+  <div class="side">${flowCard(f)}
+  ${wxCard()}</div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">🔥 Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
