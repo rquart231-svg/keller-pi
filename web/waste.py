@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 
 router = APIRouter(prefix="/api")
 _c = {"t": 0, "data": None, "err": None}
+_ack: set[str] = set()   # weggeklickte Hinweise (für alle Geräte gleich), Schlüssel = Abholtag YYYY-MM-DD (gilt bis zur Abholung)
 
 
 def _cfg():
@@ -78,4 +79,14 @@ def waste():
             if _c["data"] is None:
                 raise HTTPException(503, f"Abfuhrtermine nicht abrufbar: {e}")
     today = date.today().isoformat()
-    return {"source": "Kreiswerke Barnim (BDG)", "dates": [d for d in _c["data"] if d["day"] >= today], "fetched": _c["t"]}
+    return {"source": "Kreiswerke Barnim (BDG)", "dates": [d for d in _c["data"] if d["day"] >= today], "fetched": _c["t"],
+            "ack": sorted(k for k in _ack if k[:10] >= today)}
+
+
+@router.post("/waste/ack/{key}")
+def waste_ack(key: str):
+    """Hinweis wegklicken (gilt auf iPhone, PC und Fernseher)."""
+    if len(key) != 10:
+        raise HTTPException(400, "ungültig")
+    _ack.add(key)
+    return {"ok": True}

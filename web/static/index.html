@@ -80,9 +80,9 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .snow{animation:snow 6s linear infinite}@keyframes snow{from{transform:translate(0,-60px)}to{transform:translate(12px,60px)}}
 .frost{opacity:.28;animation:frost 3s ease-in-out infinite}@keyframes frost{50%{opacity:.42}}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
-.waste{display:flex;align-items:center;gap:8px;border-radius:14px;padding:9px 13px;margin-bottom:10px;font-size:15px;background:var(--card);border:2px solid var(--yellow)}
+.scene{position:relative}.waste{position:absolute;z-index:5;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:14px 14px;font-size:16px;background:var(--card);border:2px solid var(--yellow);box-shadow:0 8px 30px #0006}
 .waste.morgen{animation:wpulse 2.4s ease-in-out infinite}@keyframes wpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--yellow) 25%,transparent)}}
-.waste svg{flex:none}.wnext{display:inline-flex;align-items:center;gap:3px}
+.waste svg{flex:none}.scene .waste svg{width:34px;height:34px;min-height:0}.scene .waste .wx-x{flex:none}.waste>span{flex:1}.wx-x{all:unset;cursor:pointer;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:var(--card2);border:1px solid var(--line)}.wx-x:focus-visible{outline:2px solid var(--load)}.wnext{display:inline-flex;align-items:center;gap:3px}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
 .tlbtn{all:unset;cursor:pointer;font-weight:650;color:var(--text);margin-right:6px}.tl{font-variant-numeric:tabular-nums;font-weight:650}
@@ -594,12 +594,14 @@ const isoDay=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+S
 function wasteDue(now=SIMT||new Date()){const L=WASTE&&WASTE.dates;if(!L||!L.length)return null;
   const td=isoDay(now),tm=isoDay(new Date(+now+864e5)),h=now.getHours();
   const today=L.filter(x=>x.day==td),tom=L.filter(x=>x.day==tm);
-  if(today.length&&h<12)return{when:"heute",bins:today};if(tom.length&&h>=14)return{when:"morgen",bins:tom};return null}
+  let r=null;if(today.length&&h<12)r={when:"heute",bins:today,key:td};else if(tom.length&&h>=14)r={when:"morgen",bins:tom,key:tm};
+  if(r&&((WASTE.ack||[]).includes(r.key)||localStorage.getItem("wack_"+r.key)))return null;return r}
+function wasteAck(k){localStorage.setItem("wack_"+k,"1");(WASTE.ack=WASTE.ack||[]).push(k);fetch("api/waste/ack/"+encodeURIComponent(k),{method:"POST"}).catch(()=>{});render()}
 function wasteNext(){const L=WASTE&&WASTE.dates;if(!L||!L.length)return null;const d=L[0].day;return{day:d,bins:L.filter(x=>x.day==d)}}
 function binIcon(col,s=26){return`<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="5" y="7" width="16" height="17" rx="2" fill="${col}" stroke="#0004"/><rect x="3.5" y="4" width="19" height="3.6" rx="1.4" fill="${col}" stroke="#0005"/><circle cx="8" cy="24" r="1.8" fill="#333"/><circle cx="18" cy="24" r="1.8" fill="#333"/><path d="M9 11v9M13 11v9M17 11v9" stroke="#0003" stroke-width="1.2"/></svg>`}
 function wasteBanner(){const w=wasteDue();if(!w)return"";const names=w.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]);
   const txt=w.when=="morgen"?`Heute Abend rausstellen: <b>${names.join(" + ")}</b>`:`Heute wird abgeholt: <b>${names.join(" + ")}</b>`;
-  return`<div class="waste ${w.when}">${w.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],30)).join("")}<span>${txt}<span class="small"> · ${w.when=="morgen"?"Abholung morgen früh":"falls noch nicht draußen: jetzt"}</span></span></div>`}
+  return`<div class="waste ${w.when}">${w.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],30)).join("")}<span>${txt}<span class="small"> · ${w.when=="morgen"?"Abholung morgen früh":"falls noch nicht draußen: jetzt"}</span></span><button class="wx-x" aria-label="Erledigt, Hinweis ausblenden" onclick="wasteAck('${w.key}')">✕</button></div>`}
 function wasteFoot(){const n=wasteNext();if(!n)return"";const d=new Date(n.day+"T12:00:00");
   return`<span class="wnext">${n.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],15)).join("")} ${d.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})} ${n.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]).join(", ")}</span>`}
 function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
@@ -1016,7 +1018,7 @@ function renderHome(){
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
-  ${fxRecord(t)}${wasteBanner()}<div class="hero"><div class="card scene">${sceneSVG(f)}
+  ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${wasteFoot()}</span><span></span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
