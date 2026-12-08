@@ -32,6 +32,6 @@ docs/setup.md       Einrichtung Pi Schritt für Schritt
 
 ## Anlage
 
-Deye SUN-16K-SG05LP3-EU-SM2, 4 × Deye SE-G5.1 Pro-B (20,48 kWh), 26 × Trina 470 W (12,22 kWp).
+Deye SUN-15K-SG05LP3-EU-SM2, 4 × Deye SE-G5.1 Pro-B (20,48 kWh), 26 × Trina 470 W (12,22 kWp).
 Pi am WR-Port „Modbus“ (COM1) über Waveshare USB-RS485: Pin 1 B, Pin 2 A, Pin 3 GND.
-**Nur lesen.** Schreibzugriff auf den 16K ist nicht belegt und wird erst nach Absprache getestet.
+**Nur lesen.** Schreibzugriff auf den 15K ist nicht belegt und wird erst nach Absprache getestet.

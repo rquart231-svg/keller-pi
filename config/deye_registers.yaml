@@ -1,6 +1,6 @@
 # Registerkarte Deye SUN-xxK-SG0xLP3 (3-Phasen-Hybrid, Niedervolt-Akku). NUR LESEN (Funktion 03).
 # Adressen aus der Deye-Modbus-Dokumentation (MODBUS RTU V105), abgeglichen mit der
-# Community-Definition "deye_p3" von ha-solarman. Am 16K geprüft: 529, 587, 588, 590, 609, 625, 653, 672-674.
+# Community-Definition "deye_p3" von ha-solarman. Am 15K geprüft: 529, 587, 588, 590, 609, 625, 653, 672-674.
 #
 # Felder je Wert:
 #   key      technischer Name (Datenbank/MQTT)       label  Anzeige in der App
@@ -20,7 +20,7 @@ groups:
     interval: 5
     intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 = MPPT 1 = Carport (S1 und S2 zusammen, 2 × 9 Module), PV2 = MPPT 2 = Büro-Dach (S3, 8 Module)."
     items:
-      # 16K = 2 MPPT (Reg. 22 = 0x0203): je Tracker ein Wert. PV3/PV4 (674/675, 680-683) gibt es nicht, darum nicht gelesen.
+      # 15K = 2 MPPT (Reg. 22 = 0x0203): je Tracker ein Wert. PV3/PV4 (674/675, 680-683) gibt es nicht, darum nicht gelesen.
       - {key: pv1_power, label: "PV1 Leistung (Carport)", addr: 672, unit: W, ha: true, help: "MPPT 1 = Carport (S1 und S2 zusammen, 18 Module). Einzelwerte je String liefert der WR nicht."}
       - {key: pv2_power, label: "PV2 Leistung (Büro S3)", addr: 673, unit: W, ha: true, help: "MPPT 2 = Büro-Dach S3 (8 Module)."}
       - {key: pv1_voltage, label: "PV1 Spannung", addr: 676, scale: 0.1, unit: V, help: "Gleichspannung des Strings. Bei Sonne typ. 300–400 V, nachts nahe 0."}
@@ -257,7 +257,7 @@ derived_groups:
     icon: "🔥"
     intro: "Was der Wechselrichter selbst verbraucht, inklusive Umwandlungsverluste (Lüfter, Elektronik, Wärme). BERECHNET aus der Leistungsbilanz: was hineingeht (Solar + Akku-Entladung + Netzbezug) minus was herauskommt (Haus + Akku-Laden + Einspeisung). Kurzfristig schwankt der Live-Wert, die Tageswerte sind genauer."
     items:
-      - {key: inverter_loss_power, label: "Eigenverbrauch jetzt (berechnet)", unit: W, ha: true, help: "Gleitender Mittelwert über ca. 1 Minute. Typisch beim 16K: 50–150 W im Leerlauf, mehr bei hoher Leistung."}
+      - {key: inverter_loss_power, label: "Eigenverbrauch jetzt (berechnet)", unit: W, ha: true, help: "Gleitender Mittelwert über ca. 1 Minute. Typisch beim 15K: 50–150 W im Leerlauf, mehr bei hoher Leistung."}
       - {key: inverter_loss_today, label: "Eigenverbrauch heute (berechnet)", unit: kWh, ha: true, help: "PV + Netzbezug + Akku entladen − Verbrauch − Einspeisung − Akku geladen, Tageszähler des Wechselrichters."}
       - {key: inverter_loss_share_today, label: "Anteil am Durchsatz heute", unit: "%", help: "Eigenverbrauch geteilt durch alles, was heute durch den Wechselrichter ging."}
       - {key: inverter_loss_total, label: "Eigenverbrauch gesamt (berechnet)", unit: kWh, help: "Dieselbe Rechnung mit den Gesamtzählern seit Inbetriebnahme."}

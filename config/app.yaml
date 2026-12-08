@@ -40,7 +40,7 @@ plant:
   pv_monthly_kwh: [188, 363, 796, 1346, 1702, 1818, 1757, 1496, 1040, 543, 235, 151]
   self_use_share: 0.55     # Annahme Eigenverbrauchsanteil, bis genug eigene Daten da sind
   strings:                 # fuer die Hausansicht
-    # Der 16K meldet je MPP-Tracker EINEN Wert (Display und Modbus): PV1 = MPPT1, PV2 = MPPT2.
+    # Der 15K meldet je MPP-Tracker EINEN Wert (Display und Modbus): PV1 = MPPT1, PV2 = MPPT2.
     # S1 und S2 (Carport) teilen sich MPPT1 und sind nicht einzeln messbar. Register PV3/PV4 bleiben immer 0.
     pv1: {roof: "Carport", rows: "S1 + S2 (Reihen 1-6)", modules: 18, kwp: 8.46, mppt: 1}
     pv2: {roof: "Büro-Dach (Bitumen)", rows: "S3", modules: 8, kwp: 3.76, mppt: 2}
