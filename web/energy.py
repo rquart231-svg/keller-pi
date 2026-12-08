@@ -1,0 +1,355 @@
+"""Energie-Auswertung fuer die Startseite und die Detailseiten.
+
+Quelle: VictoriaMetrics (Langzeitspeicher, PromQL/MetricsQL). Charts bekommen NIE Rohdaten,
+sondern immer verdichtete Stufen, die VictoriaMetrics selbst rechnet (Pi 3 schonen):
+    bis 6 h -> 1 min,  bis 3 Tage -> 15 min,  bis 35 Tage -> 1 h,  darueber -> 1 Tag
+je Punkt Mittel, Min und Max.
+
+Metriknamen im Speicher: <quelle>_<wert>, z. B. deye_grid_power, energy_charts_price_day_ahead,
+smard_price_day_ahead_de_lu, energy_charts_power_solar, smard_gen_solar.
+
+Preise: Boersenpreis (Day-Ahead DE-LU) in ct/kWh netto. Dynamischer Endpreis = Was-waere-wenn aus
+amtlichen Bestandteilen (config/app.yaml -> tariff.dynamic), Festpreis = echter Tarif.
+"""
+import os
+import re
+import time
+from datetime import date, datetime, timedelta
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+import requests
+import yaml
+from fastapi import APIRouter, HTTPException
+
+router = APIRouter(prefix="/api")
+TZ = ZoneInfo("Europe/Berlin")
+VM = os.environ.get("TSDB_URL", "http://victoriametrics:8428")
+_ok = re.compile(r"^[a-z0-9_]+$")
+
+# Virtuelle Messgroessen: Name -> MetricsQL-Ausdruck (je Rohpunkt), fuer Charts
+VIRTUAL = {
+    "pv": "(deye_pv1_power + deye_pv2_power + deye_pv3_power)",
+    "dach1": "(deye_pv1_power + deye_pv2_power)",
+    "price": "energy_charts_price_day_ahead or smard_price_day_ahead_de_lu",
+    "gridside_load": "clamp_min(deye_grid_power - deye_internal_power, 0)",
+}
+
+# Strommix: Kategorie -> (Farbe, erneuerbar, CO2 g/kWh direkt (UBA-Naeherung), Energy-Charts-Schluessel, SMARD-Schluessel)
+MIX = [
+    ("Wind", "#3b82c4", True, 0, ["wind_onshore", "wind_offshore"], ["gen_wind_onshore", "gen_wind_offshore"]),
+    ("Solar", "#e0a21a", True, 0, ["solar"], ["gen_solar"]),
+    ("Biomasse", "#5e9e48", True, 0, ["biomass"], ["gen_biomass"]),
+    ("Wasser", "#38a3a5", True, 0, ["hydro_run_of_river", "hydro_water_reservoir", "geothermal"], ["gen_hydro", "gen_other_renewable"]),
+    ("Gas", "#c47a3b", False, 400, ["fossil_gas", "fossil_coal_derived_gas"], ["gen_gas"]),
+    ("Steinkohle", "#6b6b6b", False, 830, ["fossil_hard_coal"], ["gen_hard_coal"]),
+    ("Braunkohle", "#7a5230", False, 1090, ["fossil_brown_coal_lignite"], ["gen_lignite"]),
+    ("Pumpspeicher", "#8f7cc9", False, 0, ["hydro_pumped_storage"], ["gen_pumped_storage"]),
+    ("Sonstige", "#a3a3a3", False, 600, ["fossil_oil", "others", "waste"], ["gen_other_conventional", "gen_nuclear"]),
+]
+
+
+@lru_cache
+def cfg():
+    return yaml.safe_load(open("config/app.yaml"))
+
+
+# ---------------------------------------------------------------- VictoriaMetrics
+def vm_range(query, start, end, step):
+    r = requests.get(f"{VM}/api/v1/query_range", timeout=20,
+                     params={"query": query, "start": int(start), "end": int(end), "step": f"{int(step)}s"})
+    r.raise_for_status()
+    return r.json()["data"]["result"]
+
+
+def vm_instant(query, t=None):
+    p = {"query": query}
+    if t is not None:
+        p["time"] = int(t)
+    r = requests.get(f"{VM}/api/v1/query", params=p, timeout=20)
+    r.raise_for_status()
+    return r.json()["data"]["result"]
+
+
+def one(query, t=None):
+    res = vm_instant(query, t)
+    return float(res[0]["value"][1]) if res else None
+
+
+def pick_step(span_s):
+    if span_s <= 6 * 3600:
+        return 60
+    if span_s <= 3 * 86400:
+        return 900
+    if span_s <= 35 * 86400:
+        return 3600
+    return 86400
+
+
+def expr(key):
+    """Schluessel -> MetricsQL. Ohne Quellen-Praefix ist ein Deye-Wert gemeint (z. B. grid_power)."""
+    if key in VIRTUAL:
+        return VIRTUAL[key]
+    if not _ok.match(key):
+        raise HTTPException(400, "ungueltiger Name")
+    return key if key.startswith(("deye_", "smard_", "energy_charts_")) else "deye_" + key
+
+
+def local_day(d: str | None):
+    day = date.fromisoformat(d) if d else datetime.now(TZ).date()
+    start = datetime(day.year, day.month, day.day, tzinfo=TZ)
+    end = start + timedelta(days=1)
+    return day, start.timestamp(), end.timestamp()
+
+
+# ---------------------------------------------------------------- Tarif
+def fixed_ct():
+    return cfg()["tariff"]["fixed"]["ct_kwh"]
+
+
+def fixed_day_eur():
+    return cfg()["tariff"]["fixed"]["monthly_eur"] * 12 / 365
+
+
+def dyn_end(spot_ct):
+    """Dynamischer Endpreis brutto aus Boersenpreis (netto) + amtlichen Bestandteilen."""
+    d = cfg()["tariff"]["dynamic"]
+    net = spot_ct + d["netzentgelt"] + d["umlagen"] + d["konzessionsabgabe"] + d["stromsteuer"] + d.get("marge", 0)
+    return net * (1 + d["mwst"] / 100)
+
+
+def feed_in_ct():
+    return cfg()["feed_in"]["ct_kwh"]
+
+
+# ---------------------------------------------------------------- Endpunkte
+@router.get("/series")
+def series(keys: str, start: float | None = None, end: float | None = None, hours: float | None = None,
+           step: int | None = None):
+    """Verdichtete Zeitreihen: je Schluessel Liste [t, mittel, min, max]. Stufe richtet sich nach der Spanne
+    (oder `step`, aber nie mehr als 1500 Punkte je Reihe)."""
+    end = min(end or time.time(), time.time())
+    start = start or end - (hours or 24) * 3600
+    span = max(60, end - start)
+    step = max(60, int(step), int(span // 1500)) if step else pick_step(span)
+    out = {"step": step, "start": start, "end": end, "series": {}}
+    if end <= start:
+        return out
+    for k in keys.split(",")[:6]:
+        e = expr(k.strip())
+        w = f"{step}s"
+        # rollup liefert min/max/avg in EINEM Durchlauf; Subquery fuer zusammengesetzte Ausdruecke
+        inner = f"({e})[{w}:{min(step, 30)}s]" if (k in VIRTUAL) else f"{e}[{w}]"
+        res = vm_range(f"rollup({inner})", start + step, end + step, step)
+        pts = {}
+        for s in res:
+            kind = s["metric"].get("rollup")
+            for t, v in s["values"]:
+                pts.setdefault(float(t) - step, {})[kind] = round(float(v), 3)
+        out["series"][k] = [[t, p.get("avg"), p.get("min"), p.get("max")] for t, p in sorted(pts.items())]
+    return out
+
+
+def day_slots(start, end):
+    """Boersenpreis je Viertelstunde (ct/kWh) zwischen start und end -> {slot_start: ct}."""
+    res = vm_range(f"last_over_time(({VIRTUAL['price']})[15m])", start + 1, end, 900)
+    out = {}
+    for s in res[:1]:
+        for t, v in s["values"]:
+            out[int((float(t) - 1) // 900 * 900)] = float(v)
+    return out
+
+
+def import_slots(start, end):
+    """Netzbezug je Viertelstunde in kWh (aus Netzleistung, nur positive Anteile)."""
+    q = "avg_over_time(clamp_min(deye_grid_power, 0)[15m:30s])"
+    res = vm_range(q, start + 900, min(end, time.time() + 900), 900)
+    out = {}
+    for s in res[:1]:
+        for t, v in s["values"]:
+            out[int(float(t) - 900)] = float(v) * 0.25 / 1000
+    return out
+
+
+@router.get("/prices")
+def prices(day: str | None = None):
+    """Boersenpreis eines Tages (96 Viertelstunden) + dyn. Endpreis + eigene Kosten fest vs. dynamisch."""
+    d, s, e = local_day(day)
+    spot = day_slots(s, e)
+    imp = import_slots(s, e)
+    fx = fixed_ct()
+    slots = []
+    for t in range(int(s), int(e), 900):
+        p = spot.get(t)
+        slots.append({"t": t, "spot": p, "dyn": None if p is None else round(dyn_end(p), 2),
+                      "kwh": round(imp[t], 4) if t in imp else None})
+    have = [x for x in slots if x["dyn"] is not None]
+    now = time.time()
+    cur = next((x for x in slots if x["t"] <= now < x["t"] + 900), None)
+    res = {"day": d.isoformat(), "fixed": fx, "slots": slots}
+    if have:
+        dyn = [x["dyn"] for x in have]
+        res["stats"] = {
+            "spot_avg": round(sum(x["spot"] for x in have) / len(have), 2),
+            "spot_min": min(x["spot"] for x in have), "spot_max": max(x["spot"] for x in have),
+            "dyn_avg": round(sum(dyn) / len(dyn), 2),
+            "cheaper_share": round(100 * sum(1 for v in dyn if v < fx) / len(dyn)),
+            "negative": sum(1 for x in have if x["spot"] < 0),
+        }
+        # guenstigstes und teuerstes 2-Stunden-Fenster (8 Viertelstunden) fuer Hinweise
+        if len(have) >= 8:
+            win = [(sum(x["dyn"] for x in have[i:i + 8]) / 8, have[i]["t"]) for i in range(len(have) - 7)]
+            lo, hi = min(win), max(win)
+            res["stats"]["best2h"] = {"t": lo[1], "ct": round(lo[0], 2)}
+            res["stats"]["worst2h"] = {"t": hi[1], "ct": round(hi[0], 2)}
+    if cur and cur["spot"] is not None:
+        res["now"] = cur
+    used = [x for x in slots if x["kwh"] is not None and x["dyn"] is not None]
+    if used:
+        kwh = sum(x["kwh"] for x in used)
+        res["mine"] = {"kwh": round(kwh, 3), "fixed_eur": round(kwh * fx / 100, 2),
+                       "dyn_eur": round(sum(x["kwh"] * x["dyn"] for x in used) / 100, 2)}
+    return res
+
+
+def _mix_from(res, prefix, idx):
+    """Ordnet Zeitreihen den Kategorien zu -> {t: {kategorie: MW}}."""
+    by = {}
+    for s in res:
+        name = s["metric"]["__name__"][len(prefix):]
+        cat = next((m[0] for m in MIX if name in m[idx]), None)
+        if not cat:
+            continue
+        for t, v in s["values"]:
+            slot = by.setdefault(float(t), {})
+            slot[cat] = slot.get(cat, 0) + max(0.0, float(v))
+    return by
+
+
+@router.get("/mix")
+def mix(day: str | None = None):
+    """Strommix Deutschland (oeffentliche Nettoerzeugung) je Stunde eines Tages, Anteil Erneuerbare, CO2."""
+    d, s, e = local_day(day)
+    e = min(e, time.time() + 3600)
+    src = "Energy-Charts (Fraunhofer ISE)"
+    res = vm_range('avg_over_time({__name__=~"energy_charts_power_.*"}[1h])', s + 3600, e, 3600)
+    by = _mix_from(res, "energy_charts_power_", 4)
+    if not by:
+        src = "SMARD (Bundesnetzagentur)"
+        res = vm_range('avg_over_time({__name__=~"smard_gen_.*"}[1h])', s + 3600, e, 3600)
+        by = _mix_from(res, "smard_", 5)
+    hours = []
+    for t, cats in sorted(by.items()):
+        tot = sum(cats.values()) or 1
+        ren = sum(v for k, v in cats.items() if next(m for m in MIX if m[0] == k)[2])
+        co2 = sum(v * next(m for m in MIX if m[0] == k)[3] for k, v in cats.items()) / tot
+        hours.append({"t": t - 3600, "mw": {k: round(v) for k, v in cats.items()},
+                      "ren": round(100 * ren / tot, 1), "co2": round(co2)})
+    return {"day": d.isoformat(), "source": src, "hours": hours,
+            "cats": [{"name": m[0], "color": m[1], "ren": m[2]} for m in MIX],
+            "now": hours[-1] if hours else None}
+
+
+ENERGY_KEYS = ["pv_energy_today", "load_energy_today", "import_today", "export_today",
+               "bat_charge_today", "bat_discharge_today", "inverter_loss_today"]
+
+
+def day_range(first: date, last: date):
+    """Tageszaehler des Wechselrichters je Kalendertag (Maximum des Tageszaehlers kurz vor Mitternacht).
+    EINE Abfrage fuer den ganzen Zeitraum; der laufende Tag kommt als Einzelabfrage dazu. -> {date: {key: kWh}}"""
+    names = "{__name__=~\"deye_(" + "|".join(ENERGY_KEYS) + ")\"}"
+    out = {}
+    s = datetime(first.year, first.month, first.day, tzinfo=TZ).timestamp() + 86400 - 60
+    today = datetime.now(TZ).date()
+    e = min(datetime(last.year, last.month, last.day, tzinfo=TZ).timestamp() + 86400 - 60, time.time())
+    if s <= e:
+        r = requests.get(f"{VM}/api/v1/query_range", timeout=30, params={
+            "query": f"max_over_time({names}[86100s])", "start": int(s), "end": int(e), "step": "86400s",
+            "nocache": 1})     # nocache: Zeitpunkte nicht auf UTC-Tage runden
+        r.raise_for_status()
+        for ser in r.json()["data"]["result"]:
+            k = ser["metric"]["__name__"][5:]
+            for t, v in ser["values"]:
+                d = datetime.fromtimestamp(float(t) - 7200, TZ).date()   # -2 h: robust bei Sommerzeit
+                out.setdefault(d, {})[k] = float(v)
+    if first <= today <= last:
+        st = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
+        span = max(60, int(time.time() - st - 300))
+        for ser in vm_instant(f"max_over_time({names}[{span}s])"):
+            out.setdefault(today, {})[ser["metric"]["__name__"][5:]] = float(ser["value"][1])
+    return out
+
+
+def money(t):
+    """Geld eines Tages aus Tageszaehlern: Netzkosten, Ersparnis durch Solar+Akku, Einspeiseverguetung."""
+    fx = fixed_ct() / 100
+    imp, load, exp = t.get("import_today", 0), t.get("load_energy_today", 0), t.get("export_today", 0)
+    self_kwh = max(0.0, load - imp)
+    return {"grid_eur": round(imp * fx + fixed_day_eur(), 2), "saved_eur": round(self_kwh * fx, 2),
+            "feed_eur": round(exp * feed_in_ct() / 100, 2), "self_kwh": round(self_kwh, 2),
+            "without_pv_eur": round(load * fx + fixed_day_eur(), 2)}
+
+
+@router.get("/days")
+def days(start: str | None = None, end: str | None = None):
+    """Tageswerte (kWh und Euro) fuer einen Zeitraum, hoechstens 62 Tage."""
+    e = date.fromisoformat(end) if end else datetime.now(TZ).date()
+    s = date.fromisoformat(start) if start else e - timedelta(days=6)
+    if (e - s).days > 62:
+        s = e - timedelta(days=62)
+    return [{"day": d.isoformat(), **{k: round(v, 2) for k, v in t.items()}, **money(t)}
+            for d, t in sorted(day_range(s, e).items())]
+
+
+@router.get("/compare")
+def compare(days_back: int = 7):
+    """Festpreis gegen dynamisch (Was-waere-wenn) fuer die letzten Tage mit eigenem Netzbezug."""
+    today = datetime.now(TZ).date()
+    rows = []
+    for i in range(min(days_back, 31), -1, -1):
+        p = prices((today - timedelta(days=i)).isoformat())
+        if p.get("mine") and p["mine"]["kwh"] > 0.05:
+            rows.append({"day": p["day"], **p["mine"], "dyn_avg": p.get("stats", {}).get("dyn_avg")})
+    won = sum(1 for r in rows if r["dyn_eur"] < r["fixed_eur"])
+    return {"rows": rows, "dyn_cheaper_days": won, "n": len(rows),
+            "fixed_sum": round(sum(r["fixed_eur"] for r in rows), 2),
+            "dyn_sum": round(sum(r["dyn_eur"] for r in rows), 2)}
+
+
+@router.get("/year")
+def year():
+    """Erstes Betriebsjahr: Ist-Werte bis heute + Prognose fuer den Rest aus dem Ertragsmodell."""
+    c = cfg()
+    start = date.fromisoformat(str(c["plant"]["commissioned"]))
+    today = datetime.now(TZ).date()
+    end = date(start.year + 1, start.month, start.day)
+    monthly = c["plant"]["pv_monthly_kwh"]          # Modell je Monat (Jan..Dez), ganze Anlage
+    # Ist: Summe der Tageszaehler (eine Abfrage fuer das ganze Jahr)
+    ist = {"pv": 0.0, "import": 0.0, "export": 0.0, "load": 0.0, "days": 0}
+    for t in day_range(start, min(today, end)).values():
+        ist["pv"] += t.get("pv_energy_today", 0)
+        ist["import"] += t.get("import_today", 0)
+        ist["export"] += t.get("export_today", 0)
+        ist["load"] += t.get("load_energy_today", 0)
+        ist["days"] += 1
+    # Rest: Modell anteilig je Tag
+    rest_pv = 0.0
+    d = max(today + timedelta(days=1), start)
+    while d < end:
+        m = monthly[d.month - 1]
+        dim = (date(d.year + (d.month == 12), d.month % 12 + 1, 1) - timedelta(days=1)).day
+        rest_pv += m / dim
+        d += timedelta(days=1)
+    share_self = c["plant"].get("self_use_share", 0.55)   # Annahme fuer die Zukunft, bis Ist-Daten reichen
+    if ist["pv"] > 50:
+        share_self = max(0.0, min(1.0, 1 - ist["export"] / ist["pv"]))
+    pv_year = ist["pv"] + rest_pv
+    exp_year = ist["export"] + rest_pv * (1 - share_self)
+    self_year = (ist["pv"] - ist["export"]) + rest_pv * share_self
+    fx = fixed_ct() / 100
+    return {"from": start.isoformat(), "to": end.isoformat(), "ist": {k: round(v, 1) for k, v in ist.items()},
+            "forecast": {"pv_kwh": round(pv_year), "export_kwh": round(exp_year), "self_kwh": round(self_year),
+                         "feed_eur": round(exp_year * feed_in_ct() / 100), "saved_eur": round(self_year * fx),
+                         "self_share": round(100 * share_self)},
+            "feed_in_ct": feed_in_ct(), "fixed_ct": fixed_ct(), "model_kwh": round(sum(monthly)),
+            "eeg_until": (end.replace(year=start.year + 20)).isoformat()}

@@ -13,7 +13,10 @@ import yaml
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
+import energy
+
 app = FastAPI(title="Keller")
+app.include_router(energy.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"
@@ -59,6 +62,14 @@ def schema():
     return {"groups": groups, "modules": modules}
 
 
+@app.get("/api/config")
+def config():
+    """Tarif, Einspeiseverguetung und Anlagendaten fuer die Anzeige."""
+    c = appcfg()
+    return {"tariff": c.get("tariff"), "feed_in": c.get("feed_in"), "plant": c.get("plant"),
+            "battery": c.get("battery")}
+
+
 @app.get("/api/latest")
 def latest():
     return {k: {"v": r["value"], "ts": r["ts"].isoformat()} for k, r in latest_values().items()}
@@ -72,8 +83,16 @@ def summary():
     cfg = appcfg()
     out = {}
     pv = sum(g(k, 0) for k in ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+    gridside = None
+    if g("grid_power") is not None and g("internal_power") is not None:
+        gridside = max(0, g("grid_power") - g("internal_power"))   # Verbraucher zwischen Zaehler und WR
     out["flow"] = {"pv": pv, "load": g("load_power"), "grid": g("grid_power"),
-                   "battery": g("battery_power"), "soc": g("battery_soc")}
+                   "battery": g("battery_power"), "soc": g("battery_soc"),
+                   "pv1": g("pv1_power"), "pv2": g("pv2_power"), "pv3": g("pv3_power"),
+                   "ups": g("ups_power"), "gridside": gridside, "inverter": g("inverter_power"),
+                   "loss": g("inverter_loss_power"), "freq": g("grid_frequency"),
+                   "temp_dc": g("temp_dc"), "temp_ac": g("temp_ac"), "temp_bat": g("battery_temp"),
+                   "state": g("device_state")}
     # Autarkie = Anteil des Verbrauchs, der NICHT aus dem Netz kam; Eigenverbrauch = Anteil PV, der nicht eingespeist wurde
     load_t, imp_t, pv_t, exp_t = g("load_energy_today"), g("import_today"), g("pv_energy_today"), g("export_today")
     out["autarky_today"] = round(100 * max(0, 1 - imp_t / load_t), 0) if load_t else None
@@ -81,6 +100,7 @@ def summary():
     out["today"] = {k: g(k) for k in ("pv_energy_today", "load_energy_today", "import_today", "export_today",
                                       "bat_charge_today", "bat_discharge_today", "inverter_loss_today")}
     out["inverter_loss_power"] = g("inverter_loss_power")
+    out["money_today"] = energy.money({k: v or 0 for k, v in out["today"].items()})
     # Akku-Restzeit bzw. Zeit bis voll
     cap, min_soc = cfg["battery"]["capacity_kwh"], cfg["battery"]["min_soc"]
     soc, bp = g("battery_soc"), g("battery_power")

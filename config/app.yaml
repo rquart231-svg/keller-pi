@@ -10,3 +10,36 @@ warn:
   cell_imbalance_v: 0.05  # Zellspannungsdifferenz je Modul
   grid_voltage_min: 207
   grid_voltage_max: 253
+
+# Strompreise (ct/kWh). Festpreis = echter Tarif. Dynamisch = Was-waere-wenn aus amtlichen Bestandteilen,
+# damit man sieht, ob ein dynamischer Tarif guenstiger waere. Alle Werte hier aenderbar.
+tariff:
+  fixed:
+    name: "KlickStrom24 plus"
+    ct_kwh: 27.88          # brutto
+    monthly_eur: 14.01     # Grundpreis brutto
+    valid_from: 2026-12-23
+  dynamic:                 # netto ct/kWh, Boersenpreis kommt je Viertelstunde dazu, dann MwSt
+    netzentgelt: 7.5       # SCHAETZUNG E.DIS 2026, Preisblatt-Wert noch eintragen (e-dis-netz.de, Netzentgelte Strom)
+    umlagen: 2.946         # 2026: KWKG 0,446 + Aufschlag bes. Netznutzung 1,559 + Offshore 0,941
+    konzessionsabgabe: 1.32  # Gemeinde bis 25.000 Einwohner (Tarifkunden)
+    stromsteuer: 2.05
+    marge: 0               # Aufschlag des Anbieters; 0 = reiner Kostenvergleich
+    mwst: 19
+
+# Einspeiseverguetung EEG (fest fuer 20 Jahre ab Inbetriebnahme). Teileinspeisung, Inbetriebnahme 08-12/2026:
+# bis 10 kWp 7,70 ct, 10-40 kWp 6,66 ct -> anteilig fuer 12,22 kWp = (10*7,70 + 2,22*6,66) / 12,22
+feed_in:
+  ct_kwh: 7.51
+  source: "DGS-Arbeitshilfe EEG-Verguetungssaetze ab 01.08.2026"
+
+plant:
+  commissioned: 2026-12-06
+  kwp: 12.22
+  # Ertragsmodell je Monat Jan..Dez fuer die ganze Anlage (Dach 1 mit Reihenschatten + Dach 2), Summe ~11.400 kWh
+  pv_monthly_kwh: [188, 363, 796, 1346, 1702, 1818, 1757, 1496, 1040, 543, 235, 151]
+  self_use_share: 0.55     # Annahme Eigenverbrauchsanteil, bis genug eigene Daten da sind
+  strings:                 # fuer die Hausansicht
+    pv1: {roof: "Carport", rows: "Reihen 1-3", modules: 9, kwp: 4.23, mppt: 1}
+    pv2: {roof: "Carport", rows: "Reihen 4-6", modules: 9, kwp: 4.23, mppt: 1}
+    pv3: {roof: "Bitumendach", rows: "", modules: 8, kwp: 3.76, mppt: 2}

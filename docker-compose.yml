@@ -64,11 +64,12 @@ services:
     env_file: .env
     environment:
       DB_HOST: mariadb
+      TSDB_URL: http://victoriametrics:8428
     volumes:
       - ./config:/app/config:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    depends_on: [mariadb]
+    depends_on: [mariadb, victoriametrics]
     restart: unless-stopped
 
   caddy:
