@@ -647,7 +647,7 @@ function fxISS(now,hy,W,dark){if(!ISS||!dark)return"";const p=issPos(now);if(!p|
   for(let m=-3;m<=0;m+=.25){const q=issPos(new Date(+now+m*6e4));const s=q&&q.el>0?dirPJ(q.az,q.el):null;if(s)tr+=(tr?"L":"M")+s[0].toFixed(1)+" "+s[1].toFixed(1)}
   const q=dirPJ(p.az,p.el);if(!q||q[0]<0||q[0]>W||q[1]>hy)return"";
   return`<path d="${tr}" stroke="#fff" stroke-width="1" opacity=".5" fill="none"/><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.6" fill="#fff"/><text class="lab sky" x="${(q[0]+5).toFixed(1)}" y="${(q[1]-4).toFixed(1)}" font-size="9.5">ISS</text>`}
-/* Zeitraffer: heutiger Tag in ca. 12 s (Wischen nach links über das Bild oder ▶) */
+/* Zeitraffer: heutiger Tag in ca. 12 s (nur über den ▶-Knopf) */
 let TL=null;
 async function timelapse(){if(TL)return;const now=new Date(),s0=new Date(now);s0.setHours(0,0,0,0);
   const keys=["pv1_power","pv2_power","load_power","battery_power","grid_power","battery_soc"];
