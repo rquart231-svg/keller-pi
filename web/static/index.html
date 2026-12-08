@@ -554,7 +554,7 @@ function sceneFlows(f,S,K){
     return`<g class="pill" data-go="${go}"><rect x="${(x-w/2).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${w.toFixed(1)}" height="30" rx="15" style="stroke:${col};stroke-width:1.5"/>
      <text x="${(x-w/2+9).toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="13">${icon}</text><text class="t" x="${(x-w/2+27).toFixed(1)}" y="${(y-3).toFixed(1)}">${label}</text>
      <text class="v" x="${(x-w/2+27).toFixed(1)}" y="${(y+11).toFixed(1)}" style="font-size:12.5px">${val}</text></g>`};
-  const bl=(f.battery||0)<-40?"lädt":(f.battery||0)>40?"entlädt":"Ruhe",gl=(f.grid||0)>15?"Bezug":(f.grid||0)<-15?"Einspeisung":"Netz";
+  const bl=(f.battery||0)<-50?"lädt":(f.battery||0)>50?"entlädt":(f.soc!=null&&f.soc<=21?"Reserve":"Ruhe"),gl=(f.grid||0)>15?"Bezug":(f.grid||0)<-15?"Einspeisung":"Netz";
   o+=node(meter,"🔌",gl,kw(Math.abs(f.grid||0)),"var(--grid)","netz",-95,6);
   o+=node(haus,"🏠","Haus",kw(f.load),"var(--load)","haus",-30,-30);
   o+=node(bat,"🔋",`Akku ${fmt(f.soc)} % · ${bl}`,kw(Math.abs(f.battery||0)),"var(--bat)","akku",-55,45);
