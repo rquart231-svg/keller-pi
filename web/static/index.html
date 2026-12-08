@@ -999,7 +999,7 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
   ${fxRecord(t)}<div class="hero"><div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>Haus über WR (Notstrom-Ausgang) <b>${kw(f.ups)}</b>${f.gridside>20?` · direkt am Netz <b>${kw(f.gridside)}</b>`:""}</span></div></div>
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>Haus über WR (Notstrom-Ausgang) <b>${kw(f.ups)}</b>${f.gridside>50?` · direkt am Netz <b>${kw(f.gridside)}</b>`:""}</span></div></div>
   <div class="side">${flowCard(f)}
   ${wxCard()}</div></div>
   <div class="tiles">
