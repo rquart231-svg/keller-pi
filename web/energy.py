@@ -29,8 +29,8 @@ _ok = re.compile(r"^[a-z0-9_]+$")
 
 # Virtuelle Messgroessen: Name -> MetricsQL-Ausdruck (je Rohpunkt), fuer Charts
 VIRTUAL = {
-    "pv": "(deye_pv1_power + deye_pv2_power + deye_pv3_power)",
-    "dach1": "(deye_pv1_power + deye_pv2_power)",
+    "pv": "(deye_pv1_power + deye_pv2_power)",  # 2 MPPT
+    "dach1": "deye_pv1_power",  # MPPT1 = Carport S1+S2
     "price": "energy_charts_price_day_ahead or smard_price_day_ahead_de_lu",
     "gridside_load": "clamp_min(deye_grid_power - deye_internal_power, 0)",
 }
@@ -353,3 +353,76 @@ def year():
                          "self_share": round(100 * share_self)},
             "feed_in_ct": feed_in_ct(), "fixed_ct": fixed_ct(), "model_kwh": round(sum(monthly)),
             "eeg_until": (end.replace(year=start.year + 20)).isoformat()}
+
+
+# ---------------------------------------------------------------- Wetter (DWD ueber Bright Sky)
+# Amtliche DWD-Daten (MOSMIX-Vorhersage, Stationsmessungen), aufbereitet von api.brightsky.dev.
+# Ein Abruf je 15 min reicht und schont Pi und Dienst.
+BRIGHTSKY = "https://api.brightsky.dev"
+_wx = {"t": 0, "data": None}
+WX_TEXT = {
+    "clear-day": "klar", "clear-night": "klar", "partly-cloudy-day": "wolkig", "partly-cloudy-night": "wolkig",
+    "cloudy": "bedeckt", "fog": "Nebel", "wind": "windig", "rain": "Regen", "sleet": "Schneeregen",
+    "snow": "Schnee", "hail": "Hagel", "thunderstorm": "Gewitter", "dry": "trocken",
+}
+
+
+def _day_summary(hours):
+    if not hours:
+        return None
+    temps = [h["temperature"] for h in hours if h.get("temperature") is not None]
+    rain = sum(h.get("precipitation") or 0 for h in hours)
+    sun = sum(h.get("sunshine") or 0 for h in hours) / 60
+    clouds = [h["cloud_cover"] for h in hours if h.get("cloud_cover") is not None]
+    # Tageswetter = haeufigstes Symbol tagsueber (8-18 Uhr), Niederschlag hat Vorrang
+    day = [h for h in hours if 8 <= int(h["timestamp"][11:13]) <= 18] or hours
+    icons = [h.get("icon") for h in day if h.get("icon")]
+    wet = [i for i in icons if i in ("rain", "sleet", "snow", "hail", "thunderstorm")]
+    icon = max(set(wet), key=wet.count) if len(wet) >= 2 else (max(set(icons), key=icons.count) if icons else None)
+    return {
+        "min": min(temps) if temps else None, "max": max(temps) if temps else None,
+        "rain_mm": round(rain, 1), "sun_h": round(sun, 1),
+        "clouds": round(sum(clouds) / len(clouds)) if clouds else None,
+        "icon": icon, "text": WX_TEXT.get(icon, icon or ""),
+        "rain_prob": max((h["precipitation_probability"] for h in hours if h.get("precipitation_probability") is not None), default=None),
+    }
+
+
+def _fetch_weather():
+    c = cfg().get("weather", {})
+    lat, lon = c.get("lat", 52.7265), c.get("lon", 13.6394)
+    today = datetime.now(TZ).date()
+    cur = requests.get(f"{BRIGHTSKY}/current_weather", timeout=15,
+                       params={"lat": lat, "lon": lon, "tz": "Europe/Berlin"}).json().get("weather", {})
+    hrs = requests.get(f"{BRIGHTSKY}/weather", timeout=15,
+                       params={"lat": lat, "lon": lon, "tz": "Europe/Berlin", "date": today.isoformat(),
+                               "last_date": (today + timedelta(days=2)).isoformat()}).json().get("weather", [])
+    t0, t1 = today.isoformat(), (today + timedelta(days=1)).isoformat()
+    h_today = [h for h in hrs if h["timestamp"].startswith(t0)]
+    h_tom = [h for h in hrs if h["timestamp"].startswith(t1)]
+    keep = ("timestamp", "temperature", "precipitation", "precipitation_probability", "cloud_cover", "sunshine", "icon", "condition")
+    return {
+        "now": {
+            "t": cur.get("timestamp"), "temp": cur.get("temperature"), "icon": cur.get("icon"),
+            "text": WX_TEXT.get(cur.get("icon"), cur.get("condition") or ""), "clouds": cur.get("cloud_cover"),
+            "rain_1h": cur.get("precipitation_60"), "wind": cur.get("wind_speed_10"), "gust": cur.get("wind_gust_speed_10"),
+            "humidity": cur.get("relative_humidity"), "pressure": cur.get("pressure_msl"),
+        },
+        "today": _day_summary(h_today),
+        "tomorrow": _day_summary(h_tom),
+        "hours": [{k: h.get(k) for k in keep} for h in h_today + h_tom[:12]],
+        "source": "Deutscher Wetterdienst (über Bright Sky)",
+        "fetched": int(time.time()),
+    }
+
+
+@router.get("/weather")
+def weather():
+    if _wx["data"] is None or time.time() - _wx["t"] > 900:
+        try:
+            _wx["data"], _wx["t"] = _fetch_weather(), time.time()
+        except Exception as e:  # Netz weg: alten Stand liefern, sonst Fehler
+            if _wx["data"] is None:
+                raise HTTPException(503, f"Wetter nicht abrufbar: {e}")
+            _wx["t"] = time.time() - 600  # in 5 min erneut versuchen
+    return _wx["data"]

@@ -82,13 +82,13 @@ def summary():
     g = L.get
     cfg = appcfg()
     out = {}
-    pv = sum(g(k, 0) for k in ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+    pv = sum(g(k, 0) for k in ("pv1_power", "pv2_power"))
     gridside = None
     if g("grid_power") is not None and g("internal_power") is not None:
         gridside = max(0, g("grid_power") - g("internal_power"))   # Verbraucher zwischen Zaehler und WR
     out["flow"] = {"pv": pv, "load": g("load_power"), "grid": g("grid_power"),
                    "battery": g("battery_power"), "soc": g("battery_soc"),
-                   "pv1": g("pv1_power"), "pv2": g("pv2_power"), "pv3": g("pv3_power"),
+                   "pv1": g("pv1_power"), "pv2": g("pv2_power"),
                    "ups": g("ups_power"), "gridside": gridside, "inverter": g("inverter_power"),
                    "loss": g("inverter_loss_power"), "freq": g("grid_frequency"),
                    "temp_dc": g("temp_dc"), "temp_ac": g("temp_ac"), "temp_bat": g("battery_temp"),

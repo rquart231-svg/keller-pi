@@ -20,18 +20,13 @@ groups:
     interval: 5
     intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 und PV2 hängen an MPPT 1 (Dach 1, zwei Strings à 9 Module), PV3 an MPPT 2 (Dach 2, 8 Module)."
     items:
-      - {key: pv1_power, label: "PV1 Leistung", addr: 672, unit: W, ha: true, help: "Leistung von String 1 (Dach 1)."}
-      - {key: pv2_power, label: "PV2 Leistung", addr: 673, unit: W, ha: true, help: "Leistung von String 2 (Dach 1)."}
-      - {key: pv3_power, label: "PV3 Leistung", addr: 674, unit: W, ha: true, help: "Leistung von String 3 (Dach 2)."}
-      - {key: pv4_power, label: "PV4 Leistung", addr: 675, unit: W, help: "Vierter Eingang, bei dir nicht belegt."}
+      # 16K = 2 MPPT (Reg. 22 = 0x0203): je Tracker ein Wert. PV3/PV4 (674/675, 680-683) gibt es nicht, darum nicht gelesen.
+      - {key: pv1_power, label: "PV1 Leistung (Carport)", addr: 672, unit: W, ha: true, help: "MPPT 1 = Carport (S1 und S2 zusammen, 18 Module). Einzelwerte je String liefert der WR nicht."}
+      - {key: pv2_power, label: "PV2 Leistung (Büro S3)", addr: 673, unit: W, ha: true, help: "MPPT 2 = Büro-Dach S3 (8 Module)."}
       - {key: pv1_voltage, label: "PV1 Spannung", addr: 676, scale: 0.1, unit: V, help: "Gleichspannung des Strings. Bei Sonne typ. 300–400 V, nachts nahe 0."}
       - {key: pv1_current, label: "PV1 Strom", addr: 677, scale: 0.1, unit: A, help: "Gleichstrom des Strings."}
       - {key: pv2_voltage, label: "PV2 Spannung", addr: 678, scale: 0.1, unit: V}
       - {key: pv2_current, label: "PV2 Strom", addr: 679, scale: 0.1, unit: A}
-      - {key: pv3_voltage, label: "PV3 Spannung", addr: 680, scale: 0.1, unit: V}
-      - {key: pv3_current, label: "PV3 Strom", addr: 681, scale: 0.1, unit: A}
-      - {key: pv4_voltage, label: "PV4 Spannung", addr: 682, scale: 0.1, unit: V}
-      - {key: pv4_current, label: "PV4 Strom", addr: 683, scale: 0.1, unit: A}
 
   - id: frequency
     title: Netzfrequenz

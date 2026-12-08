@@ -14,14 +14,14 @@
   --bg:#f2f1ec;--card:#fff;--card2:#f7f6f2;--text:#1b1f1d;--dim:#69706c;--line:#e2e0d8;
   --pv:#d9940b;--load:#3b7dd8;--grid:#7a6cc9;--bat:#2e9e6a;--loss:#e0622a;--red:#d1453b;--yellow:#c98a00;--green:#2e9e6a;
   --wall:#fbfaf6;--wall2:#e4e1d8;--roof:#8d9096;--roof2:#9ea1a6;--sky1:#dbe9f5;--sky2:#eef3ea;--glass:#8fb0cc;
-  --road:#b9b8b2;--walk:#d6d3ca;--nb:#dfe6d6;--lawn:#bcd6a2;--hedge:#6f9a55;--pave:#e2d8c4;--deck:#cdb08a;--post:#8a8276;--cproof:#b9b2a6;--cpedge:#9b9488;--tree:#5f9a4a;--wood:#b08a5e;--wood2:#97744c;--stone:#c9c3b6;--stone2:#aaa395;
+  --road:#b9b8b2;--walk:#d6d3ca;--nb:#dfe6d6;--lawn:#bcd6a2;--hedge:#6f9a55;--pave:#e2d8c4;--deck:#cdb08a;--post:#8a8276;--cproof:#b9b2a6;--cpedge:#9b9488;--tree:#5f9a4a;--wood:#b08a5e;--wood2:#97744c;--stone:#c9c3b6;--stone2:#aaa395;--cellar:#a8a090;
   --r:18px;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0e1311;--card:#171d1a;--card2:#1d2420;--text:#e9ede9;--dim:#98a19c;--line:#29312d;
   --pv:#f2b632;--load:#62a0f0;--grid:#a497ea;--bat:#4cc48d;--loss:#ff8a4c;--red:#ef6a5f;--yellow:#e8b13a;--green:#4cc48d;
   --wall:#3a423e;--wall2:#2c3330;--roof:#4b5157;--roof2:#565c62;--sky1:#1a2a33;--sky2:#121a17;--glass:#4f6f8c;
-  --road:#2d302f;--walk:#3a3c38;--nb:#1d2620;--lawn:#2c4128;--hedge:#4b7a3a;--pave:#4a4639;--deck:#5e4c36;--post:#777064;--cproof:#5a554d;--cpedge:#4a463f;--tree:#3f6b33;--wood:#6b5439;--wood2:#57442e;--stone:#55524b;--stone2:#45423c;
+  --road:#2d302f;--walk:#3a3c38;--nb:#1d2620;--lawn:#2c4128;--hedge:#4b7a3a;--pave:#4a4639;--deck:#5e4c36;--post:#777064;--cproof:#5a554d;--cpedge:#4a463f;--tree:#3f6b33;--wood:#6b5439;--wood2:#57442e;--stone:#55524b;--stone2:#45423c;--cellar:#6a6458;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
@@ -61,6 +61,12 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .scene .pill{cursor:pointer}
 .scene .lab{font-size:9.5px;fill:var(--dim)}
 .scene .dial{cursor:default}
+.scene .wx{cursor:pointer}.scene .wxt{font-size:19px;font-weight:760;fill:var(--text);font-variant-numeric:tabular-nums}
+.scene .lab.sky{fill:var(--dim)}.scene .night .lab.sky{fill:#c9d2e6}
+.wxtop{display:flex;gap:14px;align-items:center}.wxtop .big{font-size:30px;font-weight:780;white-space:nowrap}.wxtop .big small{font-size:14px;color:var(--dim)}
+.wxstrip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(42px,1fr);overflow-x:auto;gap:2px;margin-top:10px;text-align:center;font-size:12px}
+.wxstrip div{display:flex;flex-direction:column;gap:1px;padding:4px 0;border-radius:8px;background:var(--bg2,transparent)}
+.wxstrip .h{color:var(--dim)}.wxstrip .e{font-size:17px}.wxstrip .r{color:#3b82c4;min-height:14px;font-size:11px}
 .flowp{fill:none;stroke-linecap:round;stroke-dasharray:2 9;animation:dash 1s linear infinite}
 .flowp.rev{animation-direction:reverse}
 .flowbase{fill:none;stroke-linecap:round;opacity:.18}
@@ -188,7 +194,7 @@ const eur=v=>v==null?"–":fmt(v,2)+" €";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const api=p=>fetch("api/"+p).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const hm=t=>new Date(t*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
-let SCHEMA=null,LATEST={},SUM=null,CFG=null,PRICE=null,MIX=null,CMP=null,YEAR=null,view="home",detailGroup=null;
+let SCHEMA=null,LATEST={},SUM=null,CFG=null,PRICE=null,MIX=null,CMP=null,YEAR=null,WX=null,view="home",detailGroup=null;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /* =====================================================================
@@ -196,7 +202,8 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
    Koordinaten in Metern: x = quer von Grenze Nr. 1 (0) bis Grenze Nr. 5 (21),
    v = Tiefe von der Straße (0) bis zur hinteren Grenze (41,3), z = Höhe über Gelände.
    Grundstücksachse zeigt von der Straße nach 25° (NNO), die Hausfront nach 205° (wie die Module).
-   Kamera steht schräg vor dem Grundstück an der Straße und schaut leicht von rechts (Seite Nr. 5).
+   Blick immer nach Süden: Kamera steht hinten über dem Garten und schaut zur Straße, Sonne und Mond
+   stehen am Himmel an ihrer echten Richtung (Osten links, Westen rechts).
    ===================================================================== */
 const SITE={
   w:21.0, d:41.3, axis:25, lat:52.7265, lon:13.6394,
@@ -212,32 +219,38 @@ const SITE={
   gardenhouse:{x:0.6,v:37.6,w:3.2,d:3.2,h:2.4},      // Gartenhaus ganz hinten, Nordwest-Ecke (Nutzer)
   greenhouse:{x:0.9,v:30.0,w:2.6,d:6.2,h:2.2},       // Gewächshaus davor, groß und schmal (Nutzer, Maße geschätzt)
   beds:[{x:0.9,v:26.6,w:1.2,d:2.8,h:.7},{x:2.5,v:26.6,w:1.2,d:2.8,h:.7}], // Hochbeete vor dem Gewächshaus
+  cellar:{x:6.3,v:27.9,w:3.5,d:3.4,h:2.1},          // Keller unter Kind 3 (Nutzer): 1 m von der Westwand eingerückt, Wand 1 mit WR und Akkus
   pooldeck:{x:2.2,v:4.86,w:4.0,d:2.0,h:.9},          // kleine Hochterrasse hinter dem Pool
   pond:{x:17.7,v:11.4,rx:2.6,ry:2.0,bench:8.5,wall:9.2}, // Teichlandschaft direkt hinter dem Carport (Lage nach Nutzer, Form vereinfacht)
   trees:[{x:11.6,v:4.6,r:1.8,h:4.5,name:"Kirsche"},{x:4.2,v:16.6,r:3.2,h:6,name:"Apfel"},{x:4.6,v:33.5,r:1.3,h:3.5,name:"Apfel klein"}],
 };
-const CAM={yaw:34*Math.PI/180,tilt:40*Math.PI/180,k:17.4,ox:200,oy:0,cx:10.5,cv:19};
+const VIEW_AZ=193; // Blickrichtung: Süden, leicht zur Grundstücksachse (205°) gedreht, damit Seitenwände räumlich wirken
+const CAM={yaw:(25-VIEW_AZ)*Math.PI/180,tilt:36*Math.PI/180,k:17.4,ox:200,oy:0,cx:10.5,cv:19};
 (function(){ // Kamera so einpassen, dass das ganze Grundstück mit Straße passt
   const c=CAM,ca=Math.cos(c.yaw),sa=Math.sin(c.yaw),st=Math.sin(c.tilt);
   const pts=[[-.5,-3.5],[21.5,-3.5],[21.5,41.8],[-.5,41.8]].map(([x,v])=>{const dx=x-c.cx,dv=v-c.cv;return[dx*ca+dv*sa,-dx*sa+dv*ca]});
   const xs=pts.map(p=>p[0]),ds=pts.map(p=>p[1]);
   c.k=384/(Math.max(...xs)-Math.min(...xs));c.ox=8-Math.min(...xs)*c.k;
-  c.oy=Math.max(...ds)*c.k*st+70;c.H=Math.round(c.oy-Math.min(...ds)*c.k*st+56);
+  c.oy=Math.max(...ds)*c.k*st+132;c.H=Math.round(c.oy-Math.min(...ds)*c.k*st+12);c.hy=Math.round(c.oy-Math.max(...ds)*c.k*st-30);
 })();
 function V(x,v,z=0){const c=CAM,dx=x-c.cx,dv=v-c.cv,ca=Math.cos(c.yaw),sa=Math.sin(c.yaw);
   const xp=dx*ca+dv*sa,dp=-dx*sa+dv*ca;return[c.ox+xp*c.k,c.oy-dp*c.k*Math.sin(c.tilt)-z*c.k*Math.cos(c.tilt)]}
 const depth=(x,v)=>{const c=CAM;return-(x-c.cx)*Math.sin(c.yaw)+(v-c.cv)*Math.cos(c.yaw)};
 const pts=a=>a.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ");
 const poly=(a,fill,extra="")=>`<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`;
-// Quader: sichtbar sind Dach, Front (Straßenseite, v klein) und Ostseite (x groß)
+// Welche Seiten sieht die Kamera? S = Straßenseite (v klein), N = hinten, W = Seite Nr. 1 (x klein), O = Seite Nr. 5
+const SEE={S:Math.cos(CAM.yaw)>0,N:Math.cos(CAM.yaw)<0,W:Math.sin(CAM.yaw)<0,O:Math.sin(CAM.yaw)>0};
+// Quader: Dach plus die beiden zur Kamera gewandten Wände (front = Straße/hinten, side = West/Ost)
 function box(b,top,front,side,extra="",z0=0){const {x,v,w,d}=b,h=b.h,z1=z0+h;
-  const front_=[V(x,v,z0),V(x+w,v,z0),V(x+w,v,z1),V(x,v,z1)];
-  const side_=[V(x+w,v,z0),V(x+w,v+d,z0),V(x+w,v+d,z1),V(x+w,v,z1)];
+  const fv=SEE.S?v:v+d,sx=SEE.O?x+w:x;
+  const front_=[V(x,fv,z0),V(x+w,fv,z0),V(x+w,fv,z1),V(x,fv,z1)];
+  const side_=[V(sx,v,z0),V(sx,v+d,z0),V(sx,v+d,z1),V(sx,v,z1)];
   const top_=[V(x,v,z1),V(x+w,v,z1),V(x+w,v+d,z1),V(x,v+d,z1)];
   return poly(side_,side,extra)+poly(front_,front,extra)+poly(top_,top,extra)}
 function rect(x,v,w,d,z,fill,extra=""){return poly([V(x,v,z),V(x+w,v,z),V(x+w,v+d,z),V(x,v+d,z)],fill,extra)}
-function win(x0,x1,v,z0,z1){return poly([V(x0,v,z0),V(x1,v,z0),V(x1,v,z1),V(x0,v,z1)],"var(--glass)")}
-function winE(x,v0,v1,z0,z1){return poly([V(x,v0,z0),V(x,v1,z0),V(x,v1,z1),V(x,v0,z1)],"var(--glass)")}
+// Fenster nur auf sichtbaren Wänden (face: S/N bzw. W/O)
+function win(x0,x1,v,z0,z1,face="S"){if(!SEE[face])return"";return poly([V(x0,v,z0),V(x1,v,z0),V(x1,v,z1),V(x0,v,z1)],"var(--glass)")}
+function winE(x,v0,v1,z0,z1,face="O"){if(!SEE[face])return"";return poly([V(x,v0,z0),V(x,v1,z0),V(x,v1,z1),V(x,v0,z1)],"var(--glass)")}
 // Modul, Neigung zur Straße (Süden): vorne tiefer
 function pvmod(x,v,w,d,z,tilt,glow){const dz=Math.tan(tilt*Math.PI/180)*d;
   const a=[V(x,v,z),V(x+w,v,z),V(x+w,v+d,z+dz),V(x,v+d,z+dz)];
@@ -287,24 +300,30 @@ const P2=q=>q.map(n=>n.toFixed(1)).join(" ");
 function sceneSVG(f){
   const now=new Date(),sun=sunPos(now,SITE.lat,SITE.lon),day=sun.el>-6,S=SITE;
   const kwp=k=>((CFG&&CFG.plant.strings[k].kwp)||4)*1000;
-  const g1=Math.min(1,(f.pv1||0)/kwp("pv1")/.7),g2=Math.min(1,(f.pv2||0)/kwp("pv2")/.7),g3=Math.min(1,(f.pv3||0)/kwp("pv3")/.7);
+  const g1=Math.min(1,(f.pv1||0)/kwp("pv1")/.7),g2=g1,g3=Math.min(1,(f.pv2||0)/kwp("pv2")/.7); // PV1 = MPPT1 Carport, PV2 = MPPT2 Büro
   const H=CAM.H;
   // Himmel nach Sonnenhöhe
-  const sky=sun.el>8?["var(--sky1)","var(--sky2)"]:sun.el>-6?["#f3c99a","var(--sky2)"]:["#0d1630","#16203a"];
+  const sky=sun.el>8?["var(--sky1)","var(--sky2)"]:sun.el>-6?["#6f86b3","#f3c99a"]:["#0d1630","#1d2a4a"];
   let s=`<defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c4a80"/><stop offset="1" stop-color="#1b2f57"/></linearGradient>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${CAM.hy}"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+    <radialGradient id="sung"><stop offset="0" stop-color="#ffd76a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
     <radialGradient id="pondg" cx=".5" cy=".5"><stop offset="0" stop-color="#4f8f9f"/><stop offset="1" stop-color="#2f6470"/></radialGradient>
     <radialGradient id="poolg" cx=".4" cy=".4"><stop offset="0" stop-color="#7fd3f0"/><stop offset="1" stop-color="#2a8fc0"/></radialGradient></defs>
     <rect width="400" height="${H}" fill="url(#sky)"/>`;
-  if(!day)for(let i=0;i<40;i++){const x=(i*97)%400,y=(i*53)%90;s+=`<circle cx="${x}" cy="${y+4}" r="${i%3?0.6:1}" fill="#fff" opacity=".7"/>`}
+  const hy=CAM.hy;
+  if(sun.el<-6)for(let i=0;i<46;i++){const x=(i*97)%400,y=(i*53)%(hy-8);s+=`<circle cx="${x}" cy="${y+4}" r="${i%3?0.6:1}" fill="#fff" opacity=".7"/>`}
+  const SB=skyBand(now,sun,hy);s+=SB.back;
+  // Boden bis zum Horizont, ferne Baumreihe
+  s+=`<rect y="${hy}" width="400" height="${H-hy}" fill="var(--nb)"/>`;
+  {let d=`M0 ${hy}`;for(let x=0;x<=400;x+=10)d+=` L${x} ${hy-3-((x*37)%11)/2.2}`;s+=`<path d="${d} L400 ${hy} Z" fill="var(--tree)" opacity=".55"/>`}
   // Straße und Nachbarn
   s+=rect(-6,-7,33,5.6,0,"var(--road)");
   s+=rect(-6,-1.4,33,1.4,0,"var(--walk)");
   s+=rect(-6,-1.4,6,44,0,"var(--nb)")+rect(21,-1.4,6,44,0,"var(--nb)");
   // Grundstück (Rasen) mit Grenze
   s+=rect(0,0,S.w,S.d,0,"var(--lawn)",'stroke="var(--hedge)" stroke-width="1.6"');
-  s+=`<text class="lab" x="${V(-3,6)[0]}" y="${V(-3,6)[1]}" text-anchor="middle">Nr. 1</text><text class="lab" x="${V(24,6)[0]}" y="${V(24,6)[1]}" text-anchor="middle">Nr. 5</text>`;
-  s+=`<text class="lab" x="${V(6,-4.6)[0]}" y="${V(6,-4.6)[1]}" text-anchor="middle">Wiesensteig</text>`;
+  {const cl=q=>Math.max(22,Math.min(378,q[0]));const a=V(-2.5,9),b=V(23.5,9);s+=`<text class="lab" x="${cl(a)}" y="${a[1]}" text-anchor="middle">Nr. 1</text><text class="lab" x="${cl(b)}" y="${b[1]}" text-anchor="middle">Nr. 5</text>`}
+  {const q=V(4,-4.3);s+=`<text class="lab" x="${Math.min(372,q[0])}" y="${q[1]}" text-anchor="middle">Wiesensteig</text>`}
   // Zufahrt entlang Grenze Nr. 5 bis zum Hauseingang, Terrasse
   s+=rect(15.12,0,5.88,7.89,0.01,"var(--pave)");                                   // Stellplatz unter dem Carport
   s+=rect(13.4,0,1.3,23.6,0.01,"var(--pave)")+rect(13.4,22.4,6.6,1.2,0.01,"var(--pave)")+rect(18.8,22.4,1.2,6.0,0.01,"var(--pave)"); // Weg zwischen Kirsche und Carport bis zum Eingang
@@ -324,15 +343,16 @@ function sceneSVG(f){
   const items=[];
   const add=(x,v,fn)=>items.push({dp:depth(x,v),fn});
   add(S.house.x+S.house.w/2,S.house.v+S.house.d/2,()=>{let o=box(S.house,"var(--roof)","var(--wall)","var(--wall2)");
-    o+=win(6.0,7.2,S.house.v,1.0,2.3)+win(10.6,12.3,S.house.v,0.1,2.3); return o});
+    o+=win(6.0,7.2,S.house.v,1.0,2.3)+win(10.6,12.3,S.house.v,0.1,2.3);
+    const hn=S.house.v+S.house.d;o+=win(6.2,7.6,hn,1.0,2.3,"N")+win(9.4,11.0,hn,1.0,2.3,"N")+winE(S.house.x,26.2,27.6,1.0,2.3,"W")+winE(S.house.x,31.0,32.4,1.0,2.3,"W")+winE(S.house.x,34.2,35.6,1.0,2.3,"W"); return o});
   add(S.wing.x+S.wing.w/2,S.wing.v+S.wing.d/2,()=>{let o=box(S.wing,"var(--roof2)","var(--wall)","var(--wall2)");
-    o+=win(13.4,15.0,S.wing.v,1.0,2.3)+winE(17.77,24.5,26.0,1.0,2.2)+winE(17.77,32.5,34.0,1.0,2.2)+winE(17.77,34.8,36.2,1.0,2.2);return o});
+    o+=win(13.4,15.0,S.wing.v,1.0,2.3)+win(14.2,16.2,S.wing.v+S.wing.d,0.9,2.2,"N")+winE(17.77,24.5,26.0,1.0,2.2)+winE(17.77,32.5,34.0,1.0,2.2)+winE(17.77,34.8,36.2,1.0,2.2);return o});
   add(S.porch.x+.75,S.porch.v+2.4,()=>box(S.porch,"var(--glass)","var(--glass)","var(--glass)",'opacity=".7"'));
   add(S.office.x+S.office.w/2,S.office.v+S.office.d/2,()=>{let o=box(S.office,"var(--roof)","var(--wall)","var(--wall2)");
-    o+=win(6.0,7.2,S.office.v,1.0,2.3)+winE(S.office.x+S.office.w,19.5,21.5,0.1,2.2);
+    o+=win(6.0,7.2,S.office.v,1.0,2.3)+winE(S.office.x+S.office.w,19.5,21.5,0.1,2.2)+winE(S.office.x,19.6,21.4,1.0,2.3,"W");
     const r=S.roof2,zr=S.office.h,dz=Math.tan(r.tilt*Math.PI/180);
     o+=poly([V(r.x,r.v,zr),V(r.x+r.w,r.v,zr),V(r.x+r.w,r.v+r.d,zr+r.d*dz),V(r.x,r.v+r.d,zr+r.d*dz)],"var(--roof)",'stroke="var(--wall2)" stroke-width=".6"');
-    o+=poly([V(r.x,r.v,zr-.25),V(r.x+r.w,r.v,zr-.25),V(r.x+r.w,r.v,zr),V(r.x,r.v,zr)],"var(--wall2)");
+    if(SEE.S)o+=poly([V(r.x,r.v,zr-.25),V(r.x+r.w,r.v,zr-.25),V(r.x+r.w,r.v,zr),V(r.x,r.v,zr)],"var(--wall2)");
     // String 3: 8 Module hochkant, 2 Reihen x 4 (K2-Plan: Feld x 0,834–5,430, y 0,84–4,404 ab Südkante)
     for(let row=0;row<2;row++)for(let c=0;c<4;c++){const y0=.84+row*(1.762+.04),x0=r.x+.834+c*1.154;
       o+=pvmod(x0,r.v+y0,1.134,1.762,zr+y0*dz+.05,r.tilt,g3)}
@@ -353,55 +373,105 @@ function sceneSVG(f){
   add(S.pool.x+S.pool.w/2,S.pool.v+S.pool.d/2,()=>{const p=S.pool;return box(p,"url(#poolg)","#5d8fb0","#4d7c9a")+rect(p.x+.15,p.v+.15,p.w-.3,p.d-.3,p.h,"url(#poolg)")});
   for(const t of S.trees)add(t.x,t.v,()=>{const b=V(t.x,t.v,0),c=V(t.x,t.v,t.h-t.r*.6);return`<path d="M${P2(b)} L${P2(c)}" stroke="#7a5a3a" stroke-width="2"/><ellipse cx="${c[0]}" cy="${c[1]-6}" rx="${t.r*CAM.k*.8}" ry="${t.r*CAM.k*.62}" fill="var(--tree)" opacity=".92"/>`});
   items.sort((a,b)=>b.dp-a.dp).forEach(i=>s+=i.fn());
-  // Technik (ANNAHME: Ostwand neben dem Eingang) + Hausanschluss an der Straße
-  const inv=V(17.8,30.2,1.6),bat=V(17.8,31.6,0.6),house=V(14.5,26.5,1.5),meter=V(15.0,-0.2,0.8);
-  s+=poly([V(17.79,29.6,1.0),V(17.79,30.8,1.0),V(17.79,30.8,2.2),V(17.79,29.6,2.2)],"#eef0f2",'stroke="#8a9599" stroke-width=".7"');
-  const soc=Math.max(0,Math.min(100,f.soc||0));
-  for(let i=0;i<4;i++){const z=.05+i*.3;s+=poly([V(17.79,31.1,z),V(17.79,32.1,z),V(17.79,32.1,z+.26),V(17.79,31.1,z+.26)],(i+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".4"')}
+  // Keller unter Kind 3 als Röntgenblick: gestrichelter Kasten unter dem Haus mit WR und Akkus (Wand 1)
+  const K=S.cellar,soc=Math.max(0,Math.min(100,f.soc||0));
+  {const c=[V(K.x,K.v,-K.h),V(K.x+K.w,K.v,-K.h),V(K.x+K.w,K.v,0),V(K.x,K.v,0)],side=[V(K.x+K.w,K.v,-K.h),V(K.x+K.w,K.v+K.d,-K.h),V(K.x+K.w,K.v+K.d,0),V(K.x+K.w,K.v,0)];
+   const flo=[V(K.x,K.v,-K.h),V(K.x+K.w,K.v,-K.h),V(K.x+K.w,K.v+K.d,-K.h),V(K.x,K.v+K.d,-K.h)];
+   s+=poly(flo,"var(--cellar)",'opacity=".8"')+poly(side,"var(--cellar)",'opacity=".6" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".9"')+poly(c,"var(--cellar)",'opacity=".7" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".9"');
+   // Wand 1 = Rückwand (Norden): Akkus links in 2 Stapeln, WR rechts
+   const wv=K.v+K.d-.05,xb=K.x+.4;
+   for(let st=0;st<2;st++)for(let i=0;i<2;i++){const x0=xb+st*.5,z0=-K.h+.05+i*.42,n=st*2+i;
+     s+=poly([V(x0,wv,z0),V(x0+.44,wv,z0),V(x0+.44,wv,z0+.38),V(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
+   s+=poly([V(K.x+1.6,wv,-1.5),V(K.x+2.1,wv,-1.5),V(K.x+2.1,wv,-.75),V(K.x+1.6,wv,-.75)],"#eef0f2",'stroke="#8a9599" stroke-width=".6"');
+   const lp=V(K.x+K.w/2,K.v,-K.h-.3);s+=`<text class="lab" x="${lp[0]}" y="${lp[1]+9}" text-anchor="middle">Keller</text>`}
+  const inv=V(K.x+1.85,K.v+K.d,-1.1),bat=V(K.x+.9,K.v+K.d,-1.6),house=V(10.5,25,1.5),meter=V(15.0,-0.2,0.8);
   s+=poly([V(14.7,-.3,0),V(15.3,-.3,0),V(15.3,-.3,1.2),V(14.7,-.3,1.2)],"#d8d4c8",'stroke="#999" stroke-width=".5"');
   // Flüsse
   const cpEnd=V(S.carport.x+S.carport.w,S.carport.v+S.carport.d,S.carport.h),roof=V(S.roof2.x+S.roof2.w,S.roof2.v+S.roof2.d/2,S.office.h+.3);
-  s+=flow(`M${P2(cpEnd)} Q${P2(V(20.2,20,2.2))} ${P2(inv)}`,(f.pv1||0)+(f.pv2||0),"var(--pv)",(f.pv1||0)+(f.pv2||0)>15?1:0);
-  s+=flow(`M${P2(roof)} Q${P2(V(14,22,4.4))} ${P2(inv)}`,f.pv3||0,"var(--pv)",(f.pv3||0)>15?1:0);
+  s+=flow(`M${P2(cpEnd)} Q${P2(V(16,22,1.5))} ${P2(inv)}`,f.pv1||0,"var(--pv)",(f.pv1||0)>15?1:0);
+  s+=flow(`M${P2(roof)} Q${P2(V(9,25,2))} ${P2(inv)}`,f.pv2||0,"var(--pv)",(f.pv2||0)>15?1:0);
   s+=flow(`M${P2(inv)} L${P2(bat)}`,f.battery||0,"var(--bat)",(f.battery||0)<-20?1:(f.battery||0)>20?-1:0);
-  s+=flow(`M${P2(meter)} Q${P2(V(15.2,14,0.6))} ${P2(inv)}`,f.grid||0,"var(--grid)",(f.grid||0)>20?1:(f.grid||0)<-20?-1:0);
-  s+=flow(`M${P2(inv)} Q${P2(V(16.5,29,2.6))} ${P2(house)}`,f.load||0,"var(--load)",(f.load||0)>20?1:0);
+  s+=flow(`M${P2(meter)} Q${P2(V(13,16,0))} ${P2(inv)}`,f.grid||0,"var(--grid)",(f.grid||0)>20?1:(f.grid||0)<-20?-1:0);
+  s+=flow(`M${P2(inv)} Q${P2(V(10,27,.5))} ${P2(house)}`,f.load||0,"var(--load)",(f.load||0)>20?1:0);
   // Wertekärtchen
   const gl=f.grid>20?"Netzbezug":f.grid<-20?"Einspeisung":"Netz",bl=f.battery<-20?"Akku lädt":f.battery>20?"Akku entlädt":"Akku";
-  const cpv=(f.pv1||0)+(f.pv2||0),cpP=V(S.carport.x+S.carport.w/2,S.carport.v,0),ofP=V(S.office.x+S.office.w/2,S.office.v+S.office.d,S.office.h+.8);
-  s+=pill("pv",cpP[0]-10,cpP[1]+30,"Carport S1 · S2",kwv(cpv),kwu(cpv));
-  s+=pill("pv",ofP[0]-70,ofP[1]-14,"Büro-Dach S3",kwv(f.pv3||0),kwu(f.pv3||0));
-  s+=pill("netz",meter[0]-80,meter[1]+30,gl,kwv(f.grid),kwu(f.grid));
-  const hp=V(11.5,34,4.1);s+=pill("haus",hp[0],hp[1]-30,"Haus",kwv(f.load),kwu(f.load));
-  s+=pill("wr",inv[0]+40,inv[1]-46,"🔥 WR selbst",fmt(f.loss),"W","hot");
-  s+=pill("akku",bat[0]+44,bat[1]+8,bl+" · "+fmt(f.soc)+" %",kwv(f.battery),kwu(f.battery));
+  const cpv=f.pv1||0,cpP=V(S.carport.x+S.carport.w/2,S.carport.v,0),ofP=V(S.office.x+S.office.w/2,S.office.v+S.office.d,S.office.h+.8);
+  s+=pill("pv",cpP[0]+105,cpP[1]-4,"Carport S1+S2",kwv(cpv),kwu(cpv));
+  s+=pill("pv",ofP[0]+90,ofP[1]+6,"Büro-Dach S3",kwv(f.pv2||0),kwu(f.pv2||0));
+  s+=pill("netz",meter[0]-75,meter[1]+52,gl,kwv(f.grid),kwu(f.grid));
+  const hp=V(11.5,34,4.1);s+=pill("haus",hp[0]-95,hp[1]+10,"Haus",kwv(f.load),kwu(f.load));
+  s+=pill("wr",inv[0]+105,inv[1]+30,"🔥 WR selbst",fmt(f.loss),"W","hot");
+  s+=pill("akku",bat[0]-95,bat[1]+48,bl+" · "+fmt(f.soc)+" %",kwv(f.battery),kwu(f.battery));
   s+=pill("pv",54,24,"☀️ Solar gesamt",kwv(f.pv||0),kwu(f.pv||0));
-  s+=sunDial(now,sun);
+  s+=wxChip()+SB.front;
   return `<svg viewBox="0 0 400 ${H}" role="img" aria-label="Grundstück mit Haus, Büro-Anbau und Carport, Energiefluss und Sonnenstand">${s}</svg>`}
 
-// Sonnenbahn oben rechts: Halbkreis Ost–Süd–West, heutige Bahn, Sonne jetzt; nachts Mondphase
-function sunDial(now,sun){
-  const cx=340,cy=58,R=46,sd=sunDay(now);let o=`<g class="dial" data-go="sonne">`;
-  o+=`<rect x="${cx-R-10}" y="${cy-R-12}" width="${2*R+20}" height="${R+34}" rx="12" fill="var(--card)" opacity=".85" stroke="var(--line)"/>`;
-  // Blick nach Süden: Osten links, Westen rechts; Höhe nach oben
-  const Q=(az,el)=>{const t=(az-60)/240;const x=cx-R+2*R*t;const y=cy-Math.max(-8,el)/62*R;return[x,y]};
-  o+=`<line x1="${cx-R}" x2="${cx+R}" y1="${cy}" y2="${cy}" stroke="var(--dim)" stroke-width=".8"/>`;
-  const vis=sd.path.filter(p=>p.el>-1);
-  o+=`<path d="${vis.map((p,i)=>(i?"L":"M")+P2(Q(p.az,p.el))).join("")}" fill="none" stroke="var(--pv)" stroke-width="1.4" stroke-dasharray="2 2" opacity=".8"/>`;
-  o+=`<text class="lab" x="${Q(90,0)[0]-3}" y="${cy+11}">O</text><text class="lab" x="${Q(180,0)[0]-3}" y="${cy+11}">S</text><text class="lab" x="${Q(270,0)[0]-4}" y="${cy+11}">W</text>`;
-  if(sun.el>-0.833){const q=Q(sun.az,sun.el);o+=`<circle cx="${q[0]}" cy="${q[1]}" r="6" fill="#f6b51e" stroke="#fff" stroke-width="1.5"/>`;
-    o+=`<text class="lab" x="${cx}" y="${cy-R+2}" text-anchor="middle">☀ ${fmt(sun.el,0)}° · ${dirName(sun.az)}</text>`}
-  else{const m=moonPhase(now);o+=moonIcon(cx,cy-R/2+2,10,m.frac)+`<text class="lab" x="${cx}" y="${cy-R+2}" text-anchor="middle">${moonName(m.frac)}</text>`}
-  const tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";
-  o+=`<text class="lab" x="${cx}" y="${cy+22}" text-anchor="middle">↑ ${tm(sd.rise)}  ↓ ${tm(sd.set)}</text></g>`;
-  return o}
+/* ---------- Himmel nach Süden: Sonne und Mond an ihrer echten Richtung ----------
+   waagerecht = Himmelsrichtung (Mitte Süden, Osten links, Westen rechts, 2 px je Grad, sichtbar 80°–280°),
+   senkrecht = Höhe über dem Horizont (Wurzelskala, damit die flache Wintersonne gut sichtbar bleibt) */
+const SKX=az=>200+(az-VIEW_AZ)*2;
+const SKY_=(el,hy)=>hy-(hy-14)*Math.sqrt(Math.max(0,el)/65);
+// Mondposition (Näherung nach Meeus/SunCalc, genau auf ca. 1°)
+function moonPos(date,lat=SITE.lat,lon=SITE.lon){
+  const r=Math.PI/180,d=date/864e5+2440587.5-2451545,e=23.4397*r;
+  const L=r*(218.316+13.176396*d),M=r*(134.963+13.064993*d),F=r*(93.272+13.229350*d);
+  const l=L+r*6.289*Math.sin(M),b=r*5.128*Math.sin(F);
+  const ra=Math.atan2(Math.sin(l)*Math.cos(e)-Math.tan(b)*Math.sin(e),Math.cos(l));
+  const dec=Math.asin(Math.sin(b)*Math.cos(e)+Math.cos(b)*Math.sin(e)*Math.sin(l));
+  const H=r*(280.16+360.9856235*d)+lon*r-ra,phi=lat*r;
+  let el=Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(phi)-Math.tan(dec)*Math.cos(phi));
+  el=el/r-0.95*Math.cos(el); // Parallaxe ca. 1°
+  return{az:(az/r+180+360)%360,el}}
+function moonNext(now,up){ // nächster Mondauf- (up) bzw. -untergang in den kommenden 30 h
+  let prev=moonPos(now).el;for(let m=10;m<=1800;m+=10){const t=new Date(+now+m*6e4),e=moonPos(t).el;
+    if(up?(prev<0&&e>=0):(prev>=0&&e<0))return t;prev=e}return null}
+function skyBand(now,sun,hy){
+  const sd=sunDay(now),tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";let o=`<g class="dial ${sun.el<-3?"night":""}">`;
+  // heutige Sonnenbahn
+  const vis=sd.path.filter(p=>p.el>-1&&p.az>70&&p.az<290);
+  if(vis.length)o+=`<path d="${vis.map((p,i)=>(i?"L":"M")+SKX(p.az).toFixed(1)+" "+SKY_(p.el,hy).toFixed(1)).join("")}" fill="none" stroke="#f6b51e" stroke-width="1.3" stroke-dasharray="2 3" opacity=".75"/>`;
+  if(sd.rise)o+=`<text class="lab sky" x="${SKX(sunPos(sd.rise,SITE.lat,SITE.lon).az)}" y="${hy-6}" text-anchor="middle">↑ ${tm(sd.rise)}</text>`;
+  if(sd.set)o+=`<text class="lab sky" x="${SKX(sunPos(sd.set,SITE.lat,SITE.lon).az)}" y="${hy-6}" text-anchor="middle">↓ ${tm(sd.set)}</text>`;
+  for(const [az,n] of [[90,"O"],[135,"SO"],[180,"S"],[225,"SW"],[270,"W"]])o+=`<text class="lab sky" x="${SKX(az)}" y="${hy+11}" text-anchor="middle" opacity=".8">${n}</text>`;
+  o+=`</g>`;let fg=`<g class="dial ${sun.el<-3?"night":""}">`; // Vordergrund: Mond und Sonne über allen Kärtchen
+  // Mond (auch tagsüber, wenn er über dem Horizont steht)
+  const mp=moonPos(now),ph=moonPhase(now),night=sun.el<-3;
+  if(mp.el>0){const inView=mp.az>=80&&mp.az<=280,x=inView?SKX(mp.az):(mp.az<180||mp.az>350?16:384),y=inView?SKY_(mp.el,hy):Math.max(26,SKY_(mp.el,hy));
+    fg+=`<g opacity="${night?1:.7}">${moonIcon(x,y,night?9:7,ph.frac)}</g>`;
+    const lab=(inView?"":(x<200?"← ":"")+"Mond im "+dirName(mp.az)+(x>200?" →":"")+" · ")+(night?moonName(ph.frac):"");
+    if(lab)fg+=`<text class="lab sky" x="${Math.max(30,Math.min(370,x))}" y="${y+20}" text-anchor="middle">${lab}</text>`}
+  else if(night){const t=moonNext(now,true);fg+=moonIcon(352,hy-36,7,ph.frac)+`<text class="lab sky" x="352" y="${hy-19}" text-anchor="middle">${moonName(ph.frac)}</text><text class="lab sky" x="352" y="${hy-7}" text-anchor="middle">${t?"Aufgang "+tm(t):""}</text>`}
+  // Sonne
+  if(sun.el>-0.833){const x=SKX(sun.az),y=SKY_(sun.el,hy);
+    fg+=`<circle cx="${x}" cy="${y}" r="22" fill="url(#sung)"/><circle cx="${x}" cy="${y}" r="8" fill="#f6b51e" stroke="#fff" stroke-width="1.5"/>`;
+    fg+=`<text class="lab sky" x="${x}" y="${y+21}" text-anchor="middle">${fmt(sun.el,0)}° · ${dirName(sun.az)}</text>`}
+  return{back:o,front:fg+`</g>`}}
+const WX_EMO={"clear-day":"☀️","clear-night":"🌙","partly-cloudy-day":"⛅","partly-cloudy-night":"☁️","cloudy":"☁️","fog":"🌫️","wind":"💨","rain":"🌧️","sleet":"🌨️","snow":"❄️","hail":"🌨️","thunderstorm":"⛈️"};
+const wxe=i=>WX_EMO[i]||"🌡️";
+function wxChip(){ // Wetter oben rechts im Bild
+  const w=WX&&WX.now;if(!w||w.temp==null)return"";const d=WX.today||{},x=306,y=8,W=88;
+  return`<g class="dial wx" data-go="wetter"><rect x="${x}" y="${y}" width="${W}" height="50" rx="12" fill="var(--card)" opacity=".9" stroke="var(--line)"/>
+    <text x="${x+10}" y="${y+24}" font-size="17">${wxe(w.icon)}</text><text x="${x+W-9}" y="${y+24}" text-anchor="end" class="wxt">${fmt(w.temp,1)}°</text>
+    <text class="lab" x="${x+W/2}" y="${y+41}" text-anchor="middle">${d.min!=null?fmt(d.min,0)+"° / "+fmt(d.max,0)+"°":""}${d.rain_mm>=.1?" · "+fmt(d.rain_mm,1)+" mm":""}</text></g>`}
+function wxCard(){
+  const w=WX;if(!w||!w.now)return"";const n=w.now,d=w.today||{},t=w.tomorrow,now=Date.now();
+  const hrs=(w.hours||[]).filter(h=>new Date(h.timestamp)>now-36e5).slice(0,12);
+  const strip=hrs.map(h=>`<div><span class="h">${new Date(h.timestamp).getHours()}</span><span class="e">${wxe(h.icon)}</span><b>${fmt(h.temperature,0)}°</b><span class="r">${h.precipitation>=.1?fmt(h.precipitation,1):""}</span></div>`).join("");
+  const evening=new Date().getHours()>=16&&t;
+  return`<div class="card wxcard" id="wetter"><h2>Wetter Rüdnitz <span class="muted small">DWD</span></h2>
+    <div class="wxtop"><div class="big">${wxe(n.icon)} ${fmt(n.temp,1)}<small>°C</small></div>
+      <div><b>${esc(n.text||"")}</b><div class="small">Heute ${d.min!=null?fmt(d.min,0)+"° bis "+fmt(d.max,0)+"°":"–"} · ${esc(d.text||"")}</div>
+      <div class="small">Regen ${fmt(d.rain_mm,1)} mm · Sonne ${fmt(d.sun_h,1)} h · Wolken ${fmt(d.clouds)} % · Wind ${fmt(n.wind)} km/h</div></div></div>
+    <div class="wxstrip">${strip}</div>
+    ${evening?`<div class="small" style="margin-top:6px">Morgen: ${wxe(t.icon)} ${esc(t.text)} · ${fmt(t.min,0)}° bis ${fmt(t.max,0)}° · Regen ${fmt(t.rain_mm,1)} mm · Sonne ${fmt(t.sun_h,1)} h</div>`:""}</div>`}
 function dirName(az){return["N","NO","O","SO","S","SW","W","NW"][Math.round(az/45)%8]}
 function moonName(f){return f<.03||f>.97?"Neumond":f<.22?"zunehmende Sichel":f<.28?"erstes Viertel":f<.47?"zunehmend":f<.53?"Vollmond":f<.72?"abnehmend":f<.78?"letztes Viertel":"abnehmende Sichel"}
 function moonIcon(cx,cy,r,f){ // Mondphase als zwei Halbkreise
   const k=Math.cos(2*Math.PI*f),wax=f<.5;const sweep=wax?1:0;
   const rx=Math.abs(k)*r;
-  const lit=`M${cx},${cy-r} A${r},${r} 0 0,${sweep} ${cx},${cy+r} A${rx},${r} 0 0,${(k>0)===wax?1-sweep:sweep} ${cx},${cy-r}Z`;
-  return`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#3a4150"/><path d="${lit}" fill="#f1ecd2"/>`}
+  const lit=`M${cx},${cy-r} A${r},${r} 0 0,${sweep} ${cx},${cy+r} A${rx},${r} 0 0,${k>0?1-sweep:sweep} ${cx},${cy-r}Z`; // Sichel: Schattengrenze wölbt sich zur hellen Seite
+  return`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#3a4150" stroke="#8890a0" stroke-width=".6"/><path d="${lit}" fill="#f1ecd2"/>`}
 
 /* =====================================================================
    Startseite
@@ -483,7 +553,8 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   $("#v-home").innerHTML=`${warnBlock(s.warnings)}
   <div class="card scene">${sceneSVG(f)}
-    <div class="scene-foot"><span>S1 <b>${kw(f.pv1)}</b> · S2 <b>${kw(f.pv2)}</b> · S3 <b>${kw(f.pv3)}</b></span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
+    <div class="scene-foot"><span>Carport S1+S2 <b>${kw(f.pv1)}</b> · Büro S3 <b>${kw(f.pv2)}</b></span><span>${f.gridside>20?`Netzseitig <b>${kw(f.gridside)}</b> · `:""}USV-Ausgang <b>${kw(f.ups)}</b></span></div></div>
+  ${wxCard()}
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">🔥 Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
@@ -593,8 +664,8 @@ async function dayRows(s,e){const last=new Date(Math.min(e-864e5,Date.now()));if
   const d=await api(`days?start=${iso(s)}&end=${iso(last)}`);return d.map(x=>({...x,label:new Date(x.day+"T12:00").toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}))}
 const C=n=>`var(--${n})`;
 const PAGES={
-  pv:{t:"☀️ Solar",intro:"Leistung je String. S1 und S2 liegen auf dem Carport (Reihen 1–3 und 4–6, MPPT 1), S3 auf dem Bitumendach (MPPT 2). Im Winter verschatten sich die Carport-Reihen gegenseitig.",
-    sets:[["pv","Gesamt","pv",true],["pv1_power","S1 Carport","load"],["pv2_power","S2 Carport","grid"],["pv3_power","S3 Dach","bat"]],days:[["pv_energy_today","Solarertrag","pv"]]},
+  pv:{t:"☀️ Solar",intro:"Leistung je Dach. Der Wechselrichter misst je MPP-Tracker: Carport S1+S2 zusammen (MPPT 1, 18 Module), Büro-Dach S3 (MPPT 2, 8 Module). Im Winter verschatten sich die Carport-Reihen gegenseitig.",
+    sets:[["pv","Gesamt","pv",true],["pv1_power","Carport S1+S2","load"],["pv2_power","Büro S3","bat"]],days:[["pv_energy_today","Solarertrag","pv"]]},
   akku:{t:"🔋 Akku",intro:"Plus = Akku gibt Strom ab, minus = Akku wird geladen. Darunter der Ladestand.",
     sets:[["battery_power","Akku-Leistung","bat",true]],sets2:[["battery_soc","Ladestand %","bat",true]],unit2:"%",days:[["bat_charge_today","geladen","bat"],["bat_discharge_today","entladen","grid",1]]},
   netz:{t:"⚡ Netz",intro:"Plus = Bezug aus dem Netz, minus = Einspeisung. Gemessen am Smart Meter.",
@@ -610,7 +681,7 @@ const PAGES={
   geld:{t:"💰 Geld",custom:pageMoney},
   jahr:{t:"📅 Jahresprognose",custom:pageYear,noPer:true},
 };
-function openPage(id){if(!PAGES[id])return;PG={id,per:PG.id==id?PG.per:"day",anchor:new Date()};show("page")}
+function openPage(id){if(id=="wetter"){document.getElementById("wetter")?.scrollIntoView({behavior:"smooth",block:"center"});return}if(!PAGES[id])return;PG={id,per:PG.id==id?PG.per:"day",anchor:new Date()};show("page")}
 async function renderPage(){
   const pg=PAGES[PG.id];const root=$("#v-page");$("#title").textContent=pg.t.replace(/^\S+\s/,"");
   const [s,e]=range(PG.per,PG.anchor);const future=s>new Date();
@@ -801,8 +872,8 @@ async function refresh(){
 let lastMarket=0;
 async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 15 min
   if(!force&&Date.now()-lastMarket<5*60e3)return;lastMarket=Date.now();
-  const [p,m,c,y]=await Promise.allSettled([api("prices"),api("mix"),api("compare?days_back=7"),api("year")]);
-  if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;
+  const [p,m,c,y,w]=await Promise.allSettled([api("prices"),api("mix"),api("compare?days_back=7"),api("year"),api("weather")]);
+  if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;if(w.status=="fulfilled")WX=w.value;
 }
 function render(){if(!SUM)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch()}
 (async()=>{[SCHEMA,CFG]=await Promise.all([api("schema"),api("config")]);await refresh();

@@ -35,6 +35,13 @@ def _blocks(addrs):
 
 
 def decode(item, regs):
+    # Leistungswerte mit getrenntem oberem Wort ("hi", z. B. 616/704): Der Deye fuellt das obere Wort bei
+    # kleinen Werten nicht zuverlaessig mit dem Vorzeichen (gesehen 08.12.: lo=0xFFF8, hi=0 -> 65528 statt -8;
+    # lo=2, hi=0xFFFF -> -65534 statt +2). Steht oben nur 0 oder 0xFFFF, gilt deshalb das untere Wort als
+    # 16-Bit-Wert mit Vorzeichen. Das deckt +-32,7 kW ab, mehr kann der Hausanschluss (35 A) nicht.
+    if item.get("signed") and "hi" in item and len(regs) == 2 and regs[1] in (0, 0xFFFF):
+        lo = regs[0] - 0x10000 if regs[0] >= 0x8000 else regs[0]
+        return (lo - item.get("offset", 0)) * item.get("scale", 1)
     raw = sum(r << (16 * k) for k, r in enumerate(regs))  # unteres Wort zuerst
     bits = 16 * len(regs)
     if item.get("signed") and raw >= 1 << (bits - 1):
@@ -155,9 +162,9 @@ class Source:
     def _derived(self, fresh):
         """Eigenverbrauch/Verluste des Wechselrichters aus der Leistungs- bzw. Energiebilanz."""
         L, res = self.last, []
-        need = ("pv1_power", "pv2_power", "pv3_power", "battery_power", "grid_power", "load_power")
+        need = ("pv1_power", "pv2_power", "battery_power", "grid_power", "load_power")
         if "load_power" in fresh and all(k in L for k in need):
-            p = sum(L.get(k, 0) for k in ("pv1_power", "pv2_power", "pv3_power", "pv4_power"))
+            p = L["pv1_power"] + L["pv2_power"]  # 2 MPPT
             p += L["battery_power"] + L["grid_power"] - L["load_power"]   # Eingang minus Ausgang
             self.loss_avg = p if self.loss_avg is None else 0.8 * self.loss_avg + 0.2 * p
             res.append(("inverter_loss_power", round(self.loss_avg, 0), "W", "selfuse"))
