@@ -737,7 +737,6 @@ function sceneSVG(f){
     let d=((az-VIEW_AZ+540)%360)-180,x=d<0?14:W-14,y=q&&q[1]<0?14:Math.max(16,hy-24);if(q&&q[0]>0&&q[0]<W){x=q[0];y=14}
     return draw(x,y,true)+`<text class="lab sky" x="${Math.max(36,Math.min(W-36,x)).toFixed(1)}" y="${(y+20).toFixed(1)}" text-anchor="middle">${q&&q[1]<0?"↑ ":d<0?"← ":""}${label||""}${q&&q[1]<0?"":d<0?"":" →"}</text>`};
   if(mp.el>0&&(night||ph.illum>.15))s+=sky_obj(mp.az,mp.el,(x,y,edge)=>`<g opacity="${night?1:.75}">${moonIcon(x,y,edge?6:9,ph.frac)}</g>`,night?moonName(ph.frac):"");
-  else if(night){const t=moonNext(now,true),az=t?moonPos(t).az:null,mx=16;s+=moonIcon(mx+6,hy+34,7,ph.frac)+`<text class="lab sky" x="${mx+20}" y="${hy+31}" opacity=".85">Mond: ${moonName(ph.frac)}</text><text class="lab sky" x="${mx+20}" y="${hy+45}" opacity=".85">${t?"geht "+tm(t)+" im "+({N:"Norden",NO:"Nordosten",O:"Osten",SO:"Südosten",S:"Süden",SW:"Südwesten",W:"Westen",NW:"Nordwesten"})[dirName(az)]+" auf":"unter dem Horizont"}</text>`}
   if(sun.el>-0.833)s+=sky_obj(sun.az,Math.max(sun.el,0),(x,y,edge)=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?14:30}" fill="url(#sung)" opacity="${(1-.5*clouds).toFixed(2)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${edge?5:8}" fill="#ffe08a" opacity="${(1-.45*clouds).toFixed(2)}"/>`,`☀ ${fmt(sun.el,0)}° hoch · ${dirName(sun.az)}`);
   s+=fxWeather(W,H,hy)+fxPulse(W,f);
   if(MODFX.snow)s+=`<g class="pill" data-go="pv"><rect x="${W/2-110}" y="${hy+8}" width="220" height="24" rx="12" style="stroke:#3e63dd"/><text x="${W/2}" y="${hy+24}" text-anchor="middle" class="fl">❄️ Module vermutlich verschneit</text></g>`;
@@ -877,19 +876,23 @@ function skySVG(now,hy,alpha,W){ // echter Sternhimmel: 1439 Sterne bis 4,9 mag 
     s+=`<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="2.6" fill="${p.col}" opacity="${alpha.toFixed(2)}"/>`;
     if(free(q))lab+=`<text class="lab sky" x="${f1(q[0]+5)}" y="${f1(q[1]+3)}" font-size="9.5" fill="${p.col}" opacity="${alpha.toFixed(2)}">${p.n}</text>`}
   return s+lab}
-function moonPos(date,lat=SITE.lat,lon=SITE.lon){
-  const r=Math.PI/180,d=date/864e5+2440587.5-2451545,e=23.4397*r;
-  const L=r*(218.316+13.176396*d),M=r*(134.963+13.064993*d),F=r*(93.272+13.229350*d);
-  const l=L+r*6.289*Math.sin(M),b=r*5.128*Math.sin(F);
-  const ra=Math.atan2(Math.sin(l)*Math.cos(e)-Math.tan(b)*Math.sin(e),Math.cos(l));
-  const dec=Math.asin(Math.sin(b)*Math.cos(e)+Math.cos(b)*Math.sin(e)*Math.sin(l));
-  const H=r*(280.16+360.9856235*d)+lon*r-ra,phi=lat*r;
-  let el=Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(H));
-  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(phi)-Math.tan(dec)*Math.cos(phi));
-  el=el/r-0.95*Math.cos(el); // Parallaxe ca. 1°
+function moonPos(date,lat=SITE.lat,lon=SITE.lon){ // Meeus, Astronomical Algorithms Kap. 47 (Hauptterme, ~0,05°), topozentrisch mit Parallaxe
+  const r=Math.PI/180,d=date/864e5+2440587.5-2451545,T=d/36525,n=x=>((x%360)+360)%360*r;
+  const Lp=n(218.3164477+481267.88123421*T),D=n(297.8501921+445267.1114034*T),M=n(357.5291092+35999.0502909*T),Mp=n(134.9633964+477198.8675055*T),F=n(93.2720950+483202.0175233*T);
+  const S=Math.sin,C=Math.cos;
+  const sl=6288774*S(Mp)+1274027*S(2*D-Mp)+658314*S(2*D)+213618*S(2*Mp)-185116*S(M)-114332*S(2*F)+58793*S(2*D-2*Mp)+57066*S(2*D-M-Mp)+53322*S(2*D+Mp)+45758*S(2*D-M)
+    -40923*S(M-Mp)-34720*S(D)-30383*S(M+Mp)+15327*S(2*D-2*F)-12528*S(Mp+2*F)+10980*S(Mp-2*F)+10675*S(4*D-Mp)+10034*S(3*Mp)+8548*S(4*D-2*Mp)-7888*S(2*D+M-Mp)-6766*S(2*D+M)-5163*S(D-Mp);
+  const sb=5128122*S(F)+280602*S(Mp+F)+277693*S(Mp-F)+173237*S(2*D-F)+55413*S(2*D-Mp+F)+46271*S(2*D-Mp-F)+32573*S(2*D+F)+17198*S(2*Mp+F)+9266*S(2*D+Mp-F)+8822*S(2*Mp-F);
+  const dist=385000.56+(-20905355*C(Mp)-3699111*C(2*D-Mp)-2955968*C(2*D)-569925*C(2*Mp)+48888*C(M)-3149*C(2*F)+246158*C(2*D-2*Mp)-152138*C(2*D-M-Mp)-170733*C(2*D+Mp)-204586*C(2*D-M)-129620*C(M-Mp)+108743*C(D)+104755*C(M+Mp))/1000;
+  const l=Lp+sl*1e-6*r,b=sb*1e-6*r,e=(23.4392911-.0130042*T)*r;
+  const ra=Math.atan2(S(l)*C(e)-Math.tan(b)*S(e),C(l)),dec=Math.asin(S(b)*C(e)+C(b)*S(e)*S(l));
+  const H=n(280.46061837+360.98564736629*d+lon)-ra,phi=lat*r;
+  let el=Math.asin(S(phi)*S(dec)+C(phi)*C(dec)*C(H));
+  const az=Math.atan2(S(H),C(H)*S(phi)-Math.tan(dec)*C(phi));
+  el=el/r-Math.asin(6378.14/dist)/r*C(el); // Parallaxe
   return{az:(az/r+180+360)%360,el}}
 function moonNext(now,up){ // nächster Mondauf- (up) bzw. -untergang in den kommenden 30 h
-  let prev=moonPos(now).el;for(let m=10;m<=1800;m+=10){const t=new Date(+now+m*6e4),e=moonPos(t).el;
+  const h0=-.83;let prev=moonPos(now).el-h0;for(let m=2;m<=1800;m+=2){const t=new Date(+now+m*6e4),e=moonPos(t).el-h0;   // Aufgang = Oberrand am Horizont inkl. Lichtbrechung
     if(up?(prev<0&&e>=0):(prev>=0&&e<0))return t;prev=e}return null}
 const WX_EMO={"clear-day":"☀️","clear-night":"🌙","partly-cloudy-day":"⛅","partly-cloudy-night":"☁️","cloudy":"☁️","fog":"🌫️","wind":"💨","rain":"🌧️","sleet":"🌨️","snow":"❄️","hail":"🌨️","thunderstorm":"⛈️"};
 const wxe=i=>WX_EMO[i]||"🌡️";
