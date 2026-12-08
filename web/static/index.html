@@ -213,34 +213,33 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
    ===================================================================== */
 const SITE={
   w:21.0, d:41.3, axis:25, lat:52.7265, lon:13.6394,
-  // Wohnhaus: flaches Pultdach, hoch an der Südseite, fällt nach Norden (Schnitt: Sparren 8/16, OK FF ±0)
-  house:{x:5.3,v:23.6,w:7.65,d:13.2,zS:3.30,zN:2.80},
-  wing:{x:12.95,v:23.6,w:4.82,d:13.2,zS:3.10,zN:2.65},   // Anbau 2009 Seite Nr. 5
+  // Flaches Satteldach (Schnitt Blatt 6): First quer über der Südwand des Hauses (v 23,6) auf ca. 4,0 m,
+  // Nordfläche fällt mit ca. 6° bis zur Traufe hinten (~2,6 m), Südfläche = Dach 2 über dem Büro mit 5,2° (K2-Aufmaß).
+  house:{x:5.3,v:23.6,w:12.47,d:13.2,zS:4.0,zN:4.0-13.2*Math.tan(6*Math.PI/180)},
   porch:{x:17.77,v:26.6,w:1.5,d:4.82,h:2.5},             // Windfang Hauseingang
   // Büro-Anbau vorn (Seite Nr. 1): Dach 2 fällt mit 5,2° nach Süden, darauf String 3
   office:{x:5.3,v:18.65,w:4.365,d:4.955},
-  roof2:{x:5.0,v:18.45,w:6.263,d:5.15,tilt:5.2,zN:3.30},
+  roof2:{x:5.0,v:18.45,w:6.263,d:5.15,tilt:5.2,zN:4.0},
   // Holz-Carport auf Süd- und Ostgrenze, Modulreihen mit 6,5° aufgeständert
   carport:{x:21-5.88,v:0,w:5.88,d:7.89,h:2.6,tilt:6.5},
   shed:{x:21-3.0,v:7.89-2.5,w:2.9,d:2.45,h:2.3},         // Geräteschuppen am Nordende (Holz)
   cellar:{x:6.3,v:27.9,w:3.5,d:3.4,h:2.1},               // Keller unter Kind 3: WR und Akkus an Wand 1
   apple:{x:4.2,v:16.6,r:3.2,h:6},                        // großer Apfelbaum vor dem Büro (wirft Schatten auf Dach 2)
 };
-const VIEW_AZ=193;   // Blickrichtung Süd (leicht zur Grundstücksachse 205° gedreht)
+const VIEW_AZ=186;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
 const RAD=Math.PI/180;
 // Grundstück -> Welt (Ost, Nord, Oben)
 const EX=[Math.sin((SITE.axis+90)*RAD),Math.cos((SITE.axis+90)*RAD)],EV=[Math.sin(SITE.axis*RAD),Math.cos(SITE.axis*RAD)];
 const W3=(x,v,z)=>[x*EX[0]+v*EV[0],x*EX[1]+v*EV[1],z];
-const CAM=(function(){ // erhöhter Standpunkt hinter dem Haus, Blick auf die Mitte des Grundstücks
-  const look=W3(14,4,0),dist=46,height=14,a=VIEW_AZ*RAD;
+const CAM=(function(){ // erhöhter Standpunkt hinter dem Haus (ca. 14 m, wie eine Drohne), Blick nach Süden auf Carport und Büro-Dach
+  const look=W3(13,5,0),dist=46,height=14,a=VIEW_AZ*RAD;
   const C=[look[0]-Math.sin(a)*dist,look[1]-Math.cos(a)*dist,height];
   const d=[look[0]-C[0],look[1]-C[1],look[2]-C[2]],L=Math.hypot(...d),f=d.map(q=>q/L);
   const r=[Math.cos(a),-Math.sin(a),0];
   const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
-  const W=400,H=420,F=340;               // Brennweite: ca. 60° Bildwinkel waagerecht
-  // Kamera in Grundstückskoordinaten (für Sichtbarkeit der Wände)
+  const W=400,H=430,F=340;               // Brennweite: ca. 60° Bildwinkel waagerecht
   const det=EX[0]*EV[1]-EV[0]*EX[1],cx=(C[0]*EV[1]-EV[0]*C[1])/det,cv=(EX[0]*C[1]-C[0]*EX[1])/det;
-  return{C,f,r,u,W,H,F,ox:W/2,oy:H*0.56,px:cx,pv:cv,pz:height};
+  return{C,f,r,u,W,H,F,ox:W/2,oy:H*0.58,px:cx,pv:cv,pz:height};
 })();
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function PJ(w){const c=CAM,d=[w[0]-c.C[0],w[1]-c.C[1],w[2]-c.C[2]],zc=Math.max(.5,dot(d,c.f));
@@ -260,7 +259,7 @@ function shade(rgb,nPlot){ // nPlot = Normale in Grundstücksachsen [nx,nv,nz]
   const lam=Math.max(0,(n[0]*LIGHT.s[0]+n[1]*LIGHT.s[1]+n[2]*LIGHT.s[2])/L);
   const k=(.74+.38*lam*LIGHT.k-.14*(1-lam)*LIGHT.k)*(DARK?.62:1);
   return`rgb(${rgb.map(c=>Math.min(255,Math.round(c*k))).join(",")})`}
-const COL={wall:[222,208,182],roof:[96,99,105],roofEdge:[70,72,76],wood:[150,112,70],woodDark:[112,82,50],cproof:[120,100,78],glass:[143,176,204]};
+const COL={wall:[222,208,182],roof:[112,114,118],roofEdge:[60,62,66],wood:[150,112,70],woodDark:[112,82,50],cproof:[120,100,78],glass:[143,176,204]};
 // Quader/Pultkörper: Wände mit Rückseiten-Test, oben schräge Fläche (zS = Höhe Südseite, zN = Nordseite)
 function prism(b,zS,zN,col,roofCol,z0=0){const {x,v,w,d}=b,c=CAM;let o="";
   const P=(xx,vv,zz)=>V(xx,vv,zz);
@@ -268,9 +267,14 @@ function prism(b,zS,zN,col,roofCol,z0=0){const {x,v,w,d}=b,c=CAM;let o="";
   if(c.pv>v+d)o+=poly([P(x,v+d,z0),P(x+w,v+d,z0),P(x+w,v+d,zN),P(x,v+d,zN)],shade(col,[0,1,0]));
   if(c.px<x)o+=poly([P(x,v,z0),P(x,v+d,z0),P(x,v+d,zN),P(x,v,zS)],shade(col,[-1,0,0]));
   if(c.px>x+w)o+=poly([P(x+w,v,z0),P(x+w,v+d,z0),P(x+w,v+d,zN),P(x+w,v,zS)],shade(col,[1,0,0]));
-  if(roofCol){const sl=(zS-zN)/d,ov=.3;   // Dachplatte mit 30 cm Überstand
-    const zz=vv=>zS-(vv-v)*sl;
-    o+=poly([P(x-ov,v-ov,zz(v-ov)),P(x+w+ov,v-ov,zz(v-ov)),P(x+w+ov,v+d+ov,zz(v+d+ov)),P(x-ov,v+d+ov,zz(v+d+ov))],shade(roofCol,[0,sl,1]),'stroke="rgba(0,0,0,.25)" stroke-width=".6"')}
+  if(roofCol){const sl=(zS-zN)/d,ov=.35,th=.24;   // Dachplatte mit Überstand und sichtbarer Stirnblende
+    const zz=vv=>zS-(vv-v)*sl,x0=x-ov,x1=x+w+ov,v0=v-ov,v1=v+d+ov,fas=shade(COL.roofEdge,[0,1,0]);
+    if(c.pv>v1)o+=poly([P(x0,v1,zz(v1)-th),P(x1,v1,zz(v1)-th),P(x1,v1,zz(v1)),P(x0,v1,zz(v1))],fas);
+    if(c.pv<v0)o+=poly([P(x0,v0,zz(v0)-th),P(x1,v0,zz(v0)-th),P(x1,v0,zz(v0)),P(x0,v0,zz(v0))],fas);
+    if(c.px<x0)o+=poly([P(x0,v0,zz(v0)-th),P(x0,v1,zz(v1)-th),P(x0,v1,zz(v1)),P(x0,v0,zz(v0))],shade(COL.roofEdge,[-1,0,0]));
+    if(c.px>x1)o+=poly([P(x1,v0,zz(v0)-th),P(x1,v1,zz(v1)-th),P(x1,v1,zz(v1)),P(x1,v0,zz(v0))],shade(COL.roofEdge,[1,0,0]));
+    o+=poly([P(x0,v0,zz(v0)),P(x1,v0,zz(v0)),P(x1,v1,zz(v1)),P(x0,v1,zz(v1))],shade(roofCol,[0,sl,1]),'stroke="rgba(0,0,0,.3)" stroke-width=".7"');
+    o+=`<path d="M${P(x0,v,zS)[0].toFixed(1)} ${P(x0,v,zS)[1].toFixed(1)} L${P(x1,v,zS)[0].toFixed(1)} ${P(x1,v,zS)[1].toFixed(1)}" stroke="rgba(255,255,255,.35)" stroke-width="1"/>`}
   return o}
 function rect(x,v,w,d,z,fill,extra=""){return poly([V(x,v,z),V(x+w,v,z),V(x+w,v+d,z),V(x,v+d,z)],fill,extra)}
 function winS(x0,x1,v,z0,z1){return CAM.pv<v?poly([V(x0,v,z0),V(x1,v,z0),V(x1,v,z1),V(x0,v,z1)],"var(--glass)"):""}
@@ -370,14 +374,13 @@ function sceneSVG(f){
   // Schatten
   const sh=LIGHT.k;
   if(sh>.05){const sb=(b,z0=0)=>shadow(b,sun,z0).replace(/opacity="[^"]*"/,`opacity="${(.08+.22*sh).toFixed(2)}"`);
-    s+=sb({...S.house,h:S.house.zS})+sb({...S.wing,h:S.wing.zS})+sb({...S.office,h:S.roof2.zN})+sb({...S.carport,h:.3},S.carport.h-.3)+sb(S.shed);
+    s+=sb({...S.house,h:S.house.zS})+sb({...S.office,h:S.roof2.zN})+sb({...S.carport,h:.3},S.carport.h-.3)+sb(S.shed);
     const a=S.apple;s+=sb({x:a.x-a.r*.7,v:a.v-a.r*.7,w:a.r*1.4,d:a.r*1.4,h:a.h})}
   // Körper von hinten nach vorne (Malerverfahren nach Entfernung zur Kamera)
   const items=[],add=(x,v,fn)=>items.push({dp:depth(x,v),fn});
   add(S.house.x+S.house.w/2,S.house.v+S.house.d/2,()=>{const h=S.house;let o=prism(h,h.zS,h.zN,COL.wall,COL.roof);
     const zf=vv=>h.zS-(vv-h.v)*(h.zS-h.zN)/h.d;
-    o+=winN(6.2,7.6,h.v+h.d,1.0,2.2)+winN(9.4,11.0,h.v+h.d,1.0,2.2)+winW(h.x,26.2,27.6,1.0,2.2)+winW(h.x,30.6,32.0,1.0,2.2)+winW(h.x,34.0,35.4,1.0,2.2);return o});
-  add(S.wing.x+S.wing.w/2,S.wing.v+S.wing.d/2,()=>{const h=S.wing;return prism(h,h.zS,h.zN,COL.wall,COL.roof)+winN(14.0,16.6,h.v+h.d,1.4,2.1)+winE(h.x+h.w,24.5,26.0,1.0,2.1)+winE(h.x+h.w,32.5,34.0,1.0,2.1)});
+    o+=winN(6.2,7.6,h.v+h.d,.9,2.0)+winN(9.4,11.0,h.v+h.d,.9,2.0)+winN(14.0,16.6,h.v+h.d,1.4,2.0)+winW(h.x,26.2,27.6,1.0,2.3)+winW(h.x,30.6,32.0,1.0,2.3)+winW(h.x,34.0,35.4,1.0,2.2)+winE(h.x+h.w,24.5,26.0,1.0,2.3)+winE(h.x+h.w,32.5,34.0,1.0,2.2);return o});
   add(S.porch.x+.75,S.porch.v+2.4,()=>prism(S.porch,S.porch.h,S.porch.h,COL.glass,COL.roof));
   add(S.office.x+S.office.w/2,S.office.v+S.office.d/2,()=>{const b=S.office,r=S.roof2,t=Math.tan(r.tilt*RAD);
     const zr=vv=>r.zN-(r.v+r.d-vv)*t;let o=prism(b,zr(b.v)-.12,zr(b.v+b.d)-.12,COL.wall,null);
