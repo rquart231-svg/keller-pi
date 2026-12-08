@@ -235,15 +235,15 @@ const SITE={
   office:{x:5.3,v:23.6-4.045,w:4.955,d:4.045},           // Büro 4,955 breit, 4,045 vor der Hausfront (17,28 - 13,235)
   porch:{x:17.765,v:23.6+13.235-4.93-4.82,w:1.5,d:4.82}, // Windfang 4,82 x 1,50, 4,93 ab Nordwand, unter dem Hausdach
   // Flaches Satteldach: First über der Hausfront (Wand Büro/Haus), Nordfläche 6,3°, Südfläche (Dach 2) 5,2° (Wasserwaage)
-  roof:{rv:23.6,rz:4.2,tN:6.3,tS:5.2,ov:.43,ovS:.75,th:.45},  // th = hohe Schieferblende (Fotos); Unterkante vorn am Büro ≈ 3,3 m wie Plan
+  roof:{rv:23.6,rz:3.30,tN:4.2,tS:5.2,ov:.43,ovS:.75,th:.45},  // aus Gartenfoto zurückgerechnet (Kamera-Fit 2,8 px): Bürokante 2,86 (Schnitt Blatt 6: 2,87), Kante über Terrasse 3,26, Süd 5,2° (Wasserwaage); Nordkante 2,29 laut Schnitt -> 4,2°; Schieferblende 0,45
   roof2:{x:5.3-.43,v:23.6-4.045-.75,w:6.263,d:4.795,tilt:5.2,zN:4.2},
   // Holz-Carport auf Süd- und Ostgrenze; Dach fällt 1,15° nach Norden, Module 6,5° zur Waagrechten
   carport:{x:21-5.88,v:0,w:5.88,d:7.89,h:2.6,tilt:6.5},
   shed:{x:21-3.0,v:7.85-2.5,w:2.9,d:2.45,h:2.0},         // Geräteschuppen am Nordende (Holz)
-  cellar:{x:6.3,v:27.9,w:3.5,d:3.4,h:2.1},               // Keller unter Kind 3: WR und Akkus an Wand 1
+  cellar:{x:6.3,v:27.45,w:3.3,d:3.6,h:2.1},              // Keller unter Kind 3 (Grundriss: Kind 3 v 27,45–31,09, ab 1 m von der Westwand bis Raumende)
   apple:{x:4.2,v:16.6,r:3.2,h:6},                        // großer Apfelbaum vor dem Büro
 };
-const VIEW_AZ=215;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
+const VIEW_AZ=205;   // Blickrichtung Süden; Grundstück steht 25° schräg, dadurch sieht man den Westgiebel mit dem flachen Satteldach
 const RAD=Math.PI/180;
 // Grundstück -> Welt (Ost, Nord, Oben)
 const EX=[Math.sin((SITE.axis+90)*RAD),Math.cos((SITE.axis+90)*RAD)],EV=[Math.sin(SITE.axis*RAD),Math.cos(SITE.axis*RAD)];
@@ -251,7 +251,7 @@ const W3=(x,v,z)=>[x*EX[0]+v*EV[0],x*EX[1]+v*EV[1],z];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Zwei Kameras mit gleicher Blickrichtung: Grundstück aus großer Entfernung mit Teleobjektiv (kaum Verkürzung,
 // Maße wirken wie im Lageplan), Himmel darüber als Band mit eigener Weitwinkel-Projektion (Sonne, Mond, Sterne).
-const CAMP={g:[11,21],dist:92,h:30,F:1320,oyG:330,hy:150,Fs:250};
+const CAMP={g:[11,21],dist:92,h:34,F:1320,oyG:330,hy:150,Fs:250};
 function sceneW(){const w=innerWidth,h=innerHeight;if(w<1000||w<=h)return 400;
   return Math.round(Math.max(400,Math.min(1000,480*(w*.96-560)/Math.max(300,h-190))))}
 function makeCam(o={}){
@@ -260,6 +260,9 @@ function makeCam(o={}){
   if(o.ortho){ // Parallelprojektion wie eine Bauzeichnung: Blickrichtung in Grundstücksachsen
     const fd=W3(o.dir[0],o.dir[1],0),c=W3(o.c[0],o.c[1],o.c[2]);f=fd;r=[f[1],-f[0],0];u=[0,0,1];
     C=[c[0]-f[0]*2000,c[1]-f[1]*2000,0];W=o.W;H=o.H;sc=o.s;ox=W/2;oy=H-o.base;
+  }else if(o.photo){ // Fotokamera zum Abgleich mit echten Fotos: pos [x,v,z], yaw ab Grundstücksachse, pitch, F in Pixeln
+    const q=o.photo,cy=Math.cos(q.pitch*RAD);C=W3(...q.pos);f=W3(Math.sin(q.yaw*RAD)*cy,Math.cos(q.yaw*RAD)*cy,0);f[2]=Math.sin(q.pitch*RAD);
+    r=W3(Math.cos(q.yaw*RAD),-Math.sin(q.yaw*RAD),0);u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];W=q.W;H=q.H;F=q.F;ox=W/2;oy=H/2;
   }else if(o.sky){ // Himmelsband: Blick leicht angehoben (nachts mehr), Horizont bleibt bei CAMP.hy
     const p=(o.night?20:12)*RAD;C=[0,0,0];f=[Math.sin(a)*Math.cos(p),Math.cos(a)*Math.cos(p),Math.sin(p)];r=[Math.cos(a),-Math.sin(a),0];
     u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];F=o.night?170:200;oy=CAMP.hy-F*Math.tan(p);
@@ -347,21 +350,17 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   const tN=Math.tan(R.tN*RAD),tS=Math.tan(R.tS*RAD),W=COL.wall,o=[];
   // Wände (Fenster nach Ansichten Blatt 3b)
   o.push(F3([[x0,ov0,0],[x0,vN,0],[x0,vN,zu(vN)],[x0,rv,zu(rv)],[x0,ov0,zu(ov0)]],[-1,0,0],W,{xray:1,sockel:1,win:[
-    qx(x0-.01,34.64,35.68,1.1,2.5),qx(x0-.01,31.91,32.99,1.1,2.5),qx(x0-.01,28.41,29.55,1.1,2.5)]}));
+    qx(x0-.01,34.42,35.71,.875,2.135),qx(x0-.01,31.56,32.77,.935,2.195),qx(x0-.01,27.925,29.225,.89,2.15)]}));   // Kind 1–3 laut Maßkette West, BrH 77,5/83,5/79
   o.push(F3([[x0,vN,0],[x1,vN,0],[x1,vN,zu(vN)],[x0,vN,zu(vN)]],[0,1,0],W,{xray:1,sockel:1,win:[
     qv(vN+.01,10.16,11.16,1.4,2.0),qv(vN+.01,11.2,12.2,1.4,2.0),qv(vN+.01,6.75,8.14,1.4,1.95)]}));
   o.push(F3([[x1,vS,0],[x1,vN,0],[x1,vN,zu(vN)],[x1,vS,zu(vS)]],[1,0,0],W,{xray:1,sockel:1,win:[
     qx(x1+.01,24.94,26.09,1.15,2.7),qx(x1+.01,34.48,35.28,1.25,2.65)]}));
   o.push(F3([[ox1,vS,0],[x1,vS,0],[x1,vS,zu(vS)],[ox1,vS,zu(vS)]],[0,-1,0],W,{xray:1,sockel:1,win:[
-    qv(vS-.01,10.66,12.14,.2,2.5),qv(vS-.01,14.57,16.42,.75,2.35)]}));
+    qv(vS-.01,10.705,12.125,.02,2.36),qv(vS-.01,14.70,16.70,.975,2.36)]}));   // Terrassentür 142/226, Wohnzimmer 200/138,5 (Maßkette Süd)
   o.push(F3([[ox1,ov0,0],[ox1,vS,0],[ox1,vS,zu(vS)],[ox1,ov0,zu(ov0)]],[1,0,0],W,{xray:1,sockel:1}));
-  o.push(F3([[x0,ov0,0],[ox1,ov0,0],[ox1,ov0,zu(ov0)],[x0,ov0,zu(ov0)]],[0,-1,0],W,{xray:1,sockel:1,win:[qv(ov0-.01,6.79,7.75,1.15,2.45)]}));
-  // Windfang (wintergartenartig, Glas), nutzt das Hausdach
-  const px1=P.x+P.w,pv0=P.v,pv1=P.v+P.d,G='rgba(170,200,220,.45)',pw=[];
-  pw.push(F3([[px1,pv0,0],[px1,pv1,0],[px1,pv1,zu(pv1)],[px1,pv0,zu(pv0)]],[1,0,0],G));
-  pw.push(F3([[P.x,pv0,0],[px1,pv0,0],[px1,pv0,zu(pv0)],[P.x,pv0,zu(pv0)]],[0,-1,0],G));
-  pw.push(F3([[P.x,pv1,0],[px1,pv1,0],[px1,pv1,zu(pv1)],[P.x,pv1,zu(pv1)]],[0,1,0],G));
-  for(const v of [pv0+.05,pv1-.05])pw.push(...box(px1-.1,v-.05,px1,v+.05,0,zu(v),[235,235,230]));
+  o.push(F3([[x0,ov0,0],[ox1,ov0,0],[ox1,ov0,zu(ov0)],[x0,ov0,zu(ov0)]],[0,-1,0],W,{xray:1,sockel:1,win:[qv(ov0-.01,6.825,7.725,.975,2.235)]}));   // Büro 90/126, BrH 87,5
+  // Podest Hauseingang (4,82 x 1,50) unter dem Vordach; Stützen gibt es noch nicht
+  const px1=P.x+P.w,pv0=P.v,pv1=P.v+P.d,pw=box(P.x,pv0,px1,pv1,0,.1,[168,166,160]);
   // Dach: Nordfläche, Dach 2 über dem Büro, schmaler Überstand über der Terrasse, Windfang-Dach
   const RC=COL.roof,E='url(#slate)',r=[],th=R.th,pr0=pv0-.1,pr1=pv1+.1,px2=px1+.1;
   r.push(F3([[xa,rv,zr(rv)],[xb,rv,zr(rv)],[xb,vN2,zr(vN2)],[xa,vN2,zr(vN2)]],[0,tN,1],RC,{frost:1}));
@@ -375,14 +374,14 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   band([[xa,vS2],[xd,vS2]],[0,-1,0]);band([[xd,vS2],[xd,vT]],[1,0,0]);band([[xd,vT],[xb,vT]],[0,-1,0]);
   band([[px2,pr0],[px2,pr1]],[1,0,0]);band([[xb,pr0],[px2,pr0]],[0,-1,0]);band([[xb,pr1],[px2,pr1]],[0,1,0]);
   // Zinkrinnen an den Traufen (Nord, vorn an Dach 2) und Fallrohre an den Ecken
-  const ZK=[178,184,190],gz=v=>zr(v)-th-.02;
-  r.push(...box(xa,vN2,xb,vN2+.13,gz(vN2)-.1,gz(vN2),ZK),...box(xa,vS2-.13,xd,vS2,gz(vS2)-.1,gz(vS2),ZK));
-  for(const [x,v] of [[x0+.15,vN+.12],[x1-.15,vN+.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vN2),ZK));
-  for(const [x,v] of [[x0+.15,ov0-.12],[ox1-.15,ov0-.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vS2),ZK));
-  let s=`<g opacity="${op}">`+drawF([...o,...pw])+drawF(r);
-  {const a=V(xa,rv,zr(rv)+.005),b=V(xb,rv,zr(rv)+.005);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>`}
-  // Schornstein (Fertig-Bausatz, schieferverkleidet), steht in der Südwest-Ecke des Wohnzimmers (Wohnzimmer 4,43 m breit laut Grundriss), gesamt ca. 5,2 m
-  {const cx=13.3,cv=24.15,h=.25;s+=drawF(box(cx-h,cv-h,cx+h,cv+h,zr(cv+h)-.05,5.2,'url(#slate)'))}
+  const ZK=[178,184,190],gz=v=>zr(v)+.01;   // Rinne sitzt oben an der Blende (Fotos)
+  o.push(...box(xa,vN2,xb,vN2+.13,gz(vN2)-.12,gz(vN2),ZK));r.push(...box(xa,vS2-.13,xd,vS2,gz(vS2)-.12,gz(vS2),ZK),...box(xd,vT-.13,xb,vT,gz(vT)-.12,gz(vT),ZK));
+  for(const [x,v] of [[x0+.15,vN+.12],[x1-.15,vN+.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vN2)-th,ZK));
+  for(const [x,v] of [[x0+.15,ov0-.12],[ox1-.15,ov0-.12]])o.push(...box(x-.05,v-.05,x+.05,v+.05,0,gz(vS2)-th,ZK));
+  let s=`<g opacity="${op}">`+(!CAM.ortho&&CAM.pz<2.6?drawF(r)+drawF([...o,...pw]):drawF([...o,...pw])+drawF(r));   // Kamera unter der Traufe: Dach zuerst, Wände verdecken es
+  if(CAM.ortho||CAM.pz>=2.6){const a=V(xa,rv,zr(rv)+.005),b=V(xb,rv,zr(rv)+.005);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>`}
+  // Schornstein (Fertig-Bausatz, schieferverkleidet), Südwest-Ecke Wohnzimmer; Lage und Breite aus dem Gartenfoto zurückgerechnet
+  {const cx=13.46,cv=24.08,h=.33;s+=drawF(box(cx-h,cv-h,cx+h,cv+h,zr(cv+h)-.05,6.0,'url(#slate)'))}   // 0,66 m breit (3,3 Schieferkacheln à 20 cm), Kopf 6,0 m (Gartenfoto, Kamera-Fit 5,9 m; Reihen gezählt ~6,3 m)
   s+='</g>';
   // String 3 auf Dach 2: 8 Module hochkant, 2 Reihen x 4 (K2: Feld x 0,834–5,430, y 0,840–4,404 ab Südkante, entlang der Neigung)
   const cs=Math.cos(R.tS*RAD),mods=[];
@@ -437,6 +436,12 @@ function elevSVG(dir,what="haus",o={}){
   for(const z of [1,2,3,4])s+=`<line x1="4" x2="14" y1="${H-30-z*sc}" y2="${H-30-z*sc}" stroke="#c33"/><text x="16" y="${H-26-z*sc}" fill="#c33">${z} m</text>`;
   s=s.replace(/var\(--glass\)/g,"#9fb9d0");s+=`<text x="${W/2}" y="${H-10}" text-anchor="middle">Ansicht von ${{S:"Süden",N:"Norden",W:"Westen",E:"Osten"}[dir]} (Modell)</text></svg>`;
   CAM=save;LIGHT=saveL;return s}
+// Perspektive wie ein Foto (nur Prüfwerkzeug): Haus + Carport, Boden und Himmel schlicht
+function photoSVG(q){const save=CAM,saveL=LIGHT;CAM=makeCam({photo:q});LIGHT={s:[-.3,-.85,.45],k:.55};
+  const hz=PJ(W3(q.pos[0]+Math.sin(q.yaw*RAD)*1e4,q.pos[1]+Math.cos(q.yaw*RAD)*1e4,q.pos[2]))[1];
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${q.W} ${q.H}" width="${q.W}" height="${q.H}"><defs><pattern id="slate" width="7" height="5" patternUnits="userSpaceOnUse"><rect width="7" height="5" fill="#3c3f45"/><path d="M0 5 Q1.75 1.6 3.5 5 Q5.25 1.6 7 5" fill="none" stroke="#5a5e66" stroke-width=".6"/></pattern><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d4d86"/><stop offset="1" stop-color="#18294d"/></linearGradient></defs>`;
+  s+=`<rect width="${q.W}" height="${q.H}" fill="#9cc0e6"/><rect y="${hz.toFixed(1)}" width="${q.W}" height="${q.H}" fill="#9db886"/>`;
+  s+=(q.pos[1]>8&&Math.abs(q.yaw)<60?"":carportSVG(0))+houseSVG(0,1,q.pos[2]<3);s=s.replace(/var\(--glass\)/g,"#9fb9d0");CAM=save;LIGHT=saveL;return s+"</svg>"}
 function winS(x0,x1,v,z0,z1){return CAM.pv<v?poly([V(x0,v,z0),V(x1,v,z0),V(x1,v,z1),V(x0,v,z1)],"var(--glass)"):""}
 function winN(x0,x1,v,z0,z1){return CAM.pv>v?poly([V(x0,v,z0),V(x1,v,z0),V(x1,v,z1),V(x0,v,z1)],"var(--glass)"):""}
 function winW(x,v0,v1,z0,z1){return CAM.px<x?poly([V(x,v0,z0),V(x,v1,z0),V(x,v1,z1),V(x,v0,z1)],"var(--glass)"):""}
@@ -661,8 +666,8 @@ function sceneSVG(f){
   const K=S.cellar,soc=Math.max(0,Math.min(100,f.soc||0));
   {const box=[[K.x,K.v],[K.x+K.w,K.v],[K.x+K.w,K.v+K.d],[K.x,K.v+K.d]],cc=V(K.x+K.w/2,K.v+K.d/2,-K.h/2);
    s+=`<ellipse cx="${cc[0].toFixed(1)}" cy="${cc[1].toFixed(1)}" rx="46" ry="30" fill="url(#kglow)"/>`;
-   s+=poly(box.map(([x,v])=>V(x,v,-K.h)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.2"')+poly(box.map(([x,v])=>V(x,v,0)),"none",'stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".9"');
-   for(const [x,v] of box){const a=V(x,v,0),b=V(x,v,-K.h);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
+   s+=poly(box.map(([x,v])=>V(x,v,-K.h)),"#e9e2cf",'opacity=".95" stroke="var(--loss)" stroke-width="1.2"')+poly(box.map(([x,v])=>V(x,v,zRoof(v)+.03)),"rgba(255,170,60,.18)",'stroke="var(--loss)" stroke-dasharray="4 3" stroke-width="1.1"');
+   for(const [x,v] of box){const a=V(x,v,zRoof(v)+.03),b=V(x,v,-K.h);s+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="var(--text)" stroke-dasharray="3 2" stroke-width=".8" opacity=".7"/>`}
    const wv=K.v+K.d-.05,xb=K.x+.4;
    for(let st=0;st<2;st++)for(let i=0;i<2;i++){const x0=xb+st*.5,z0=-K.h+.05+i*.42,n=st*2+i;
      s+=poly([V(x0,wv,z0),V(x0+.44,wv,z0),V(x0+.44,wv,z0+.38),V(x0,wv,z0+.38)],(n+1)*25<=soc+12?"var(--bat)":"#c7cbc9",'stroke="#8a9" stroke-width=".5"')}
