@@ -4,6 +4,7 @@
 
 # Port 80 (jeder Hostname im Heimnetz): Web-App und Home Assistant
 :80 {
+	encode zstd gzip   # Seite ~134 KB -> ~35 KB
 	handle /ha/* {
 		reverse_proxy host.docker.internal:8123
 	}

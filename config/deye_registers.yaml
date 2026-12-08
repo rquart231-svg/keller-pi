@@ -18,7 +18,7 @@ groups:
     title: Photovoltaik
     icon: "☀️"
     interval: 5
-    intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 und PV2 hängen an MPPT 1 (Dach 1, zwei Strings à 9 Module), PV3 an MPPT 2 (Dach 2, 8 Module)."
+    intro: "Leistung, Spannung und Strom je Solar-Eingang. PV1 = MPPT 1 = Carport (S1 und S2 zusammen, 2 × 9 Module), PV2 = MPPT 2 = Büro-Dach (S3, 8 Module)."
     items:
       # 16K = 2 MPPT (Reg. 22 = 0x0203): je Tracker ein Wert. PV3/PV4 (674/675, 680-683) gibt es nicht, darum nicht gelesen.
       - {key: pv1_power, label: "PV1 Leistung (Carport)", addr: 672, unit: W, ha: true, help: "MPPT 1 = Carport (S1 und S2 zusammen, 18 Module). Einzelwerte je String liefert der WR nicht."}
