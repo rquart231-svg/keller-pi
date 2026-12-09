@@ -7,7 +7,7 @@
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
 import requests
@@ -65,8 +65,9 @@ def _gas7(entities):
     tz = ZoneInfo(TZ_NAME)
     today = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
     start = today - timedelta(days=6)
-    hist = _ha(f"/api/history/period/{start.isoformat()}", filter_entity_id=",".join(entities),
-               minimal_response="1", no_attributes="1", end_time=datetime.now(tz).isoformat())
+    utc = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")   # HA will UTC mit Z
+    hist = _ha(f"/api/history/period/{utc(start)}", filter_entity_id=",".join(entities),
+               minimal_response="1", no_attributes="1", end_time=utc(datetime.now(tz)))
     days = [(start + timedelta(days=i)).date() for i in range(7)]
     tot = {k: 0.0 for k in days}
     seen = {k: False for k in days}
@@ -132,14 +133,16 @@ def heat():
     cl = _match(states, c.get("climate", r"climate\..*"))
     if cl:
         a = cl[0]["attributes"]
-        out["climate"] = {"mode": _mode(cl[0]["state"]), "preset": _mode(a.get("preset_mode")),
+        out["climate"] = {"mode": _mode(a.get("active_vicare_mode") or cl[0]["state"]),
+                          "preset": _mode(a.get("active_vicare_program") or a.get("preset_mode")),
                           "target": a.get("temperature"), "current": a.get("current_temperature"),
                           "action": a.get("hvac_action"), "name": a.get("friendly_name")}
         avail += cl[0]["state"] not in ("unavailable", "unknown")
     wh = _match(states, c.get("water_heater", r"water_heater\..*"))
     if wh:
         a = wh[0]["attributes"]
-        out["dhw"] = {"mode": _mode(wh[0]["state"]), "target": a.get("temperature"), "current": a.get("current_temperature")}
+        out["dhw"] = {"mode": _mode(wh[0]["state"]), "target": a.get("temperature") or out["values"].get("dhw_target"),
+                      "current": a.get("current_temperature")}
     if not (ents and (out["values"] or "climate" in out)):
         out["status"] = "no_entities" if avail == 0 and not any(_match(states, p) for p in ents.values()) else "offline"
     elif avail == 0:

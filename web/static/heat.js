@@ -61,8 +61,8 @@
       v.outside_temp != null ? tile("🌡️", "außen (Fühler)", v.outside_temp, "°C", "ok", 1) : "",
       v.power_today != null ? tile("⚡", "Strom heute", v.power_today, u.power_today || "kWh", "ok", 2) : "",
     ].filter(Boolean).slice(0, 6).join("");
-    const mode = [c.mode && "Betriebsart <b>" + esc(c.mode) + "</b>", c.preset && c.preset != c.mode && esc(c.preset),
-      c.target != null && "Soll <b>" + f1(c.target, 0) + " °C</b>",
+    const mode = [c.mode && "<b>" + esc(c.mode) + "</b>", c.preset && c.preset != c.mode && "Programm <b>" + esc(c.preset) + "</b>",
+      c.target != null && "Raum-Soll <b>" + f1(c.target, 0) + " °C</b>",
       burner != null && (burner ? "Brenner <b>an</b>" + (v.modulation != null ? " (" + f1(v.modulation, 0) + " %)" : "") : "Brenner aus")].filter(Boolean).join(" · ");
     const upd = h.updated ? new Date(h.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
     return head(cls, txt) +
@@ -71,6 +71,7 @@
       `<div class="ht"><div class="gas"><b>${f1(gasKwh)}<small>kWh</small></b><span>Gas heute${fac != 1 && gas != null ? " · " + f1(gas, 2) + " m³" : ""}${avg != null ? " · Ø 6 Tage " + f1(avg, 0) : ""}</span></div>${gasChart(h.gas7, fac)}</div>
       ${tiles ? `<div class="hg">${tiles}</div>` : ""}
       ${mode ? `<div class="hl">${mode}</div>` : ""}
+      ${v.pressure == null ? `<div class="foot">💧 Anlagendruck meldet die Heizung nicht an die Cloud: nur am Manometer ablesen.</div>` : ""}
       <div class="foot">${off ? "⚠️ Viessmann-Cloud nicht erreichbar: Werte fehlen, die Heizung läuft trotzdem. " : ""}Werte über Viessmann-Cloud (Internet nötig)${upd ? " · Stand " + upd : ""}</div>`;
   }
 

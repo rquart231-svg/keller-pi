@@ -139,7 +139,7 @@ def summary():
             if soc is not None:
                 kwh = max(0, soc - off_min) / 100 * cap
                 ld = max(g("load_power") or 0, 50)
-                x["text"] = f"Stromausfall! Haus läuft auf Akku: {soc:.0f} %, {kwh:.1f} kWh nutzbar"
+                x["text"] = f"Stromausfall! Haus läuft auf Akku: {soc:.0f} %, {kwh:.1f} kWh nutzbar".replace(".", ",")
                 x["outage"] = {"soc": soc, "kwh": round(kwh, 1), "load_w": round(ld), "hours": round(kwh * 1000 / ld, 1),
                                "hours_at_300": round(kwh * 1000 / 300, 1)}
         w.append(x)
