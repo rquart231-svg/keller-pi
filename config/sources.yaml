@@ -12,6 +12,15 @@ sources:
     register_map: config/deye_registers.yaml   # alle Werte, Gruppen, Intervalle, Erklaerungen
     temp_warm_c: 65              # ab hier "warm" (gelb)
     temp_hot_c: 75               # ab hier "heiß": Deye drosselt, Meldung rot, temp_status=2 (für Lüfter-Automation)
+    grid_down_v: 150             # Stromausfall, wenn alle 3 Netzspannungen darunter (oder Frequenz < 40 Hz), 2x hintereinander
+    battery_kwh: 20.48
+    offgrid_min_soc: 20          # Low SOC am WR (Display 07.12.): bis hier läuft das Haus im Inselbetrieb
+
+  # Viessmann-Heizung: liest nur Home Assistant (ViCare-Integration), keine eigenen Cloud-Abrufe
+  vicare:
+    type: ha_vicare
+    enabled: true
+    interval: 120
 
   # Amtliche Strommarktdaten der Bundesnetzagentur: Börsenpreis DE-LU (15 min), Erzeugung je Energieträger, Netzlast
   smard:

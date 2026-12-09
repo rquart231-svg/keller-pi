@@ -3,6 +3,7 @@ battery:
   capacity_kwh: 20.48     # 4 x Deye SE-G5.1 Pro-B
   min_soc: 10             # bis hierhin wird entladen (am WR eingestellt; anpassen falls anders)
   expected_ah: 400        # 4 x SE-G5.1 Pro-B à 100 Ah
+  offgrid_min_soc: 20     # Low SOC am WR (07.12.): bis hier läuft das Haus bei Stromausfall
 warn:
   temp_inverter_c: 65     # ab hier Warnung Wechselrichter-Temperatur
   temp_battery_c: 45
@@ -67,3 +68,41 @@ plan:
   export_cap_kw: 7.332      # Einspeisegrenze 60 %
   price_limit_ct: 25        # Vergleich "einfache Preisgrenze" wie evcc (brutto)
   load_monthly_kwh: [424, 464, 461, 436, 452, 586, 695, 680, 485, 510, 446, 446]  # Verbrauch 2026 laut Nutzer (Dez geschätzt)
+
+# Viessmann-Heizung (ViCare in Home Assistant). Kachel "Heizung" + Störungsmeldungen.
+# Werte kommen aus der Viessmann-Cloud (HA fragt jede Minute): OHNE Internet fehlen sie, die Heizung läuft trotzdem.
+# entities: Muster (regulärer Ausdruck) auf die HA-Entitäts-ID; bei *_today werden alle Treffer addiert (Heizen + Warmwasser).
+# Stand 09.12.: Gerät VScotHO1_200_11, Entitäten keller_vscotho1_200_11_* (deutsche Namen). Kein Druck, keine Fehler-Entität.
+heating:
+  entities:
+    boiler_temp: 'sensor\..*(boiler_temperature|kesseltemperatur)$'
+    boiler_target: 'sensor\..*(boiler_target|kessel.*soll)'
+    supply_temp: 'sensor\..*(supply_temperature|vorlauftemperatur)$'
+    outside_temp: 'sensor\..*(outside_temperature|au(ss|ß)entemperatur)$'
+    dhw_temp: 'sensor\..*(dhw_storage_temperature|hot_water_storage_temperature|ww_speichertemperatur)$'
+    dhw_target: 'number\..*_(ww_temperatur|dhw_temperature)$'
+    gas_today: 'sensor\..*(heating_gas_consumption_today|dhw_gas_consumption_today|hot_water_gas_consumption_today|gasverbrauch.*heute)$'
+    power_today: 'sensor\..*(power_consumption_today|stromverbrauch_heute)$'
+    modulation: 'sensor\..*(burner_modulation|brennermodulation)$'
+    burner: 'binary_sensor\..*(burner|brenner)(_\d+)?$'
+    burner_starts: 'sensor\..*(burner_starts|brennerstarts)'
+    burner_hours: 'sensor\..*(burner_hours|brennerbetriebsstunden)'
+    pressure: 'sensor\..*(supply_pressure|anlagendruck|wasserdruck|heating_pressure)'   # liefert die Vitodens (09.12.) NICHT
+    error: '(binary_sensor|sensor)\..*(vicare|vitodens|vscot).*(error|fehler|st(oe|ö)rung|problem)'
+  climate: 'climate\..*'            # Betriebsart/Soll (erster Heizkreis)
+  water_heater: 'water_heater\..*'
+  pressure_target_bar: 1.8          # Sollwert nach Nachfüllen. TODO am Manometer ablesen (Fußbodenheizung meist 1,5–2,0)
+  pressure_warn_bar: 1.2            # darunter gelb
+  pressure_alarm_bar: 0.8           # darunter rot + Push
+  pressure_high_bar: 2.5
+  stale_min: 30                     # so lange dürfen die Cloud-Werte fehlen, bevor es einen Hinweis gibt
+  gas_kwh_per_m3: 10.3              # nur falls ViCare m³ liefert (Brennwert × Zustandszahl, Abrechnung Gasversorger)
+
+# Push aufs Handy über Home Assistant (App "Home Assistant" auf dem iPhone). Im WLAN mit "Lokaler Push" ohne Internet.
+notify:
+  enabled: true
+  services: []                      # leer = automatisch alle Handys mit HA-App (notify.mobile_app_*); sonst Liste
+  min_level: gelb                   # rot und gelb pushen, Hinweise (info) nur auf dem Dashboard
+  critical: true                    # rot als "kritischer Hinweis" (kommt auch bei Stumm/Fokus)
+  repeat_min: 15                    # gleiche Meldung höchstens alle 15 min (flatternde Codes)
+  open_url: http://192.168.178.63/

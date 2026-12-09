@@ -18,6 +18,7 @@ import pymysql
 import yaml
 
 import mqtt
+import notify
 import sources
 import tsdb
 
@@ -43,21 +44,29 @@ def migrate(conn):
         cur.execute("ALTER TABLE latest MODIFY grp VARCHAR(64) NULL")  # alte Installationen: war 32
 
 
+PUSH = notify.Notifier()
+
+
 def sync_events(conn, name, active):
-    """Vergleicht aktive Codes mit offenen Ereignissen: neue eintragen, behobene schliessen."""
+    """Vergleicht aktive Codes mit offenen Ereignissen: neue eintragen, behobene schliessen, beides pushen."""
     with conn.cursor() as cur:
-        cur.execute("SELECT id, code FROM events WHERE source=%s AND ended IS NULL", (name,))
-        open_ = {code: i for i, code in cur.fetchall()}
+        cur.execute("SELECT id, code, level, text FROM events WHERE source=%s AND ended IS NULL", (name,))
+        rows = cur.fetchall()
+        open_ = {code: i for i, code, _, _ in rows}
+        info = {code: (lv, tx) for _, code, lv, tx in rows}
         now = datetime.now()
         for code, (level, text, todo) in active.items():
             if code not in open_:
                 log.warning("Ereignis %s: %s", name, text)
                 cur.execute("INSERT INTO events (source, code, level, text, todo, started) VALUES (%s,%s,%s,%s,%s,%s)",
-                            (name, code, level, text, todo, now))
+                            (name, code, level, text[:255], (todo or "")[:255], now))
+                PUSH.event(name, code, level, text, todo)
         for code, i in open_.items():
             if code not in active:
                 log.info("Ereignis beendet %s: %s", name, code)
                 cur.execute("UPDATE events SET ended=%s WHERE id=%s", (now, i))
+                lv, tx = info[code]
+                PUSH.event(name, code, lv, tx, None, ended=True)
 
 
 def series_worker(name, src, interval):
