@@ -32,6 +32,22 @@ class Notifier:
     def __init__(self):
         self.token = os.environ.get("HA_TOKEN", "")
         self.sent = {}       # code -> Zeitpunkt der letzten Meldung (gegen Flattern)
+        self.auto = (0, [])  # automatisch gefundene Handys (notify.mobile_app_*), 10 min gemerkt
+
+    def _services(self, c):
+        """Eingetragene Dienste, sonst alle Handys mit der HA-App (notify.mobile_app_*)."""
+        if c.get("services"):
+            return c["services"]
+        t, svcs = self.auto
+        if time.time() - t > 600:
+            try:
+                r = requests.get(f"{HA_URL}/api/services", timeout=8, headers={"Authorization": f"Bearer {self.token}"})
+                r.raise_for_status()
+                svcs = [n for d in r.json() if d["domain"] == "notify" for n in d["services"] if n.startswith("mobile_app_")]
+                self.auto = (time.time(), svcs)
+            except Exception as e:
+                log.warning("Handys in HA nicht abrufbar: %s", e)
+        return svcs
 
     def _call(self, service, data):
         r = requests.post(f"{HA_URL}/api/services/{service.replace('.', '/', 1)}", timeout=8, json=data,
@@ -57,7 +73,7 @@ class Notifier:
         title = ("✅ Behoben: " if ended else "⛔ " if level == "rot" else "⚠️ ") + text
         msg = "" if ended else (todo or "")
         critical = (not ended) and level == "rot" and c.get("critical", True)
-        for svc in c.get("services") or []:
+        for svc in self._services(c):
             data = {"title": title[:120], "message": msg or " ",
                     "data": {"url": c.get("open_url", "http://192.168.178.63/"), "tag": f"{source}-{code}",
                              "group": "keller"}}

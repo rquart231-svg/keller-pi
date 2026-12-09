@@ -101,7 +101,7 @@ heating:
 # Push aufs Handy über Home Assistant (App "Home Assistant" auf dem iPhone). Im WLAN mit "Lokaler Push" ohne Internet.
 notify:
   enabled: true
-  services: []                      # z. B. mobile_app_iphone_von_rene (HA: Entwicklerwerkzeuge → Aktionen → notify.)
+  services: []                      # leer = automatisch alle Handys mit HA-App (notify.mobile_app_*); sonst Liste
   min_level: gelb                   # rot und gelb pushen, Hinweise (info) nur auf dem Dashboard
   critical: true                    # rot als "kritischer Hinweis" (kommt auch bei Stumm/Fokus)
   repeat_min: 15                    # gleiche Meldung höchstens alle 15 min (flatternde Codes)
