@@ -46,7 +46,17 @@ def reserve_for(month):
 
 # --------------------------------------------------------------------------- Daten
 def spot_slots(start, end):
-    """Boersenpreis ct/kWh je Viertelstunde {slot_ts: ct}. Stundenwerte (vor 10/2025) auf 4 Slots verteilt."""
+    """Boersenpreis ct/kWh je Viertelstunde {slot_ts: ct}, in 28-Tage-Stuecken abgefragt
+    (VictoriaMetrics erlaubt max. 30.000 Punkte je Abfrage). Stundenwerte auf 4 Slots verteilt."""
+    out, a = {}, int(start)
+    while a < end:
+        b = min(int(end), a + 28 * 86400)
+        out.update(_spot_chunk(a, b))
+        a = b
+    return out
+
+
+def _spot_chunk(start, end):
     out = {}
     try:
         r = requests.get("https://api.energy-charts.info/price", timeout=60, params={
@@ -59,12 +69,15 @@ def spot_slots(start, end):
             if p is None:
                 continue
             step = (ts[k + 1] - t) if k + 1 < len(ts) else 900
-            for q in range(0, max(900, step), 900):
+            for q in range(0, max(900, min(step, 3600)), 900):
                 out[int(t + q)] = p / 10
     except Exception:
         pass
     if not out:
-        out = energy.day_slots(start, end)
+        try:
+            out = energy.day_slots(start, end)
+        except Exception:
+            out = {}
     return {t: v for t, v in out.items() if start <= t < end}
 
 
