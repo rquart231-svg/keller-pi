@@ -368,12 +368,12 @@ function drawF(list){return list.filter(Boolean).sort((a,b)=>b.dp-a.dp).map(f=>{
   for(const w of f.opt.band||[])o+=poly(pp(w),shade(COL.plinth,f.n));
   if(f.opt.eave)o+=poly(pp(f.opt.eave),"#000",'opacity=".22"');
   if(f.opt.frost&&FROST)o+=`<polygon class="frost" points="${f.pr.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="#eef6ff"/>`;   // Schatten unter dem Dachüberstand
-  for(const w of f.opt.win||[]){const q=pp(w),sw=Math.max(.8,Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/9);   // helle Fensterfasche, Rollladen dunkelgrün
+  for(const w of f.opt.win||[]){const q=pp(w),ppm=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1])/Math.max(.1,Math.abs(w[3][2]-w[0][2])),sw=Math.max(.6,ppm*.07);   // Rahmen überall gleich: 7 cm (bzw. Flügelsprosse 5 cm) in echter Größe   // helle Fensterfasche, Rollladen dunkelgrün
     const lit=WINGLOW>0&&(((WINIX++*.618)%1)<WINGLOW||w.adv&&CAL.adv>0);
-    o+=poly(q,"#eeeae2")+poly(q,lit?"#ffcf6e":"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(1)}" stroke-linejoin="round"${lit?' filter="url(#wglow)"':""}`);
+    o+=poly(q,"#eeeae2")+poly(q,lit?"#ffcf6e":"#3c4a42",`stroke="#eeeae2" stroke-width="${sw.toFixed(2)}" stroke-linejoin="round"${lit?' filter="url(#wglow)"':""}`);
     if(w.adv)o+=candles(q);
     for(let k=1;k<(w.n||1);k++){const t=k/w.n,L=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],a=L(q[0],q[1]),b=L(q[3],q[2]);   // Flügelteilung
-      o+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="#eeeae2" stroke-width="${(sw*.7).toFixed(1)}"/>`}}
+      o+=`<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="#eeeae2" stroke-width="${(sw*.7).toFixed(2)}"/>`}}
   return o}).join("")}
 const qx=(x,v0,v1,z0,z1)=>[[x,v0,z0],[x,v1,z0],[x,v1,z1],[x,v0,z1]];   // Rechteck in Wand x = const
 const qv=(v,x0,x1,z0,z1)=>[[x0,v,z0],[x1,v,z0],[x1,v,z1],[x0,v,z1]];   // Rechteck in Wand v = const
