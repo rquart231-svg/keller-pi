@@ -407,8 +407,8 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   const px1=P.x+P.w,pv0=P.v,pv1=P.v+P.d,pw=box(P.x,pv0,px1,pv1,0,.1,[168,166,160]);
   // Dach: Nordfläche, Dach 2 über dem Büro, schmaler Überstand über der Terrasse, Windfang-Dach
   const RC=COL.roof,E='url(#slate)',r=[],th=R.th,pr0=pv0-.1,pr1=pv1+.1,px2=px1+.1;
-  r.push(F3([[xa,rv,zr(rv)],[xb,rv,zr(rv)],[xb,vN2,zr(vN2)],[xa,vN2,zr(vN2)]],[0,tN,1],RC,{frost:1}));
-  r.push(F3([[xb,pr0,zr(pr0)],[px2,pr0,zr(pr0)],[px2,pr1,zr(pr1)],[xb,pr1,zr(pr1)]],[0,tN,1],RC,{frost:1}));
+  // Nordfläche und Vordach über dem Windfang als EINE Fläche: gleiche Neigung, nahtlos, besandete Bitumenbahn (Nutzer 09.12.)
+  r.push(F3([[xa,rv,zr(rv)],[xb,rv,zr(rv)],[xb,pr0,zr(pr0)],[px2,pr0,zr(pr0)],[px2,pr1,zr(pr1)],[xb,pr1,zr(pr1)],[xb,vN2,zr(vN2)],[xa,vN2,zr(vN2)]],[0,tN,1],RC,{frost:1}));
   r.push(F3([[xa,vS2,zr(vS2)],[xd,vS2,zr(vS2)],[xd,rv,zr(rv)],[xa,rv,zr(rv)]],[0,-tS,1],RC,{frost:1}));
   r.push(F3([[xd,vT,zr(vT)],[xb,vT,zr(vT)],[xb,rv,zr(rv)],[xd,rv,zr(rv)]],[0,-tS,1],RC,{frost:1}));
   const band=(pts,n)=>r.push(F3([...pts.map(p=>[p[0],p[1],zr(p[1])-th]),...pts.slice().reverse().map(p=>[p[0],p[1],zr(p[1])])],n,E));
