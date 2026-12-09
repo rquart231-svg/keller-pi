@@ -31,7 +31,8 @@
     const W = 480, H = 96, n = s.length, bw = W / n;
     const pmax = Math.max(...s.map(x => x.buy)), pmin = Math.min(...s.map(x => x.buy));
     const pvmax = Math.max(0.05, ...s.map(x => Math.max(x.pv, x.load)));
-    const y = v => H - 14 - (v - Math.min(0, pmin)) / (pmax - Math.min(0, pmin) || 1) * (H - 30);
+    const lo = Math.floor(pmin) - 1, hi = Math.ceil(pmax) + 1;   // Achse wie bei Preis-Apps: von knapp unter Min bis über Max
+    const y = v => H - 14 - (v - lo) / (hi - lo || 1) * (H - 30);
     let g = "";
     s.forEach((x, i) => {   // Preisbalken, Farbe nach Modus
       const col = COL[x.mode] || "var(--dim)", yy = y(x.buy);
@@ -44,7 +45,7 @@
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Plan">${ticks}${g}
       <polyline points="${pv}" fill="none" stroke="var(--pv)" stroke-width="1.6"/>
       <polyline points="${soc}" fill="none" stroke="var(--bat)" stroke-width="2"/>
-      <text x="2" y="9" font-size="9" fill="var(--dim)">Balken: Endpreis ${n1(pmin)}–${n1(pmax)} ct · <tspan fill="var(--bat)">Akku %</tspan> · <tspan fill="var(--pv)">PV-Prognose</tspan></text></svg>`;
+      <text x="2" y="9" font-size="9" fill="var(--dim)">Balken: Endpreis ${n1(pmin)}–${n1(pmax)} ct (Achse ab ${lo} ct) · <tspan fill="var(--bat)">Akku %</tspan> · <tspan fill="var(--pv)">PV-Prognose</tspan></text></svg>`;
   }
 
   function wrProgram() {   // aktuell gültiges Zeitfenster-SOC am WR (nur angezeigt)
