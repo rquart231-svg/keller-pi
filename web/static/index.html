@@ -86,6 +86,7 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
 .scene{position:relative}.waste{position:absolute;z-index:5;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:14px 14px;font-size:16px;background:var(--card);border:2px solid var(--yellow);box-shadow:0 8px 30px #0006}
 .waste.morgen{animation:wpulse 2.4s ease-in-out infinite}@keyframes wpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--yellow) 25%,transparent)}}
+.wcard .wrow{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13.5px}.wcard .wrow span{flex:1}.wcard .wrow b{font-variant-numeric:tabular-nums}.wcard svg{width:18px;height:18px;flex:none}
 .waste svg{flex:none}.scene .waste svg{width:34px;height:34px;min-height:0}.scene .waste .wx-x{flex:none}.waste>span{flex:1}.wx-x{all:unset;cursor:pointer;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:var(--card2);border:1px solid var(--line)}.wx-x:focus-visible{outline:2px solid var(--load)}.wnext{display:inline-flex;align-items:center;gap:3px}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
@@ -535,38 +536,43 @@ function tag(x,y,label,val,go,dx=0){ // kleines Wertekärtchen mit Zeiger auf da
   return`<g class="pill" data-go="${go}"><path d="M${x.toFixed(1)} ${y.toFixed(1)} L${(tx+w/2).toFixed(1)} ${(ty+32).toFixed(1)}" stroke="var(--text)" stroke-opacity=".45" stroke-width="1"/>
    <rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${w.toFixed(1)}" height="32" rx="10"/><text class="t" x="${(tx+8).toFixed(1)}" y="${(ty+12).toFixed(1)}">${esc(label)}</text>
    <text x="${(tx+8).toFixed(1)}" y="${(ty+27).toFixed(1)}" class="v" style="font-size:13.5px">${esc(val)}</text></g>`}
-// Energiefluss im Bild (Vorbild: Power-Flow-Karten von Tesla/Home Assistant): Linien vom Wechselrichter im
-// Keller zu den Dächern, zum Akku, zum Netzanschluss und ins Haus. Dicke ~ Leistung, Punkte laufen in Flussrichtung.
+// Energiefluss im Bild: jede Linie beginnt sichtbar an ihrer Quelle (Ring am Dach, Netzmast, Haus) und läuft auf
+// einem eigenen Anschluss in den Wechselrichter. Anschlüsse nach Richtung sortiert und gespreizt, daher keine
+// Überkreuzung am WR. Helle Kontur unter jeder Linie, Dicke ~ Leistung, Punkte laufen in Flussrichtung.
 function sceneFlows(f,S,K){
   const CP=cellarParts(K),w=CP.wr,b3=CP.bat[3],inv=V((w.x0+w.x1)/2,(w.v0+w.v1)/2,KZ((w.v0+w.v1)/2,w.z1)),bat=V((b3.x0+b3.x1)/2,b3.v1,KZ(b3.v1,b3.z1)),cp=S.carport,r=S.roof2;
-  const cpP=V(cp.x+cp.w/2,cp.v+cp.d*.8,cp.h+.1),ofP=V(r.x+r.w/2,r.v+r.d*.6,4.1),meter=V(15.0,-0.3,1.0),haus=V(15.5,33,1.6);
-  const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1);
-  const line=(a,b,bend,w,col,dir,label)=>{if(Math.abs(w)<15&&!label)return"";
-    const m=[(a[0]+b[0])/2+bend[0],(a[1]+b[1])/2+bend[1]],d=`M${P(a)} Q${P(m)} ${P(b)}`,on=Math.abs(w)>=15;
-    const sw=on?Math.max(2.5,Math.min(9,2+Math.sqrt(Math.abs(w))/7)):1.5;
-    let o=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${(sw+3).toFixed(1)}" stroke-opacity="${on?.22:.08}" stroke-linecap="round"/>`;
-    if(on)o+=`<path class="flowp ${dir<0?"rev":""}" d="${d}" stroke="${col}" stroke-width="${(sw*.7).toFixed(1)}" style="stroke-dasharray:${(sw*.7).toFixed(1)} ${(sw*2.2).toFixed(1)};animation-duration:${(1.6-Math.min(1,Math.abs(w)/5000)).toFixed(2)}s"/>`;
-    if(on&&label){const q=[(a[0]+2*m[0]+b[0])/4,(a[1]+2*m[1]+b[1])/4],t=kw(Math.abs(w)),bw=t.length*6.6+12;
-      o+=`<rect x="${(q[0]-bw/2).toFixed(1)}" y="${(q[1]-8.5).toFixed(1)}" width="${bw.toFixed(1)}" height="17" rx="8.5" fill="var(--card)" stroke="${col}" stroke-width="1.3"/><text x="${q[0].toFixed(1)}" y="${(q[1]+4).toFixed(1)}" text-anchor="middle" class="fl">${t}</text>`}
-    return o};
-  let o="";
-  o+=line(cpP,inv,[-45,-5],f.pv1||0,"var(--pv)",1);
-  o+=line(ofP,inv,[40,-10],f.pv2||0,"#f0b94a",1);
-  const off=(q,dx,dy)=>[q[0]+dx,q[1]+dy],netzN=off(meter,-95,6),hausN=off(haus,-30,-30),akkuN=off(bat,-55,45),wrN=off(inv,72,34);
-  o+=line(netzN,inv,[-30,30],f.grid||0,"var(--grid)",(f.grid||0)>=0?1:-1);
-  o+=line(inv,hausN,[-10,-25],f.load||0,"var(--load)",1);
-  o+=line(inv,bat,[0,-14],f.battery||0,"var(--bat)",(f.battery||0)<0?1:-1);   // WR <-> Speicher direkt im Keller
-  o+=line(inv,wrN,[0,0],Math.max(16,f.loss||0),"var(--loss)",1);
+  const cpA=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.15),ofA=V(r.x+r.w/2,r.v+r.d/2,r.zN-.1),hausA=V(S.house.x+S.house.w*.12,S.house.v+S.house.d*.7,zRoof(S.house.v+S.house.d*.7)+.05);
+  const mast={x:20.3,v:31.5},mT=V(mast.x,mast.v,6.2),mB=V(mast.x,mast.v,0),gridA=V(mast.x,mast.v,5.9);
+  const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1),N=x=>x.toFixed(1);
+  // Netz: Anschlussmast an der Ostseite neben dem Eingang (Seite Nr. 5), schematisch
+  let o=`<g class="mast"><path d="M${P(mB)} L${P(mT)}" stroke="#6e5034" stroke-width="2.4"/><path d="M${N(mT[0]-7)} ${N(mT[1]+4)} h14" stroke="#555" stroke-width="1.6"/>
+   <path d="M${P(gridA)} Q${N(gridA[0]-40)} ${N(gridA[1]+6)} ${N(gridA[0]-80)} ${N(gridA[1]-4)}" stroke="#555" stroke-width=".8" fill="none" opacity=".6"/></g>`;
+  const fl=[{k:"pv1",a:cpA,wt:f.pv1||0,col:"var(--pv)",dir:1},{k:"pv2",a:ofA,wt:f.pv2||0,col:"#f0b94a",dir:1},
+    {k:"grid",a:gridA,wt:f.grid||0,col:"var(--grid)",dir:(f.grid||0)>=0?1:-1},{k:"load",a:hausA,wt:f.load||0,col:"var(--load)",dir:-1}];
+  // Anschlusswinkel am WR: Richtung zur Quelle, sortiert, mindestens 30° Abstand
+  const on=fl.filter(x=>Math.abs(x.wt)>=15);on.forEach(x=>x.ang=Math.atan2(x.a[1]-inv[1],x.a[0]-inv[0]));on.sort((p,q)=>p.ang-q.ang);
+  const gap=30*RAD;for(let i=1;i<on.length;i++)if(on[i].ang-on[i-1].ang<gap)on[i].ang=on[i-1].ang+gap;
+  if(on.length>1){const sh=(on[on.length-1].ang-on[0].ang-(Math.atan2(on[on.length-1].a[1]-inv[1],on[on.length-1].a[0]-inv[0])-Math.atan2(on[0].a[1]-inv[1],on[0].a[0]-inv[0])))/2;on.forEach(x=>x.ang-=sh)}
+  const sw=wt=>Math.max(2.5,Math.min(8,2+Math.sqrt(Math.abs(wt))/8));
+  for(const x of on){const s=sw(x.wt),u=[Math.cos(x.ang),Math.sin(x.ang)],e=[inv[0]+u[0]*7,inv[1]+u[1]*7],dist=Math.hypot(x.a[0]-inv[0],x.a[1]-inv[1]),k=Math.min(55,dist*.4),c2=[inv[0]+u[0]*k,inv[1]+u[1]*k],
+      c1=[x.a[0],x.a[1]+Math.min(60,dist*.3)*Math.sign(inv[1]-x.a[1]||1)],d=x.dir>0?`M${P(x.a)} C${P(c1)} ${P(c2)} ${P(e)}`:`M${P(e)} C${P(c2)} ${P(c1)} ${P(x.a)}`;
+    o+=`<path d="${d}" fill="none" stroke="var(--card)" stroke-width="${N(s+4)}" stroke-opacity=".85" stroke-linecap="round"/>`+
+      `<path d="${d}" fill="none" stroke="${x.col}" stroke-width="${N(s)}" stroke-opacity=".35" stroke-linecap="round"/>`+
+      `<path class="flowp" d="${d}" stroke="${x.col}" stroke-width="${N(s)}" style="stroke-dasharray:${N(s*.8)} ${N(s*2.4)};animation-duration:${(1.6-Math.min(1,Math.abs(x.wt)/5000)).toFixed(2)}s"/>`+
+      `<circle cx="${N(x.a[0])}" cy="${N(x.a[1])}" r="${N(s/2+3)}" fill="var(--card)" stroke="${x.col}" stroke-width="2"/>`}
+  // Akku direkt neben dem WR, kurze Verbindung
+  if(Math.abs(f.battery||0)>=15){const s=sw(f.battery),d=`M${P(inv)} L${P(bat)}`;o+=`<path d="${d}" stroke="var(--card)" stroke-width="${N(s+4)}" stroke-linecap="round"/><path class="flowp ${(f.battery||0)<0?"":"rev"}" d="${d}" stroke="var(--bat)" stroke-width="${N(s)}" style="stroke-dasharray:${N(s*.8)} ${N(s*2.4)}"/>`}
+  o+=`<circle cx="${N(inv[0])}" cy="${N(inv[1])}" r="6" fill="var(--card)" stroke="var(--text)" stroke-width="1.5"/>`;
   // Knoten
-  const node=(q,icon,label,val,col,go,dx=0,dy=0)=>{const w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30),x=Math.max(w/2+4,Math.min(CAM.W-4-w/2,q[0]+dx)),y=q[1]+dy;
-    return`<g class="pill" data-go="${go}"><rect x="${(x-w/2).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${w.toFixed(1)}" height="30" rx="15" style="stroke:${col};stroke-width:1.5"/>
+  const node=(q,icon,label,val,col,go,dx=0,dy=0,lead=false)=>{const w=Math.max(58,label.length*5.6+30,String(val).length*7.6+30),x=Math.max(w/2+4,Math.min(CAM.W-4-w/2,q[0]+dx)),y=q[1]+dy;
+    return`<g class="pill" data-go="${go}">${lead?`<path d="M${P(q)} L${N(x)} ${N(y)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2"/>`:""}<rect x="${(x-w/2).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${w.toFixed(1)}" height="30" rx="15" style="stroke:${col};stroke-width:1.5"/>
      <text x="${(x-w/2+9).toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="13">${icon}</text><text class="t" x="${(x-w/2+27).toFixed(1)}" y="${(y-3).toFixed(1)}">${label}</text>
      <text class="v" x="${(x-w/2+27).toFixed(1)}" y="${(y+11).toFixed(1)}" style="font-size:12.5px">${val}</text></g>`};
   const bl=(f.battery||0)<-50?"lädt":(f.battery||0)>50?"entlädt":(f.soc!=null&&f.soc<=21?"Reserve":"Ruhe"),gl=(f.grid||0)>15?"Bezug":(f.grid||0)<-15?"Einspeisung":"Netz";
-  o+=node(meter,"🔌",gl,kw(Math.abs(f.grid||0)),"var(--grid)","netz",-95,6);
-  o+=node(haus,"🏠","Haus",kw(f.load),"var(--load)","haus",-30,-30);
-  o+=node(bat,"🔋",`Akku ${fmt(f.soc)} % · ${bl}`,kw(Math.abs(f.battery||0)),"var(--bat)","akku",-55,45);
-  o+=node(inv,"⚡","WR selbst",kw(f.loss),"var(--loss)","wr",72,34);
+  o+=node(mT,"🔌",gl,kw(Math.abs(f.grid||0)),"var(--grid)","netz",0,-24);
+  o+=node(hausA,"🏠","Haus",kw(f.load),"var(--load)","haus",40,42,true);
+  o+=node(bat,"🔋",`Akku ${fmt(f.soc)} % · ${bl}`,kw(Math.abs(f.battery||0)),"var(--bat)","akku",-130,48,true);
+  o+=node(inv,"⚡","WR selbst",kw(f.loss),"var(--loss)","wr",78,30,true);
   return o}
 /* ---------- Lebendiges Haus: Wetter, Wolkenschatten, Schnee, Fenster, Akku-Säule, Herzschlag, grüne Stunde, Rekord, Zeitraffer, ISS ---------- */
 let WASTE=null;
@@ -608,6 +614,9 @@ function binIcon(col,s=26){return`<svg width="${s}" height="${s}" viewBox="0 0 2
 function wasteBanner(){const w=wasteDue();if(!w)return"";const names=w.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]);
   const txt=w.when=="morgen"?`Heute Abend rausstellen: <b>${names.join(" + ")}</b>`:`Heute wird abgeholt: <b>${names.join(" + ")}</b>`;
   return`<div class="waste ${w.when}">${w.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],30)).join("")}<span>${txt}<span class="small"> · ${w.when=="morgen"?"Abholung morgen früh":"falls noch nicht draußen: jetzt"}</span></span><button class="wx-x" aria-label="Erledigt, Hinweis ausblenden" onclick="wasteAck('${w.key}')">✕</button></div>`}
+function wasteCard(){const L=WASTE&&WASTE.dates;if(!L||!L.length)return"";const days=[...new Set(L.map(x=>x.day))].slice(0,3),td=isoDay(new Date()),tm=isoDay(new Date(Date.now()+864e5));
+  return`<div class="card wcard"><h2>Müllabfuhr <span class="muted small">BDG</span></h2>${days.map(d=>{const b=L.filter(x=>x.day==d),dt=new Date(d+"T12:00:00");
+    return`<div class="wrow">${b.map(x=>binIcon((BIN[x.kind]||BIN.sonst)[1],18)).join("")}<span>${b.map(x=>(BIN[x.kind]||BIN.sonst)[0]).join(", ")}</span><b>${d==td?"heute":d==tm?"morgen":dt.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})}</b></div>`}).join("")}</div>`}
 function wasteFoot(){const n=wasteNext();if(!n)return"";const d=new Date(n.day+"T12:00:00");
   return`<span class="wnext">${n.bins.map(b=>binIcon((BIN[b.kind]||BIN.sonst)[1],15)).join("")} ${d.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})} ${n.bins.map(b=>(BIN[b.kind]||BIN.sonst)[0]).join(", ")}</span>`}
 function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
@@ -816,7 +825,7 @@ function sceneSVG(f){
   s+=cellarSVG(K,soc,f,W,H);
   s+=sceneFlows(f,S,K);
   // Werte an den Dächern
-  {const cp=S.carport,a=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.4),r=S.roof2,b=V(r.x+r.w/2,r.v+r.d/2,r.zN);
+  {const cp=S.carport,a=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.15),r=S.roof2,b=V(r.x+r.w/2,r.v+r.d/2,r.zN-.1);
    s+=tag(a[0],a[1],"S1+S2",kw(f.pv1),"pv",-55)+tag(b[0],b[1],"S3",kw(f.pv2),"pv",70)}
   // Sonne und Mond (gleiche Projektion wie das Haus)
   const mp=moonPos(now),ph=moonPhase(now);
@@ -1090,9 +1099,9 @@ function renderHome(){
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
   morph($("#v-home"),`${warnBlock(s.warnings)}
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
-    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span><span>${wasteFoot()}</span><span></span></div>${sceneInfo()}</div>
+    <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
-  ${wxCard()}</div></div>
+  ${wxCard()}${wasteCard()}</div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
