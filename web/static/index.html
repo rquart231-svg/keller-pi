@@ -82,6 +82,7 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .fw{fill:none;opacity:0;animation:fw 2.8s ease-out infinite}@keyframes fw{0%{transform:scale(.1);opacity:1}60%{opacity:.9}100%{transform:scale(1.4);opacity:0}}
 .tw{animation:tw 2s ease-in-out infinite}@keyframes tw{50%{opacity:.45}}
 .scene-info{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 14px 12px;font-size:12.5px;color:var(--dim)}
+.cloud{animation:cloudmove linear infinite}@keyframes cloudmove{from{transform:translateX(0)}to{transform:translateX(var(--cw))}}
 .frost{opacity:.28;animation:frost 3s ease-in-out infinite}@keyframes frost{50%{opacity:.42}}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
 .scene{position:relative}.waste{position:absolute;z-index:5;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:14px 14px;font-size:16px;background:var(--card);border:2px solid var(--yellow);box-shadow:0 8px 30px #0006}
@@ -102,11 +103,14 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 /* Breite Bildschirme (PC, Fernseher, iPad quer): Bild links groß, Energiefluss und Wetter rechts */
 @media (min-width:1000px) and (orientation:landscape){
   main{max-width:min(1900px,96vw)}
-  .hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30vw,520px);gap:14px;align-items:start;margin-bottom:12px}
-  .hero>.card,.side>.card{margin-bottom:0;min-width:0}.side{display:grid;gap:14px;min-width:0}
+  /* Masonry: Hausbild über 2 (ab 1700 px 3) Spalten, alle übrigen Kästen füllen daneben und darunter auf; Zeilenhöhe 4 px, Spannweite per JS */
+  .hero{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));grid-auto-rows:4px;grid-auto-flow:row dense;column-gap:14px;row-gap:0;align-items:start}
+  .hero>*,.hero .side>*,.hero .duo>*{margin:0 0 14px!important;min-width:0;align-self:start}.hero .side,.hero .duo{display:contents}
+  .hero>.scene{grid-column:span 2}.hero>.tiles{grid-column:span 2}
   .scene svg{height:calc(100vh - 190px);min-height:420px;width:100%}
   main .tiles{grid-template-columns:repeat(4,1fr)}
 }
+@media (min-width:1700px) and (orientation:landscape){.hero>.scene{grid-column:span 3}}
 @media (prefers-reduced-motion:reduce){.flowp{animation:none;stroke-dasharray:none}.rain,.snow,.beat,.frost,.batcol{animation:none}}
 .scene-foot{display:flex;justify-content:space-between;gap:8px;padding:8px 14px 12px;font-size:12.5px;color:var(--dim);flex-wrap:wrap}
 .scene-foot b{color:var(--text);font-variant-numeric:tabular-nums}
@@ -801,6 +805,17 @@ function fitPills(root){if(!root)return;for(const g of root.querySelectorAll(".p
   const x=+r.getAttribute("x"),w=+r.getAttribute("width");if(mx<=-1e9)continue;const nw=Math.max(44,mx+11-x);r.setAttribute("width",nw.toFixed(1));
   const ln=g.querySelector("path");if(ln&&!g.querySelector("text[font-size]")){const d=ln.getAttribute("d").split(" L")[0];const y2=+r.getAttribute("y")+32;ln.setAttribute("d",`${d} L${(x+nw/2).toFixed(1)} ${y2.toFixed(1)}`)}}}
 function bindScene(){const sc=document.querySelector(".scene");if(!sc)return;fitPills(sc);}   // Zeitraffer nur über den ▶-Knopf (Nutzer: Zoomen/Wischen darf ihn nicht starten)
+// Wolken: Haufenwolken aus überlagerten Bällen (Schattenseite unten, Lichtseite oben), weich gezeichnet mit großem
+// Filterbereich (nichts abgeschnitten), ziehen langsam nach Osten→Westen über das Bild; bei starker Bedeckung zusätzlich ein Schleier.
+function cloudsSVG(W,hy,clouds,dusk){const n=Math.round(2+clouds*7),sc=Math.max(.7,Math.min(1.6,W/700)),hi=dusk?"#ffe3c4":"#ffffff",lo=dusk?"#c9a9a0":"#c3ccd6";
+  const P=[[-34,4,15],[-18,-8,20],[2,-15,24],[22,-7,20],[38,3,14],[-48,9,10],[50,9,10],[0,6,22],[-22,8,16],[24,8,16]];
+  let o=`<defs><filter id="cloudf" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="${(1.6*sc).toFixed(1)}"/></filter></defs>`;
+  if(clouds>.75)o+=`<rect width="${W}" height="${hy}" fill="${dusk?"#b9a6a0":"#c9d1d8"}" opacity="${((clouds-.75)*1.6).toFixed(2)}"/>`;
+  for(let i=0;i<n;i++){const k=(.75+((i*37)%50)/100)*sc,y=24+((i*53)%Math.max(40,hy-90)),dur=Math.round(260+(i*71)%220),x0=(i*.618+.2)%1;
+    const puff=(dy,col,shrink)=>P.map(([px,py,r])=>`<circle cx="${(px*k).toFixed(1)}" cy="${(py*k+dy).toFixed(1)}" r="${(r*k*shrink).toFixed(1)}" fill="${col}"/>`).join("");
+    o+=`<g class="cloud" style="animation-duration:${dur}s;animation-delay:-${(x0*dur).toFixed(0)}s;--cw:${(W+260*sc).toFixed(0)}px" opacity="${(.72+clouds*.25).toFixed(2)}">
+      <g transform="translate(${(-130*sc).toFixed(0)} ${y})" filter="url(#cloudf)">${puff(5*k,lo,1)}${puff(0,hi,.9)}</g></g>`}
+  return o}
 function sceneSVG(f){
   const now=SIMT||new Date(),sun=sunPos(now,SITE.lat,SITE.lon),S=SITE;const SW=sceneW();CAM=makeCam({W:SW});SKYCAM=makeCam({sky:true,night:sun.el<-6,W:SW});const c=CAM,H=c.H,W=c.W;
   const clouds=(WX&&WX.now&&WX.now.clouds!=null)?WX.now.clouds/100:0.3;
@@ -827,8 +842,7 @@ function sceneSVG(f){
    if(q.length>1)s+=`<path d="${q.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join("")}" fill="none" stroke="#ffd25a" stroke-width="1.4" stroke-dasharray="3 4" opacity="${night?.35:.8}"/>`;
    for(const [t,a] of [[sd.rise,"↑"],[sd.set,"↓"]])if(t){const p=sunPos(t,SITE.lat,SITE.lon),q2=dirPJ(p.az,0);if(q2)s+=`<text class="lab sky" x="${q2[0].toFixed(1)}" y="${(hy-5).toFixed(1)}" text-anchor="middle">${a} ${tm(t)}</text>`}}
   // Wolken (nach DWD-Bedeckung)
-  if(!night&&clouds>.3)for(let i=0;i<Math.round(clouds*7);i++){const x=(i*131+40)%W,y=18+(i*37)%Math.max(30,hy-60);
-    s+=`<ellipse cx="${x}" cy="${y}" rx="${42+(i*17)%30}" ry="${11+(i*7)%6}" fill="#fff" opacity="${(.25+clouds*.4).toFixed(2)}" filter="url(#blur)"/>`}
+  if(!night&&clouds>.15)s+=cloudsSVG(W,hy,clouds,dusk);
   // Boden bis zum Horizont, ferne Baumreihe, Himmelsrichtungen
   s+=`<rect y="${hy}" width="${W}" height="${H-hy}" fill="url(#gnd)"/>`;
   {let d=`M0 ${hy}`;for(let x=0;x<=W;x+=8)d+=` L${x} ${(hy-2-((x*37)%13)/2.6).toFixed(1)}`;s+=`<path d="${d} L${W} ${hy} Z" fill="${night?"#0f1a12":"#6f8f5c"}" opacity=".8"/>`}
@@ -1144,7 +1158,7 @@ function renderHome(){
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
-  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-plan" class="card" data-ext hidden></div></div></div>
+  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-plan" class="card" data-ext hidden></div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
@@ -1157,9 +1171,17 @@ function renderHome(){
     <div class="bar"><span style="width:${100*(t.pv_energy_today||0)/tot}%;background:var(--pv)"></span><span style="width:${100*(t.bat_discharge_today||0)/tot}%;background:var(--bat)"></span><span style="width:${100*(t.import_today||0)/tot}%;background:var(--grid)"></span></div>
     <div class="legend"><span><i class="sw" style="background:var(--pv)"></i>Solar ${fmt(t.pv_energy_today,1)} kWh</span><span><i class="sw" style="background:var(--bat)"></i>Akku ${fmt(t.bat_discharge_today,1)} kWh</span><span><i class="sw" style="background:var(--grid)"></i>Netz ${fmt(t.import_today,1)} kWh</span></div>
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
-  <div id="yearbox">${yearCard()}</div>`);
-  bindGo($("#v-home"));bindScene();
+  <div id="yearbox">${yearCard()}</div></div>`);
+  bindGo($("#v-home"));bindScene();masonry();
 }
+// Breite Bildschirme: alle Kästen als dichtes Raster neben und unter dem Hausbild (Masonry über grid-row-span, 4-px-Raster)
+let MRO=null;
+function masonry(){const h=document.querySelector("#v-home .hero");if(!h)return;const on=getComputedStyle(h).display=="grid";
+  const items=[...h.children].flatMap(el=>el.classList.contains("side")||el.classList.contains("duo")?[...el.children]:[el]);
+  if(on&&!MRO&&window.ResizeObserver)MRO=new ResizeObserver(()=>requestAnimationFrame(masonry));
+  for(const el of items){if(!on){el.style.gridRowEnd="";continue}MRO&&MRO.observe(el);
+    const r=el.getBoundingClientRect().height;el.style.gridRowEnd=r?"span "+Math.max(1,Math.ceil((r+14)/4)):""}}
+window.addEventListener("resize",()=>requestAnimationFrame(masonry));
 function bindGo(root){root.querySelectorAll("[data-go]").forEach(el=>el.onclick=e=>{e.stopPropagation();openPage(el.dataset.go)})}
 
 /* =====================================================================
