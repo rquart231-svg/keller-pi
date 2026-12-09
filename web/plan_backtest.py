@@ -46,7 +46,7 @@ def main(path):
     s0, s1 = int(begin.timestamp()), int(first.timestamp())
     d0, d1 = begin.date().isoformat(), (first.date() - timedelta(days=1)).isoformat()
 
-    spot = P.spot_slots(s0 - 86400, s1 + 2 * 86400)
+    spot = P.spot_slots(s0 - 86400, s1 + 2 * 86400, throttle=True)
     actual = ghi_hourly("https://historical-forecast-api.open-meteo.com/v1/forecast", "shortwave_radiation", d0, d1)
     note_fc = "PV-Prognose: Vortags-Prognose DWD ICON (Open-Meteo Previous Runs)"
     try:
@@ -78,12 +78,15 @@ def main(path):
     months = {}
     day = begin.replace(hour=13)
     days_done = 0
+    skipped = []
+    soc_start = dict(soc)
     while day.timestamp() < s1:
         p0 = int(day.timestamp())
         hz_end = int((day.replace(hour=0) + timedelta(days=2)).timestamp())
         ex_end = p0 + 86400
         ts = [t for t in range(p0, hz_end, 900) if t in spot]
         if len(ts) < 96:
+            skipped.append(day.date().isoformat())
             day += timedelta(days=1)
             continue
         sp = [spot[t] for t in ts]
@@ -137,7 +140,11 @@ def main(path):
             tot[k] += v
         row["D_grid_charge_kwh"] = round(m["D_plan"]["grid_charge_kwh"])
         out_m.append(row)
-    json.dump({"status": "done", "computed": int(time.time()), "seconds": round(time.time() - t_start),
+    # Akkustand am Ende fair bewerten (mehr Inhalt = weniger kuenftiger Bezug), wie im Heute-Plan
+    val = sorted(dyn_end(v) for v in spot.values())[len(spot) // 2] * bat.eta / 100 if spot else 0.0
+    for k in names:
+        tot[k] -= (soc[k] - soc_start[k]) / 100 * bat.cap_kwh * val
+    json.dump({"status": "done", "skipped_days": skipped, "computed": int(time.time()), "seconds": round(time.time() - t_start),
                "days": days_done, "from": d0, "to": d1, "months": out_m,
                "total": {k: round(v, 2) for k, v in tot.items()},
                "notes": [note_fc, "PV aus gemessener Globalstrahlung (Open-Meteo) mit Anlagenmodell, da Anlage erst seit 12/2026",

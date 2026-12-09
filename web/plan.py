@@ -45,40 +45,61 @@ def reserve_for(month):
 
 
 # --------------------------------------------------------------------------- Daten
-def spot_slots(start, end):
-    """Boersenpreis ct/kWh je Viertelstunde {slot_ts: ct}, in 28-Tage-Stuecken abgefragt
-    (VictoriaMetrics erlaubt max. 30.000 Punkte je Abfrage). Stundenwerte auf 4 Slots verteilt."""
-    out, a = {}, int(start)
+def spot_slots(start, end, throttle=False):
+    """Boersenpreis ct/kWh je Viertelstunde {slot_ts: ct}.
+    Zuerst aus dem eigenen Speicher (VictoriaMetrics, 28-Tage-Stuecke wegen 30.000-Punkte-Limit, Stundenwerte
+    auf 4 Viertelstunden verteilt), Luecken danach von Energy-Charts (max. 2 Abrufe/min -> throttle)."""
+    out, a = {}, int(start) // 900 * 900
     while a < end:
         b = min(int(end), a + 28 * 86400)
-        out.update(_spot_chunk(a, b))
+        out.update(_vm_chunk(a, b))
+        want = range(a, b, 900)
+        if sum(1 for t in want if t in out) < len(want):
+            for t, v in _ec_chunk(a, b, throttle).items():
+                out.setdefault(t, v)
         a = b
+    return {t: v for t, v in out.items() if start <= t < end}
+
+
+def _vm_chunk(start, end):
+    out = {}
+    try:
+        res = vm_range(f"last_over_time(({energy.VIRTUAL['price']})[1h])", start + 1, end, 900)
+        for s in res[:1]:
+            for t, v in s["values"]:
+                out[int((float(t) - 1) // 900 * 900)] = float(v)
+    except Exception:
+        pass
     return out
 
 
-def _spot_chunk(start, end):
+_ec_last = {"t": 0.0}
+
+
+def _ec_chunk(start, end, throttle):
     out = {}
-    try:
-        r = requests.get("https://api.energy-charts.info/price", timeout=60, params={
-            "bzn": "DE-LU", "start": datetime.fromtimestamp(start, TZ).isoformat(timespec="minutes"),
-            "end": datetime.fromtimestamp(end, TZ).isoformat(timespec="minutes")})
-        r.raise_for_status()
-        j = r.json()
-        ts, pr = j.get("unix_seconds", []), j.get("price", [])
-        for k, (t, p) in enumerate(zip(ts, pr)):
-            if p is None:
-                continue
-            step = (ts[k + 1] - t) if k + 1 < len(ts) else 900
-            for q in range(0, max(900, min(step, 3600)), 900):
-                out[int(t + q)] = p / 10
-    except Exception:
-        pass
-    if not out:
+    for attempt in range(3):
+        if throttle:
+            time.sleep(max(0.0, 31 - (time.time() - _ec_last["t"])))
+        _ec_last["t"] = time.time()
         try:
-            out = energy.day_slots(start, end)
+            r = requests.get("https://api.energy-charts.info/price", timeout=60, params={
+                "bzn": "DE-LU", "start": datetime.fromtimestamp(start, TZ).isoformat(timespec="minutes"),
+                "end": datetime.fromtimestamp(end, TZ).isoformat(timespec="minutes")})
+            r.raise_for_status()
+            j = r.json()
+            ts, pr = j.get("unix_seconds", []), j.get("price", [])
+            for k, (t, p) in enumerate(zip(ts, pr)):
+                if p is None:
+                    continue
+                step = (ts[k + 1] - t) if k + 1 < len(ts) else 900
+                for q in range(0, max(900, min(step, 3600)), 900):
+                    out[int(t + q)] = p / 10
+            return out
         except Exception:
-            out = {}
-    return {t: v for t, v in out.items() if start <= t < end}
+            if not throttle:
+                return out
+    return out
 
 
 def pv_kwh_from_ghi(ghi_wm2, month):
