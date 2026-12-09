@@ -29,6 +29,8 @@ class Battery:
     eta: float = 0.95            # Wirkungsgrad je Richtung (rund 90 % hin und zurueck)
     p_max_kw: float = 10.0       # 200 A x 51,2 V
     wear_ct: float = 3.0         # Verschleiss je geladener kWh (LFP, Annahme)
+    high_soc: float = 80.0       # ueber diesem Stand altert LFP schneller ...
+    high_ct_h: float = 0.1       # ... Kosten je kWh ueber high_soc und Stunde (Annahme)
 
 
 @dataclass
@@ -73,6 +75,7 @@ def _step(x: Inputs, i: int, soc: float, act):
     out = -d * b.eta if d < 0 else 0.0
     net = net0 + inflow - out
     c = d * b.wear_ct if d > 0 else 0.0
+    c += max(0.0, soc + d - b.high_soc / 100 * b.cap_kwh) * b.high_ct_h * SLOT_H   # Alterung bei hohem Stand
     if net >= 0:
         c += net * x.buy[i]
     elif x.spot[i] >= 0:
