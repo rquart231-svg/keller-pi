@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -21,7 +22,7 @@ from energy import TZ, cfg, dyn_end, fixed_ct, vm_range, one
 from plan_core import Battery, Inputs, de, execute, explain, optimise, reserve_recommendation, terminal_value
 
 router = APIRouter(prefix="/api/plan")
-DATA = os.environ.get("PLAN_DATA", "/tmp")
+DATA = os.environ.get("PLAN_DATA", "/app/data")   # Volume ./data/web, überlebt Rebuilds
 YEAR_FILE = os.path.join(DATA, "plan_year.json")
 LAT, LON = 52.7265, 13.6394
 DEFAULT_SHAPE = [  # Anteil am Tagesverbrauch je Stunde (Haushalt, Abendspitze), Summe 1
@@ -124,6 +125,8 @@ def month_day_kwh(month, year):
 
 # --------------------------------------------------------------------------- Heute-Plan
 _today = {"t": 0, "data": None}
+_year_lock = threading.Lock()
+_year_proc = {"p": None}
 
 
 def _build_today():
@@ -213,20 +216,29 @@ def today():
 # --------------------------------------------------------------------------- Jahres-Rueckblick
 @router.get("/year")
 def year(start: bool = False):
-    """Ergebnis des Rueckblicks (12 volle Monate). Rechnet einmal im Hintergrund (nice 19), Ergebnis in Datei."""
+    """Ergebnis des Rueckblicks (12 volle Monate). Rechnet einmal im Hintergrund (nice 19), Ergebnis in Datei.
+    Hoechstens ein Rechenprozess gleichzeitig (Lock + laufender Prozess wird geprueft)."""
+    with _year_lock:
+        return _year(start)
+
+
+def _year(start):
+    p = _year_proc["p"]
+    if p is not None and p.poll() is None:
+        return {"status": "running"}
     if os.path.exists(YEAR_FILE):
         with open(YEAR_FILE) as f:
             d = json.load(f)
-        if d.get("status") == "running" and time.time() - d.get("started", 0) > 3 * 3600:
-            d = {"status": "failed", "error": "Abbruch nach 3 h"}
-        if d.get("status") in ("done", "running") and not start:
+        if d.get("status") == "running" and (_year_proc["p"] is None or time.time() - d.get("started", 0) > 3 * 3600):
+            start = True                     # abgebrochen (Neustart des Containers o. ae.): neu rechnen
+        elif not start:
             return d
     if start or not os.path.exists(YEAR_FILE):
         os.makedirs(DATA, exist_ok=True)
         with open(YEAR_FILE, "w") as f:
             json.dump({"status": "running", "started": time.time()}, f)
-        subprocess.Popen(["nice", "-n", "19", sys.executable, "plan_backtest.py", YEAR_FILE],
-                         cwd=os.path.dirname(os.path.abspath(__file__)))
+        _year_proc["p"] = subprocess.Popen(["nice", "-n", "19", sys.executable, "plan_backtest.py", YEAR_FILE],
+                                           cwd=os.path.dirname(os.path.abspath(__file__)))
         return {"status": "running"}
     with open(YEAR_FILE) as f:
         return json.load(f)

@@ -67,6 +67,7 @@ services:
       TSDB_URL: http://victoriametrics:8428
     volumes:
       - ./config:/app/config:ro
+      - ./data/web:/app/data          # Ergebnisse Schatten-Optimierer (Jahres-Rückblick)
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on: [mariadb, victoriametrics]
