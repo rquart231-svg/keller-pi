@@ -383,8 +383,8 @@ function houseSVG(g3,op=1,noMods=false,xr=false){XRAY=xr;WINIX=0;
   const tN=Math.tan(R.tN*RAD),tS=Math.tan(R.tS*RAD),W=COL.wall,o=[];
   // Wände (Fenster nach Ansichten Blatt 3b)
   o.push(F3([[x0,ov0,0],[x0,vN,0],[x0,vN,zu(vN)],[x0,rv,zu(rv)],[x0,ov0,zu(ov0)]],[-1,0,0],W,{xray:1,sockel:1,win:[
-    fl(qx(x0-.01,34.42,35.71,.875,2.135),2),qx(x0-.01,31.56,32.77,.935,2.195),fl(qx(x0-.01,27.925,29.225,.89,2.15),2),
-    fl(qx(x0-.01,20.78,22.38,1.5,2.1),2)]}));   // Kind 1–3 laut Maßkette West (BrH 77,5/83,5/79; Kind 2 einflügelig), Büro: Zweiflügelfenster mittig 1,60 x 0,60, innen 1,30 über Fußboden, außen ca. 1,50 (Nutzer gemessen)
+    qx(x0-.01,34.42,35.71,.875,2.135),fl(qx(x0-.01,31.56,32.77,.935,2.195),2),fl(qx(x0-.01,27.925,29.225,.89,2.15),2),
+    fl(qx(x0-.01,20.78,22.38,1.5,2.1),2)]}));   // Kind 1–3 laut Maßkette West (BrH 77,5/83,5/79; Kind 1 einflügelig, Kind 2 zweiflügelig lt. Nutzer 09.12.), Büro: Zweiflügelfenster mittig 1,60 x 0,60, innen 1,30 über Fußboden, außen ca. 1,50 (Nutzer gemessen)
   o.push(F3([[x0,vN,0],[x1,vN,0],[x1,vN,zu(vN)],[x0,vN,zu(vN)]],[0,1,0],W,{xray:1,sockel:1,win:[
     fl(qv(vN+.01,10.16,12.2,1.31,1.96),3),Object.assign(fl(qv(vN+.01,6.75,8.14,1.41,1.96),2),{adv:1})]}));   // Bad dreiflügelig (BrH 121), Kind 1 schmal zweiflügelig (BrH 131), im Advent mit Kerzen (vom Garten aus sichtbar)
   o.push(F3([[x1,vS,0],[x1,vN,0],[x1,vN,zu(vN)],[x1,vS,zu(vS)]],[1,0,0],W,{xray:1,sockel:1,win:[
