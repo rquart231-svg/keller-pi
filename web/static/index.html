@@ -86,6 +86,13 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .batcol{filter:drop-shadow(0 0 3px var(--bat))}.batcol.up{animation:bup 1.2s ease-in-out infinite}.batcol.down{animation:bdn 1.2s ease-in-out infinite}@keyframes bup{50%{opacity:.6}}@keyframes bdn{50%{opacity:.75}}
 .scene{position:relative}.waste{position:absolute;z-index:5;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:10px;border-radius:16px;padding:14px 14px;font-size:16px;background:var(--card);border:2px solid var(--yellow);box-shadow:0 8px 30px #0006}
 .waste.morgen{animation:wpulse 2.4s ease-in-out infinite}@keyframes wpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--yellow) 25%,transparent)}}
+[hidden]{display:none!important}
+.wrcard{cursor:pointer}.wrcard h2{display:flex;align-items:center;gap:8px}.wac{margin-left:auto;font-size:12.5px;font-weight:650;text-transform:none;letter-spacing:0;color:var(--dim)}.wst{font-size:12px;font-weight:650;text-transform:none;letter-spacing:0}.wst.ok{color:var(--green,#30a46c)}.wst.warn{color:var(--yellow)}.wst.bad{color:var(--red)}
+.wtemps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}.wt{border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--text) 5%,transparent);display:flex;flex-direction:column;gap:1px}
+.wt .i{font-size:15px}.wt b{font-size:19px;font-variant-numeric:tabular-nums}.wt b small{font-size:12px;font-weight:500;margin-left:1px}.wt span:last-child{font-size:11.5px;color:var(--dim)}
+.wt.ok b{color:var(--text)}.wt.warn{background:color-mix(in srgb,var(--yellow) 16%,transparent)}.wt.bad{background:color-mix(in srgb,var(--red) 16%,transparent)}
+.wph>div{display:grid;grid-template-columns:22px 1fr 64px 44px;align-items:center;gap:8px;padding:3px 0;font-size:13.5px}.wph .l{font-weight:700;color:var(--dim)}.wph b{text-align:right;font-variant-numeric:tabular-nums}.wph .v{font-size:11.5px;color:var(--dim);text-align:right}
+.wph .bar{height:8px;border-radius:4px;background:color-mix(in srgb,var(--text) 8%,transparent);overflow:hidden}.wph .bar i{display:block;height:100%;border-radius:4px;background:var(--load)}
 .wcard .wrow{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13.5px}.wcard .wrow span{flex:1}.wcard .wrow b{font-variant-numeric:tabular-nums}.wcard svg{width:18px;height:18px;flex:none}
 .waste svg{flex:none}.scene .waste svg{width:34px;height:34px;min-height:0}.scene .waste .wx-x{flex:none}.waste>span{flex:1}.wx-x{all:unset;cursor:pointer;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:var(--card2);border:1px solid var(--line)}.wx-x:focus-visible{outline:2px solid var(--load)}.wnext{display:inline-flex;align-items:center;gap:3px}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
@@ -95,7 +102,7 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 @media (min-width:1000px) and (orientation:landscape){
   main{max-width:min(1900px,96vw)}
   .hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30vw,520px);gap:14px;align-items:start;margin-bottom:12px}
-  .hero>.card,.side>.card{margin-bottom:0}.side{display:grid;gap:14px}
+  .hero>.card,.side>.card{margin-bottom:0;min-width:0}.side{display:grid;gap:14px;min-width:0}
   .scene svg{height:calc(100vh - 190px);min-height:420px;width:100%}
   main .tiles{grid-template-columns:repeat(4,1fr)}
 }
@@ -230,6 +237,7 @@ function patchKids(a,b){const A=[...a.childNodes],B=[...b.childNodes];
     if(!x){a.appendChild(y);continue}
     if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){a.replaceChild(y,x);continue}
     if(x.nodeType!==1){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue}
+    if(y.hasAttribute&&y.hasAttribute("data-ext"))continue;   // Box eines eigenen Moduls (z. B. box-plan): Inhalt gehört dem Modul
     for(const at of [...x.attributes])if(!y.hasAttribute(at.name))x.removeAttribute(at.name);
     for(const at of y.attributes)if(x.getAttribute(at.name)!==at.value)x.setAttribute(at.name,at.value);
     if(x.tagName=="INPUT"&&x!==document.activeElement&&x.value!==y.value)x.value=y.value;
@@ -862,6 +870,14 @@ function flowSentence(f,F){const s=F.src,k=F.snk,pv=s.carport+s.buero,parts=[];
   parts.push(s.netz>20?`aus dem Netz kommen <b>${kw(s.netz)}</b>`:k.einsp>20?`<b>${kw(k.einsp)}</b> gehen ins Netz`:`das Netz ist fast still`);
   const own=k.haus+k.wr>0?Math.round(100*Math.min(1,(k.haus+k.wr-Math.min(s.netz,k.haus+k.wr))/(k.haus+k.wr))):0;
   return parts.join(", ")+`. <span class="muted">Gerade ${own} % selbst versorgt.</span>`}
+// Wechselrichter auf einen Blick: Zustand, beide Innentemperaturen, Akku-Temperatur, Hausverbrauch je Phase
+function wrCard(f){const st=f.state,stc=st==2?"ok":st==3?"warn":st==4?"bad":"",stn={0:"Standby",1:"Selbsttest",2:"Normal",3:"Warnung",4:"Fehler"}[st]||"–";
+  const tc=t=>t==null?"":t>=75?"bad":t>=65?"warn":"ok",th=(ic,lab,t)=>`<div class="wt ${tc(t)}"><span class="i">${ic}</span><b>${t==null?"–":fmt(t,1)}<small>°C</small></b><span>${lab}</span></div>`;
+  const ph=[1,2,3].map(n=>({p:f["ph"+n],v:f["v"+n]})),mx=Math.max(1500,...ph.map(x=>Math.abs(x.p||0)));
+  return`<div class="card wrcard" data-go="wr"><h2>Wechselrichter <span class="wst ${stc}">● ${stn}</span><span class="wac">${kw(f.inverter!=null?Math.abs(f.inverter):null)} AC</span></h2>
+    <div class="wtemps">${th("🌡️","innen DC / Kühlkörper",f.temp_dc)}${th("🌡️","innen AC",f.temp_ac)}${th("🔋","Akku",f.temp_bat)}</div>
+    <div class="wph">${ph.map((x,i)=>`<div><span class="l">L${i+1}</span><span class="bar"><i style="width:${Math.min(100,Math.abs(x.p||0)/mx*100).toFixed(0)}%"></i></span><b>${x.p==null?"–":kw(x.p)}</b><span class="v">${x.v==null?"":fmt(x.v,0)+" V"}</span></div>`).join("")}</div>
+    <div class="small muted">Hausverbrauch je Phase</div></div>`}
 function flowCard(f){
   const F=flowSplit(f),W=400,top=24,H=240,gap=10,x1=112,x2=288,bw=12;
   const L=["carport","buero","akku","netz"],R=["haus","wr","laden","einsp"];
@@ -1101,7 +1117,7 @@ function renderHome(){
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
-  ${wxCard()}${wasteCard()}</div></div>
+  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-plan" class="card" data-ext hidden></div></div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
@@ -1426,7 +1442,8 @@ async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 
   api("records").then(x=>REC=x).catch(()=>{});api("waste").then(x=>WASTE=x).catch(()=>{});if(!ISS||Date.now()-ISS._t>6*3600e3)api("iss").then(x=>{ISS=x;ISS._t=Date.now()}).catch(()=>{});
   if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;if(w.status=="fulfilled")WX=w.value;
 }
-function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch()}
+function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch();
+  document.dispatchEvent(new CustomEvent("kp:render",{detail:{view}}))}   // Module (z. B. static/plan.js) hängen sich hier ein
 (async()=>{const h=location.hash.slice(1);
   if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
   const cached=loadCache();if(cached)show(view,false);   // sofort das letzte Bild, dann frische Daten

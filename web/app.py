@@ -94,7 +94,10 @@ def summary():
                    "ups": g("ups_power"), "gridside": gridside, "inverter": g("inverter_power"),
                    "loss": g("inverter_loss_power"), "freq": g("grid_frequency"),
                    "temp_dc": g("temp_dc"), "temp_ac": g("temp_ac"), "temp_bat": g("battery_temp"),
-                   "state": g("device_state")}
+                   "state": g("device_state"),
+                   # Hausverbrauch je Phase: alle Hauskreise hängen am LOAD-Ausgang (Nutzer 08.12.)
+                   "ph1": g("ups_l1_power"), "ph2": g("ups_l2_power"), "ph3": g("ups_l3_power"),
+                   "v1": g("load_l1_voltage"), "v2": g("load_l2_voltage"), "v3": g("load_l3_voltage")}
     # Autarkie = Anteil des Verbrauchs, der NICHT aus dem Netz kam; Eigenverbrauch = Anteil PV, der nicht eingespeist wurde
     load_t, imp_t, pv_t, exp_t = (g(k) or 0 for k in ("load_energy_today", "import_today", "pv_energy_today", "export_today"))
     out["autarky_today"] = round(100 * max(0, 1 - imp_t / load_t), 0) if load_t else None
