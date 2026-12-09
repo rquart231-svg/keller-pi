@@ -37,7 +37,8 @@ def pcfg():
 def battery():
     c, b = pcfg(), cfg()["battery"]
     return Battery(cap_kwh=b["capacity_kwh"], eta=c.get("eta", 0.95), p_max_kw=c.get("p_max_kw", 10),
-                   wear_ct=c.get("wear_ct", 3.0))
+                   wear_ct=c.get("wear_ct", 3.0), high_soc=c.get("high_soc", 80.0),
+                   high_ct_h=c.get("high_soc_ct_kwh_h", 0.1))
 
 
 def reserve_for(month):
@@ -209,6 +210,20 @@ def _build_today():
     rec, need = reserve_recommendation(pv_today + pv_tom, x.bat.cap_kwh, pcfg().get("e_not_kwh_day", 6.0))
     b = x.bat
     thr = b.wear_ct
+    # BMS-Kalibrierung: 1x im Monat 100 %, bevorzugt mit Solar (fiktiv: nur Hinweis)
+    try:
+        mx = one("max_over_time(deye_battery_soc[31d])")
+    except Exception:
+        mx = None
+    days_pv = {"heute": pv_today, "morgen": pv_tom}
+    best_day = max(days_pv, key=days_pv.get)
+    need_100 = max(0.0, (100 - soc) / 100 * b.cap_kwh)
+    calib = {"due": mx is not None and mx < 99, "max31": mx,
+             "text": (f"BMS-Kalibrierung fällig (höchster Stand der letzten 31 Tage {mx:.0f} %). "
+                      + (f"{best_day.capitalize()} reicht die Sonne ({days_pv[best_day]:.1f} kWh) für die fehlenden "
+                         f"{need_100:.1f} kWh." if days_pv[best_day] * 0.8 > need_100 + 0.5 * sum(load[:96]) else
+                         "Im Dezember reicht Solar kaum: in den billigsten Nachtstunden auf 100 % laden.")
+                      if mx is not None and mx < 99 else "BMS-Kalibrierung: 100 % in den letzten 31 Tagen erreicht.")}
     return {
         "generated": int(now), "until": int(t_end), "soc_now": soc_real, "soc_start": soc,
         "blocks": explain(x, plan, TZ, now),
@@ -226,9 +241,12 @@ def _build_today():
             f"Nie unter die Notstromreserve von {res_pct:.0f} % (Monatswert), Akku speist nie ins Netz.",
             f"PV-Prognose wird vorsichtig mit {pess * 100:.0f} % angesetzt.",
             "Nachkauf nur so viel, wie bis zum nächsten günstigeren Fenster gebraucht wird.",
+            f"Über {b.high_soc:.0f} % nur, wenn es sich lohnt: hoher Ladestand lässt LFP schneller altern "
+            f"(angesetzt {b.high_ct_h:.1f} ct je kWh und Stunde).",
             "Bei negativem Börsenpreis Platz im Akku schaffen. Dann gibt es keine Einspeisevergütung.",
             "Plan alle 15 min neu mit echtem Akkustand. Morgen ist erst ab ca. 13 Uhr bekannt.",
         ]],
+        "calib": {**calib, "text": de(calib["text"])},
         "reserve": {"setting_pct": res_pct, "recommended_pct": rec, "need_kwh": round(need, 1),
                     "why": de(f"Für 2 Tage Stromausfall braucht das Haus ca. {2 * pcfg().get('e_not_kwh_day', 6.0):.0f} kWh "
                             f"(inkl. 1,6 kWh/Tag Eigenbedarf WR). Davon kommen vorsichtig gerechnet "

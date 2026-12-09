@@ -90,6 +90,7 @@
       ${shown.map(blk).join("")}
       ${more.length ? `<details><summary>${more.length} weitere Schritte</summary>${more.map(blk).join("")}</details>` : ""}
       <div class="pl">🛡️ Notstromreserve <b>${r.setting_pct} %</b> (Monatswert)${wr != null ? ` · am WR jetzt ${wr} %` : ""} · Empfehlung für 2 Tage Ausfall: <b>${r.recommended_pct} %</b><br><span class="small">${esc(r.why)}</span></div>
+      ${p.calib ? `<div class="pl small">🔋 ${esc(p.calib.text)}</div>` : ""}
       <details><summary>Regeln und Schwellen</summary><ul>${p.rules.map(x => `<li>${esc(x)}</li>`).join("")}<li>Verbrauch: ${esc(p.load.source)}</li></ul><div>${esc(p.sources)} · Kosten jeweils mit gleich bewertetem Akkustand am Ende, inkl. Verschleiß.</div></details>
       ${yearHtml()}`;
   }

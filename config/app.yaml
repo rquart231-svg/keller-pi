@@ -59,6 +59,8 @@ plan:
   eta: 0.95                 # Wirkungsgrad je Richtung
   p_max_kw: 10              # max. Lade-/Entladeleistung (200 A)
   wear_ct: 3                # Akkuverschleiß je geladener kWh (Annahme LFP)
+  high_soc: 80              # darüber nur, wenn es sich lohnt (Alterung bei hohem Ladestand)
+  high_soc_ct_kwh_h: 0.1    # Alterungskosten je kWh über high_soc und Stunde (Annahme)
   pv_pessimism: 0.8         # PV-Prognose vorsichtig ansetzen (Richtung P10, wie Predbat)
   pr: 0.85                  # Systemfaktor PV (Kabel, WR, Temperatur, Schmutz)
   shade_dach1: [0.22, 0.12, 0.06, 0.03, 0.02, 0.02, 0.02, 0.03, 0.05, 0.10, 0.18, 0.22]  # Reihenschatten Carport
