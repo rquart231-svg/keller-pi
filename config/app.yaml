@@ -51,3 +51,17 @@ waste:
   city: Rüdnitz-Rüdnitz   # BDG führt Orte als "Gemeinde-Ortsteil"
   street: Wiesensteig
   house_number: 3
+
+# Schatten-Optimierer (Box "Heute-Plan" + Jahres-Rückblick). Rein fiktiv, schreibt nichts an den WR.
+plan:
+  reserve_monthly_pct: [70, 70, 50, 35, 20, 20, 20, 20, 35, 50, 70, 70]   # Notstromreserve je Monat (vorläufig, Nutzer 08.12.)
+  e_not_kwh_day: 6          # Notbedarf je Tag bei Stromausfall inkl. WR-Eigenbedarf 1,6 kWh
+  eta: 0.95                 # Wirkungsgrad je Richtung
+  p_max_kw: 10              # max. Lade-/Entladeleistung (200 A)
+  wear_ct: 3                # Akkuverschleiß je geladener kWh (Annahme LFP)
+  pv_pessimism: 0.8         # PV-Prognose vorsichtig ansetzen (Richtung P10, wie Predbat)
+  pr: 0.85                  # Systemfaktor PV (Kabel, WR, Temperatur, Schmutz)
+  shade_dach1: [0.22, 0.12, 0.06, 0.03, 0.02, 0.02, 0.02, 0.03, 0.05, 0.10, 0.18, 0.22]  # Reihenschatten Carport
+  export_cap_kw: 7.332      # Einspeisegrenze 60 %
+  price_limit_ct: 25        # Vergleich "einfache Preisgrenze" wie evcc (brutto)
+  load_monthly_kwh: [424, 464, 461, 436, 452, 586, 695, 680, 485, 510, 446, 446]  # Verbrauch 2026 laut Nutzer (Dez geschätzt)
