@@ -185,8 +185,12 @@ def _build_today():
     pv = [pvf.get(t, 0.0) * pess for t in ts]
     sp = [spot[t] for t in ts]
     buy = [dyn_end(p) for p in sp]
-    soc = one("last_over_time(deye_battery_soc[15m])") or 50.0
+    soc_real = one("last_over_time(deye_battery_soc[15m])") or 50.0
     res_pct = reserve_for(today.month)
+    # Fiktive Welt: Dort wäre die Reserve immer gehalten worden. Startet der echte Akku darunter (am WR ist sie noch
+    # nicht eingestellt), rechnen Plan und Vergleich ab der Reserve. Sonst würde Netzstrom nur die Reserve füllen,
+    # die nie entladen werden darf, und der Plan könnte nie etwas sparen.
+    soc = max(soc_real, res_pct)
     c = cfg()
     x = Inputs(t=ts, load=load, pv=pv, buy=buy, spot=sp, feed_ct=c["feed_in"]["ct_kwh"],
                export_cap_kwh=pcfg().get("export_cap_kw", 7.332) * 0.25, reserve_pct=res_pct, soc0_pct=soc,
@@ -206,7 +210,7 @@ def _build_today():
     b = x.bat
     thr = b.wear_ct
     return {
-        "generated": int(now), "until": int(t_end), "soc_now": soc,
+        "generated": int(now), "until": int(t_end), "soc_now": soc_real, "soc_start": soc,
         "blocks": explain(x, plan, TZ, now),
         "series": [{"t": t, "buy": round(buy[i], 2), "spot": round(sp[i], 2), "pv": round(pv[i], 3),
                     "load": round(load[i], 3), "soc": plan[i]["soc"], "mode": plan[i]["mode"]}

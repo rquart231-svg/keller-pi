@@ -84,6 +84,7 @@
       <div class="pk"><div class="${c.plan == best ? "best" : ""}"><span>mit Plan</span><b>${e2(c.plan)}</b></div>
         <div class="${c.dyn_auto == best ? "best" : ""}"><span>dyn. ohne Plan</span><b>${e2(c.dyn_auto)}</b></div>
         <div class="${c.fixed == best ? "best" : ""}"><span>Festpreis</span><b>${e2(c.fixed)}</b></div></div>
+      ${p.soc_start > p.soc_now + 1 ? `<div class="small">Fiktiver Start bei ${n1(p.soc_start)} % (Reserve), echter Akku ${n1(p.soc_now)} %. Unter der Reserve dürfte nichts entladen werden.</div>` : ""}
       ${chart(p)}
       <div class="pl">☀️ PV heute noch ${n1(p.pv.today_rest_kwh)} kWh · morgen ${n1(p.pv.tomorrow_kwh)} kWh${p.pv.tomorrow_peak ? " (Spitze " + hm(p.pv.tomorrow_peak) + ")" : ""} · Verbrauch ca. ${n1(p.load.day_kwh)} kWh/Tag</div>
       ${shown.map(blk).join("")}
