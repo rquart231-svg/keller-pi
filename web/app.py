@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 import energy
+import heat
 import plan
 import waste
 
@@ -21,6 +22,7 @@ app = FastAPI(title="Keller")
 app.include_router(energy.router)
 app.include_router(waste.router)
 app.include_router(plan.router)
+app.include_router(heat.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"
@@ -129,8 +131,19 @@ def summary():
     # Meldungen in drei Stufen: rot = Handeln nötig, gelb = beobachten, info = Hinweis. Jede mit "todo".
     w, warn = [], cfg["warn"]
     for e in open_events():
-        w.append({"level": e["level"], "text": e["text"], "todo": e["todo"], "since": e["started"].isoformat(), "key": None})
-    if g("device_state") in (3, 4) and not w:
+        x = {"level": e["level"], "text": e["text"], "todo": e["todo"], "since": e["started"].isoformat(), "key": None,
+             "source": e["source"], "code": e["code"]}
+        if e["code"] == "grid:down":   # Stromausfall: Restlaufzeit live statt Stand beim Beginn
+            x["key"] = "grid_down"
+            off_min = cfg["battery"].get("offgrid_min_soc", 20)
+            if soc is not None:
+                kwh = max(0, soc - off_min) / 100 * cap
+                ld = max(g("load_power") or 0, 50)
+                x["text"] = f"Stromausfall! Haus läuft auf Akku: {soc:.0f} %, {kwh:.1f} kWh nutzbar"
+                x["outage"] = {"soc": soc, "kwh": round(kwh, 1), "load_w": round(ld), "hours": round(kwh * 1000 / ld, 1),
+                               "hours_at_300": round(kwh * 1000 / 300, 1)}
+        w.append(x)
+    if g("device_state") in (3, 4) and not any(x.get("source") == "deye" for x in w):
         w.append({"level": "rot" if g("device_state") == 4 else "gelb", "key": "device_state",
                   "text": "Wechselrichter meldet " + ("Fehler" if g("device_state") == 4 else "Warnung"),
                   "todo": "Display am Wechselrichter ansehen und Code notieren."})
@@ -174,8 +187,8 @@ def summary():
 
 def open_events():
     with db() as c, c.cursor() as cur:
-        cur.execute("SELECT code, level, text, todo, started FROM events WHERE source=%s AND ended IS NULL "
-                    "ORDER BY started DESC", (SOURCE,))
+        cur.execute("SELECT source, code, level, text, todo, started FROM events WHERE ended IS NULL "
+                    "ORDER BY started DESC")
         return cur.fetchall()
 
 
@@ -183,8 +196,8 @@ def open_events():
 def events(limit: int = 200):
     """Ereignis-Historie (neueste zuerst)."""
     with db() as c, c.cursor() as cur:
-        cur.execute("SELECT code, level, text, todo, started, ended FROM events WHERE source=%s "
-                    "ORDER BY started DESC LIMIT %s", (SOURCE, min(limit, 1000)))
+        cur.execute("SELECT source, code, level, text, todo, started, ended FROM events "
+                    "ORDER BY started DESC LIMIT %s", (min(limit, 1000),))
         return [{**r, "started": r["started"].isoformat(), "ended": r["ended"] and r["ended"].isoformat()}
                 for r in cur.fetchall()]
 

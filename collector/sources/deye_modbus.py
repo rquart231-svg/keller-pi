@@ -84,6 +84,14 @@ class Source:
                 self.meta[i["key"]] = i
         self.last = {}        # letzter Wert je Messgroesse (fuer berechnete Werte)
         self.loss_avg = None
+        # Netzausfall: alle drei Netzspannungen unter grid_down_v (oder Frequenz weg), zweimal hintereinander
+        self.grid_down_v = cfg.get("grid_down_v", 150)
+        self.cap_kwh = cfg.get("battery_kwh", 20.48)
+        self.offgrid_min_soc = cfg.get("offgrid_min_soc", 20)
+        self.grid_bad = 0
+        self.load_avg = None
+        self.meta["grid_down"] = {"key": "grid_down", "label": "Stromausfall (Netz weg)", "ha": True,
+                                  "lookup": {0: "Netz da", 1: "Stromausfall"}}
         self.meta["temp_status"] = {"key": "temp_status", "label": "Temperatur-Status Wechselrichter", "ha": True,
                                     "lookup": {0: "normal", 1: "warm", 2: "heiß (Drosselung)"}}
 
@@ -123,6 +131,7 @@ class Source:
                                 item.get("unit"), t["id"]))
         self.last.update({k: v for k, v, _, _ in out})
         out += self._derived({k for k, _, _, _ in out})
+        out += self._grid_check({k for k, _, _, _ in out})
         temps = {k: v for k, v, _, _ in out if k in ("temp_dc", "temp_ac")}
         if temps:
             t = max(temps.values())
@@ -158,6 +167,40 @@ class Source:
                                     [f"{prefix}{bit + 1:02d}", "Code ohne Beschreibung", "Im Handbuch nachschlagen."])
                 self.active[f"{kind}:{bit}"] = (level, f"{code} {text}", todo)
             bit += 1
+
+    def runtime_h(self):
+        """Geschaetzte Akku-Restlaufzeit in Stunden bei der mittleren Last der letzten Minuten."""
+        soc, load = self.last.get("battery_soc"), self.load_avg
+        if soc is None or not load or load < 50:
+            return None
+        return max(0.0, soc - self.offgrid_min_soc) / 100 * self.cap_kwh * 1000 / load
+
+    def _grid_check(self, fresh):
+        L = self.last
+        if "load_power" in fresh and L.get("load_power") is not None:
+            lp = max(0.0, L["load_power"])
+            self.load_avg = lp if self.load_avg is None else 0.95 * self.load_avg + 0.05 * lp   # ~1-2 min Mittel
+        if not ({"grid_l1_voltage", "grid_frequency"} & fresh):
+            return []
+        volts = [L.get(f"grid_l{n}_voltage") for n in (1, 2, 3)]
+        f = L.get("grid_frequency")
+        down = (all(v is not None and v < self.grid_down_v for v in volts)) or (f is not None and f < 40)
+        self.grid_bad = self.grid_bad + 1 if down else 0
+        if self.active is None:
+            self.active = {}
+        if self.grid_bad >= 2 and "grid:down" not in self.active:
+            soc = L.get("battery_soc")
+            rt = self.runtime_h()
+            txt = "Stromausfall! Haus läuft auf Akku" + (f" ({soc:.0f} %" if soc is not None else "")
+            txt += (f", reicht ca. {rt:.0f} h)" if rt is not None and rt >= 1.5 else
+                    f", reicht ca. {rt * 60:.0f} min)" if rt is not None else ")" if soc is not None else "")
+            self.active["grid:down"] = ("rot", txt,
+                                        "Strom sparen: Herd, Backofen, Wasserkocher, Trockner, Waschmaschine, Pool, "
+                                        "Heizlüfter aus. Licht nur wo nötig. Kühlschrank/Truhe zu lassen. "
+                                        "Heizung läuft weiter (wenig Strom).")
+        elif self.grid_bad == 0:
+            self.active.pop("grid:down", None)
+        return [("grid_down", 1.0 if self.grid_bad >= 2 else 0.0, "", "grid")]
 
     def _derived(self, fresh):
         """Eigenverbrauch/Verluste des Wechselrichters aus der Leistungs- bzw. Energiebilanz."""

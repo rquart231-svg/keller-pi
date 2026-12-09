@@ -54,6 +54,8 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./db:/app/db:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Home Assistant (Heizung lesen, Push-Meldungen)
     devices:
       - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
     depends_on: [mariadb, mosquitto, victoriametrics]

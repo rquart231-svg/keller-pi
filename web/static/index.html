@@ -230,6 +230,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 </nav>
 <script src="sky.js"></script>
 <script src="plan.js" defer></script>
+<script src="heat.js" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1085,7 +1086,7 @@ function moonIcon(cx,cy,r,f){ // Mondphase als zwei Halbkreise
 function hours(h){if(h==null)return"–";if(h>=48)return fmt(h/24,0)+" Tage";const H=Math.floor(h),M=Math.round((h-H)*60);return H+" h "+String(M).padStart(2,"0")+" min"}
 function warnBlock(W){
   const red=W.filter(w=>w.level=="rot"),yel=W.filter(w=>w.level=="gelb"),inf=W.filter(w=>w.level=="info");
-  const wl=w=>`<div class="warn ${w.level}"><span class="b"></span><span>${esc(w.text)}${w.todo?`<span class="todo">→ ${esc(w.todo)}</span>`:""}${w.since?`<span class="since">seit ${new Date(w.since).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</span></div>`;
+  const wl=w=>`<div class="warn ${w.level}"><span class="b"></span><span>${esc(w.text)}${w.todo?`<span class="todo">→ ${esc(w.todo)}</span>`:""}${w.outage?`<span class="todo">🔋 Bei jetzt ${fmt(w.outage.load_w)} W reicht der Akku ca. <b>${hours(w.outage.hours)}</b> · nur Kühlschrank, Heizung, Router (~300 W): ca. <b>${hours(w.outage.hours_at_300)}</b></span>`:""}${w.since?`<span class="since">seit ${new Date(w.since).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</span></div>`;
   const block=(t,a)=>a.length?`<div class="lvl">${t}</div>${a.map(wl).join("")}`:"";
   if(red.length)return`<div class="card"><div class="status rot">⛔ Handeln nötig</div>${block("Jetzt erledigen",red)}${block("Im Auge behalten",yel)}${block("Hinweise",inf)}</div>`;
   if(yel.length)return`<div class="card"><div class="status gelb">⚠️ Im Auge behalten</div>${block("Beobachten",yel)}${block("Hinweise",inf)}</div>`;
@@ -1158,11 +1159,11 @@ function renderHome(){
   const etaTxt=!e?"–":e.mode=="leer"?"reicht noch "+hours(e.hours):e.mode=="voll"?"voll in "+hours(e.hours):"in Ruhe";
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
-  morph($("#v-home"),`${warnBlock(s.warnings)}
+  morph($("#v-home"),`${warnBlock(s.warnings)}<div id="box-hint" data-ext hidden></div>
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
-  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-plan" class="card" data-ext hidden></div></div>
+  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-heat" class="card wrcard" data-ext hidden></div><div id="box-plan" class="card" data-ext hidden></div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
