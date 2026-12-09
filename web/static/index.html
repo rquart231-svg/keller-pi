@@ -550,7 +550,7 @@ function tag(x,y,label,val,go,dx=0){ // kleines Wertekärtchen mit Zeiger auf da
 // über das WR-Kärtchen als Mitte; dadurch lang, ohne Knäuel. Anschlüsse am WR nach Richtung sortiert und gespreizt.
 function sceneFlows(f,S,K,hy){
   const W=CAM.W,H=CAM.H,g=H-hy,CP=cellarParts(K),w=CP.wr,b3=CP.bat[3],cp=S.carport,r=S.roof2;
-  const invA=V((w.x0+w.x1)/2,(w.v0+w.v1)/2,KZ((w.v0+w.v1)/2,w.z1)),batA=V((b3.x0+b3.x1)/2,b3.v1,KZ(b3.v1,b3.z1));
+  const invA=V((w.x0+w.x1)/2,(w.v0+w.v1)/2,KZ((w.v0+w.v1)/2,w.z1)),batA=V((b3.x0+b3.x1)/2,b3.v1,KZ(b3.v1,CP.bat[1].z1+.03));   // Fuge zwischen unterer und oberer Akkulage, Mitte der sichtbaren Stirnseite
   const cpA=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.15),ofA=V(r.x+3.132,r.v+2.62,zRoof(r.v+2.62)+.1),hausA=V(S.house.x+S.house.w*.3,S.house.v+S.house.d*.7,zRoof(S.house.v+S.house.d*.7)+.05);
   const mast={x:20.3,v:31.5},mT=V(mast.x,mast.v,6.2),mB=V(mast.x,mast.v,0),gridA=V(mast.x,mast.v,5.9);
   const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1),N=x=>x.toFixed(1),cl=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -567,8 +567,8 @@ function sceneFlows(f,S,K,hy){
   for(const k in C){const c=C[k];c.w=Math.max(70,c.lab.length*5.6+32,c.val.length*7.4+32);c.h=32;c.x=cl(W*c.fx,c.w/2+6,W-c.w/2-6);c.y=cl(hy+g*c.fy,hy+c.h/2+4,H-c.h/2-6)}
   const edge=(c,u)=>{const t=Math.min(c.w/2/Math.max(1e-6,Math.abs(u[0])),c.h/2/Math.max(1e-6,Math.abs(u[1])))+3;return[c.x+u[0]*t,c.y+u[1]*t]};
   // Bezugslinien Kärtchen -> Objekt (gestrichelt) mit Punkt am Objekt
-  for(const k in C){const c=C[k],u=[c.a[0]-c.x,c.a[1]-c.y],L=Math.hypot(...u)||1,e=edge(c,[u[0]/L,u[1]/L]);
-    o+=`<path d="M${P(e)} L${P(c.a)}" stroke="${c.col}" stroke-width="1.3" stroke-dasharray="3 3" opacity=".8"/><circle cx="${N(c.a[0])}" cy="${N(c.a[1])}" r="3.2" fill="var(--card)" stroke="${c.col}" stroke-width="1.8"/>`}
+  for(const k in C){const c=C[k],el=k=="wr"?[c.a[0],c.a[1]-30]:null,t=el||c.a,u=[t[0]-c.x,t[1]-c.y],L=Math.hypot(...u)||1,e=edge(c,[u[0]/L,u[1]/L]);   // WR: erst senkrecht hoch, dann zum Kärtchen (nicht über die Akkus)
+    o+=`<path d="M${P(e)} ${el?"L"+P(el)+" ":""}L${P(c.a)}" fill="none" stroke="${c.col}" stroke-width="1.3" stroke-dasharray="3 3" opacity=".8"/><circle cx="${N(c.a[0])}" cy="${N(c.a[1])}" r="3.2" fill="var(--card)" stroke="${c.col}" stroke-width="1.8"/>`}
   // Flusslinien Kärtchen <-> WR-Kärtchen
   const hub=C.wr,fl=[{k:"pv1",wt:f.pv1||0,dir:1},{k:"pv2",wt:f.pv2||0,dir:1},{k:"grid",wt:f.grid||0,dir:(f.grid||0)>=0?1:-1},{k:"load",wt:f.load||0,dir:-1},{k:"bat",wt:f.battery||0,dir:(f.battery||0)>=0?1:-1}];
   const on=fl.filter(x=>Math.abs(x.wt)>=15);on.forEach(x=>{const c=C[x.k];x.ang=Math.atan2(c.y-hub.y,c.x-hub.x)});on.sort((p,q)=>p.ang-q.ang);
