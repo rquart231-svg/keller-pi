@@ -32,7 +32,8 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
 .dot.stale{background:var(--red)}
 .card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;border:1px solid var(--line)}
-.card h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.card .small{line-height:1.5}@media (min-width:1000px){.card{padding:16px 18px}}
+.card h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
 .card h2 .go{font-size:16px;text-transform:none;letter-spacing:0;opacity:.6}
 .tap{cursor:pointer;transition:transform .12s}
 .tap:active{transform:scale(.985)}
@@ -67,9 +68,9 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .sankey{display:block;width:100%;height:auto}.sankey .fn{font-size:11.5px;fill:var(--dim)}.sankey .fv{font-size:15px;font-weight:760;fill:var(--text);font-variant-numeric:tabular-nums}
 .fl{font-size:10.5px;font-weight:700;fill:var(--text);font-variant-numeric:tabular-nums}.fbal{font-size:12px;color:var(--dim);margin:2px 0 6px}.sankey .fnode{cursor:pointer}.sankey .fnode.off .fv,.sankey .fnode.off .fn{opacity:.45}
 .fsoc{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);margin-top:4px}.socbar{flex:1;height:8px;border-radius:5px;background:var(--line);overflow:hidden}.socbar i{display:block;height:100%;background:var(--bat)}
-.wxtop{display:flex;gap:14px;align-items:center}.wxtop .big{font-size:30px;font-weight:780;white-space:nowrap}.wxtop .big small{font-size:14px;color:var(--dim)}
-.wxstrip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(42px,1fr);overflow-x:auto;gap:2px;margin-top:10px;text-align:center;font-size:12px}
-.wxstrip div{display:flex;flex-direction:column;gap:1px;padding:4px 0;border-radius:8px;background:var(--bg2,transparent)}
+.wxtop{display:flex;gap:18px;align-items:center;line-height:1.45}.wxtop .small{margin-top:3px}.wxtop .big{font-size:30px;font-weight:780;white-space:nowrap}.wxtop .big small{font-size:14px;color:var(--dim)}
+.wxstrip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);overflow-x:auto;gap:4px;margin-top:14px;text-align:center;font-size:12px}
+.wxstrip div{display:flex;flex-direction:column;gap:3px;padding:7px 0;border-radius:8px;background:var(--bg2,transparent)}
 .wxstrip .h{color:var(--dim)}.wxstrip .e{font-size:17px}.wxstrip .r{color:#3b82c4;min-height:14px;font-size:11px}
 .flowp{fill:none;stroke-linecap:round;stroke-dasharray:2 9;animation:dash 1s linear infinite}
 .flowp.rev{animation-direction:reverse}
@@ -247,7 +248,7 @@ function patchKids(a,b){const A=[...a.childNodes],B=[...b.childNodes];
     if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){a.replaceChild(y,x);continue}
     if(x.nodeType!==1){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue}
     if(y.hasAttribute&&y.hasAttribute("data-ext"))continue;   // Box eines eigenen Moduls (z. B. box-plan): Inhalt gehört dem Modul
-    for(const at of [...x.attributes])if(!y.hasAttribute(at.name))x.removeAttribute(at.name);
+    for(const at of [...x.attributes])if(!y.hasAttribute(at.name)&&!(at.name=="style"&&x._ms))x.removeAttribute(at.name);   // Masonry-Spannweite behalten, sonst schrumpft die Seite kurz und der Browser springt nach oben
     for(const at of y.attributes)if(x.getAttribute(at.name)!==at.value)x.setAttribute(at.name,at.value);
     if(x.tagName=="INPUT"&&x!==document.activeElement&&x.value!==y.value)x.value=y.value;
     patchKids(x,y)}
@@ -1179,8 +1180,8 @@ let MRO=null;
 function masonry(){const h=document.querySelector("#v-home .hero");if(!h)return;const on=getComputedStyle(h).display=="grid";
   const items=[...h.children].flatMap(el=>el.classList.contains("side")||el.classList.contains("duo")?[...el.children]:[el]);
   if(on&&!MRO&&window.ResizeObserver)MRO=new ResizeObserver(()=>requestAnimationFrame(masonry));
-  for(const el of items){if(!on){el.style.gridRowEnd="";continue}MRO&&MRO.observe(el);
-    const r=el.getBoundingClientRect().height;el.style.gridRowEnd=r?"span "+Math.max(1,Math.ceil((r+14)/4)):""}}
+  for(const el of items){if(!on){el.style.gridRowEnd="";el._ms=0;continue}MRO&&MRO.observe(el);
+    const r=el.getBoundingClientRect().height,v=r?"span "+Math.max(1,Math.ceil((r+14)/4)):"";el._ms=1;if(el.style.gridRowEnd!=v)el.style.gridRowEnd=v}}
 window.addEventListener("resize",()=>requestAnimationFrame(masonry));
 function bindGo(root){root.querySelectorAll("[data-go]").forEach(el=>el.onclick=e=>{e.stopPropagation();openPage(el.dataset.go)})}
 
