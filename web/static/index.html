@@ -231,7 +231,10 @@ const kwu=w=>w!=null&&Math.abs(w)>=1000?"kW":"W";
 const kw=w=>w==null?"–":kwv(w)+" "+kwu(w);
 const eur=v=>v==null?"–":fmt(v,2)+" €";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const api=p=>fetch("api/"+p).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+let CLKOFF=0;   // Abstand Gerät -> Pi-Uhr (NTP) aus dem Date-Kopf der Antworten; Uhr in der Szene zeigt Pi-Zeit
+const api=p=>{const t0=Date.now();return fetch("api/"+p).then(r=>{const d=Date.parse(r.headers.get("date")||"");if(d)CLKOFF=d+500-(t0+Date.now())/2;if(!r.ok)throw new Error(r.status);return r.json()})};
+const clkTxt=()=>new Date(Date.now()+CLKOFF).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
+setInterval(()=>{if(SIMT)return;const t=clkTxt();for(const e of document.querySelectorAll(".clk"))e.textContent=t},1000);
 // Sanftes Aktualisieren: nur geänderte Knoten/Attribute/Texte im DOM austauschen (Scrollstand, Fokus und offene Menüs bleiben, kein Springen)
 function morph(el,html){const t=document.createElement("div");t.innerHTML=html;patchKids(el,t)}
 function patchKids(a,b){const A=[...a.childNodes],B=[...b.childNodes];
@@ -564,9 +567,13 @@ function sceneFlows(f,S,K,hy){
     grid:{a:gridA,ic:"🔌",lab:gl,val:kw(Math.abs(f.grid||0)),col:"var(--grid)",go:"netz",fx:.09,fy:.24},
     load:{a:hausA,ic:"🏠",lab:"Haus",val:kw(f.load),col:"var(--load)",go:"haus",fx:.13,fy:.86},
     bat:{a:batA,ic:"🔋",lab:`Akku ${fmt(f.soc)} % · ${bl}`,val:kw(Math.abs(f.battery||0)),col:"var(--bat)",go:"akku",fx:.52,fy:.93},
-    wr:{a:invA,ic:"⚡",lab:"Wechselrichter",val:kw(f.loss)+" selbst",col:"var(--loss)",go:"wr",fx:.82,fy:.56}};
-  for(const k in C){const c=C[k];c.w=Math.max(70,c.lab.length*5.6+32,c.val.length*7.4+32);c.h=32;c.x=cl(W*c.fx,c.w/2+6,W-c.w/2-6);c.y=cl(hy+g*c.fy,hy+c.h/2+4,H-c.h/2-6)}
-  const edge=(c,u)=>{const t=Math.min(c.w/2/Math.max(1e-6,Math.abs(u[0])),c.h/2/Math.max(1e-6,Math.abs(u[1])))+3;return[c.x+u[0]*t,c.y+u[1]*t]};
+    wr:{a:invA,ic:"",lab:W<560?"Deye SUN-15K":"Deye SUN-15K-SG05LP3-EU",val:kw(f.loss)+" selbst",col:"var(--loss)",go:"wr",fx:.83,fy:W<560?.74:.62,big:1}};
+  for(const k in C){const c=C[k];c.r=c.big?12:16;c.w=c.big?Math.max(58+c.val.length*9.2+24,58+c.lab.length*5.9+12):Math.max(70,c.lab.length*5.6+32,c.val.length*7.4+32);c.h=c.big?66:32;c.x=cl(W*c.fx,c.w/2+6,W-c.w/2-6);c.y=cl(hy+g*c.fy,hy+c.h/2+4,H-c.h/2-6)}
+  // Schnittpunkt Strahl ab Kärtchenmitte mit dem abgerundeten Rand: alle Linien setzen genau auf der Kontur an
+  const edge=(c,u)=>{let t=Math.min(c.w/2/Math.max(1e-6,Math.abs(u[0])),c.h/2/Math.max(1e-6,Math.abs(u[1])));const ax=c.w/2-c.r,ay=c.h/2-c.r,px=u[0]*t,py=u[1]*t;
+    if(Math.abs(px)>ax&&Math.abs(py)>ay){const cx=Math.sign(px)*ax,cy=Math.sign(py)*ay,b=u[0]*cx+u[1]*cy;t=b+Math.sqrt(Math.max(0,b*b-(cx*cx+cy*cy-c.r*c.r)))}
+    return[c.x+u[0]*t,c.y+u[1]*t]};
+  const port=(q,col)=>`<circle cx="${N(q[0])}" cy="${N(q[1])}" r="3.2" fill="var(--card)" stroke="${col}" stroke-width="2"/>`;
   // Bezugslinien Kärtchen -> Objekt (gestrichelt) mit Punkt am Objekt
   for(const k in C){const c=C[k],el=null,t=c.a,u=[t[0]-c.x,t[1]-c.y],L=Math.hypot(...u)||1,e=edge(c,[u[0]/L,u[1]/L]);   // gerade Bezugslinie; Akku-Punkt sitzt so tief, dass die WR-Linie keinen Punkt kreuzt
     o+=`<path d="M${P(e)} ${el?"L"+P(el)+" ":""}L${P(c.a)}" fill="none" stroke="${c.col}" stroke-width="1.3" stroke-dasharray="3 3" opacity=".8"/><circle cx="${N(c.a[0])}" cy="${N(c.a[1])}" r="3.2" fill="var(--card)" stroke="${c.col}" stroke-width="1.8"/>`}
@@ -574,7 +581,7 @@ function sceneFlows(f,S,K,hy){
   const hub=C.wr,fl=[{k:"pv1",wt:f.pv1||0,dir:1},{k:"pv2",wt:f.pv2||0,dir:1},{k:"grid",wt:f.grid||0,dir:(f.grid||0)>=0?1:-1},{k:"load",wt:f.load||0,dir:-1},{k:"bat",wt:f.battery||0,dir:(f.battery||0)>=0?1:-1}];
   const on=fl.filter(x=>Math.abs(x.wt)>=15);on.forEach(x=>{const c=C[x.k];x.ang=Math.atan2(c.y-hub.y,c.x-hub.x)});on.sort((p,q)=>p.ang-q.ang);
   // Leistung = Größe der Kügelchen (3–10 px, Wurzel-Skala bis 6 kW), Spur überall gleich breit und halbtransparent
-  const dot=wt=>Math.max(3,Math.min(10,3+7*Math.sqrt(Math.min(1,Math.abs(wt)/6000))));let flo="";
+  const dot=wt=>Math.max(3,Math.min(10,3+7*Math.sqrt(Math.min(1,Math.abs(wt)/6000))));let flo="",ports="";
   const gap=26*RAD;for(let i=1;i<on.length;i++)if(on[i].ang-on[i-1].ang<gap)on[i].ang=on[i-1].ang+gap;
   if(on.length>1){const m0=on.reduce((a,x)=>a+Math.atan2(C[x.k].y-hub.y,C[x.k].x-hub.x),0)/on.length,m1=on.reduce((a,x)=>a+x.ang,0)/on.length;on.forEach(x=>x.ang-=m1-m0)}
   for(let i=0;i<on.length;i++){const x=on[i],c=C[x.k],s=dot(x.wt),pu=[Math.cos(x.ang),Math.sin(x.ang)];   // Anschluss am WR-Kärtchen in Richtung der Quelle
@@ -583,13 +590,24 @@ function sceneFlows(f,S,K,hy){
     const d=x.dir>0?`M${P(se)} C${P(c1)} ${P(c2)} ${P(pe)}`:`M${P(pe)} C${P(c2)} ${P(c1)} ${P(se)}`,col=c.col;
     flo+=`<path d="${d}" fill="none" stroke="var(--card)" stroke-width="12" stroke-opacity=".7" stroke-linecap="round"/>`+
       `<path d="${d}" fill="none" stroke="${col}" stroke-width="8" stroke-opacity=".28" stroke-linecap="round"/>`+
-      `<path class="flowp" d="${d}" stroke="${col}" stroke-width="${N(s)}" style="stroke-dasharray:.01 21.99;animation-duration:${(1.8-Math.min(1.1,Math.abs(x.wt)/5000)).toFixed(2)}s"/>`}
+      `<path class="flowp" d="${d}" stroke="${col}" stroke-width="${N(s)}" style="stroke-dasharray:.01 21.99;animation-duration:${(1.8-Math.min(1.1,Math.abs(x.wt)/5000)).toFixed(2)}s"/>`;
+    ports+=port(se,col)+port(pe,col)}
   o+=flo;
   for(const k in C){const c=C[k],on=k=="wr"||Math.abs({pv1:f.pv1,pv2:f.pv2,grid:f.grid,load:f.load,bat:f.battery}[k]||0)>=15,x0=c.x-c.w/2;
-    o+=`<g class="pill${on?"":" off"}" data-go="${c.go}"><rect x="${N(x0)}" y="${N(c.y-c.h/2)}" width="${N(c.w)}" height="${c.h}" rx="16" style="stroke:${c.col};stroke-width:1.6"/>
+    if(c.big){const y0=c.y-c.h/2,st={0:"Standby",1:"Selbsttest",2:"Normal",3:"Warnung",4:"Fehler"}[f.state],tt=f.temp_ac!=null?`innen ${fmt(f.temp_ac,0)} °C`:"";
+      o+=`<g class="pill" data-go="wr"><rect x="${N(x0)}" y="${N(y0)}" width="${N(c.w)}" height="${c.h}" rx="${c.r}" style="stroke:${c.col};stroke-width:1.8"/>${invIcon(x0+9,y0+7,40,52)}
+       <text class="t" x="${N(x0+58)}" y="${N(y0+17)}" style="font-size:10.5px">${c.lab}</text>
+       <text class="v" x="${N(x0+58)}" y="${N(y0+36)}" style="font-size:15px">⚡ ${c.val}</text>
+       <text class="t" x="${N(x0+58)}" y="${N(y0+53)}">${[st,tt].filter(Boolean).join(" · ")}</text></g>`;continue}
+    o+=`<g class="pill${on?"":" off"}" data-go="${c.go}"><rect x="${N(x0)}" y="${N(c.y-c.h/2)}" width="${N(c.w)}" height="${c.h}" rx="${c.r}" style="stroke:${c.col};stroke-width:1.6"/>
      <text x="${N(x0+9)}" y="${N(c.y+5)}" font-size="13">${c.ic}</text><text class="t" x="${N(x0+28)}" y="${N(c.y-3)}">${c.lab}</text>
      <text class="v" x="${N(x0+28)}" y="${N(c.y+11.5)}" style="font-size:13px">${c.val}</text></g>`}
-  return o}
+  return o+ports}
+// Wechselrichter als kleine Zeichnung (weißes Gehäuse, dunkles Display, Kühlrippen, Anschlüsse unten); eigene Grafik, kein Herstellerfoto
+function invIcon(x,y,w,h){const N=v=>v.toFixed(1);return`<g aria-hidden="true"><rect x="${N(x)}" y="${N(y)}" width="${w}" height="${h}" rx="4" fill="#f4f5f6" stroke="#9aa0a6" stroke-width="1"/>
+  <rect x="${N(x+w*.2)}" y="${N(y+h*.16)}" width="${N(w*.6)}" height="${N(h*.24)}" rx="2" fill="#1f2a36"/><rect x="${N(x+w*.26)}" y="${N(y+h*.21)}" width="${N(w*.3)}" height="${N(h*.05)}" fill="#4fd1c5"/>
+  <circle cx="${N(x+w*.5)}" cy="${N(y+h*.55)}" r="${N(w*.07)}" fill="#30a46c"/><text x="${N(x+w*.5)}" y="${N(y+h*.76)}" text-anchor="middle" font-size="7" font-weight="800" fill="#2b6cb0" style="letter-spacing:.5px">DEYE</text>
+  ${[0,1,2,3,4].map(i=>`<rect x="${N(x+w*(.14+i*.16))}" y="${N(y+h-4)}" width="${N(w*.08)}" height="5" rx="1" fill="#5f6368"/>`).join("")}</g>`}
 /* ---------- Lebendiges Haus: Wetter, Wolkenschatten, Schnee, Fenster, Akku-Säule, Herzschlag, grüne Stunde, Rekord, Zeitraffer, ISS ---------- */
 let WASTE=null;
 let FROST=false,WINIX=0,SIMT=null,REC=null,ISS=null,WINGLOW=0,MODFX={dim:0,snow:false};
@@ -638,7 +656,8 @@ function wasteFoot(){const n=wasteNext();if(!n)return"";const d=new Date(n.day+"
 function fxFrost(){const w=WX&&WX.now;return w&&w.temp!=null&&w.temp<=0}
 function fxPulse(W,f){ // Netzfrequenz als Herzschlag
   const fr=f.freq;if(fr==null)return"";const d=Math.abs(fr-50),col=d>=.1?"#e5484d":d>=.05?"#f5a524":"#30a46c";
-  return`<g class="pill" data-go="frequenz" transform="translate(10,10)"><rect width="92" height="26" rx="13"/><circle class="beat" cx="15" cy="13" r="5" fill="${col}" style="animation-duration:${(60/ (60+d*600)).toFixed(2)}s"/><text x="27" y="17.5" class="fl">${fmt(fr,2)} Hz</text></g>`}
+  const tc=SIMT?SIMT.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",hour12:false}):clkTxt();
+  return`<g class="pill" transform="translate(110,10)"><rect width="84" height="26" rx="13"/><text x="42" y="17.5" text-anchor="middle" class="fl clk" style="font-variant-numeric:tabular-nums">${tc}</text></g><g class="pill" data-go="frequenz" transform="translate(10,10)"><rect width="92" height="26" rx="13"/><circle class="beat" cx="15" cy="13" r="5" fill="${col}" style="animation-duration:${(60/ (60+d*600)).toFixed(2)}s"/><text x="27" y="17.5" class="fl">${fmt(fr,2)} Hz</text></g>`}
 function fxBattery(K,soc,bp){ // leuchtende Füllstandssäule im Keller
   const x=K.x+2.6,v=K.v+K.d-.5,h=K.h-.15,z0=-K.h+.05,z1=z0+h*soc/100,dir=(bp||0)<-15?"up":(bp||0)>15?"down":"";
   const P=(z)=>[VK(x-.22,v,z),VK(x+.22,v,z)],a=P(z0),b=P(z0+h),c=P(z1);
