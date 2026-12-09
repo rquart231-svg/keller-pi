@@ -572,16 +572,17 @@ function sceneFlows(f,S,K,hy){
   // Flusslinien Kärtchen <-> WR-Kärtchen
   const hub=C.wr,fl=[{k:"pv1",wt:f.pv1||0,dir:1},{k:"pv2",wt:f.pv2||0,dir:1},{k:"grid",wt:f.grid||0,dir:(f.grid||0)>=0?1:-1},{k:"load",wt:f.load||0,dir:-1},{k:"bat",wt:f.battery||0,dir:(f.battery||0)>=0?1:-1}];
   const on=fl.filter(x=>Math.abs(x.wt)>=15);on.forEach(x=>{const c=C[x.k];x.ang=Math.atan2(c.y-hub.y,c.x-hub.x)});on.sort((p,q)=>p.ang-q.ang);
-  const sw=wt=>Math.max(2.5,Math.min(8,2+Math.sqrt(Math.abs(wt))/8));let flo="";
+  // Leistung = Größe der Kügelchen (3–10 px, Wurzel-Skala bis 6 kW), Spur überall gleich breit und halbtransparent
+  const dot=wt=>Math.max(3,Math.min(10,3+7*Math.sqrt(Math.min(1,Math.abs(wt)/6000))));let flo="";
   const gap=26*RAD;for(let i=1;i<on.length;i++)if(on[i].ang-on[i-1].ang<gap)on[i].ang=on[i-1].ang+gap;
   if(on.length>1){const m0=on.reduce((a,x)=>a+Math.atan2(C[x.k].y-hub.y,C[x.k].x-hub.x),0)/on.length,m1=on.reduce((a,x)=>a+x.ang,0)/on.length;on.forEach(x=>x.ang-=m1-m0)}
-  for(let i=0;i<on.length;i++){const x=on[i],c=C[x.k],s=sw(x.wt),pu=[Math.cos(x.ang),Math.sin(x.ang)];   // Anschluss am WR-Kärtchen in Richtung der Quelle
+  for(let i=0;i<on.length;i++){const x=on[i],c=C[x.k],s=dot(x.wt),pu=[Math.cos(x.ang),Math.sin(x.ang)];   // Anschluss am WR-Kärtchen in Richtung der Quelle
     const pe=edge(hub,pu),u=[c.x-hub.x,c.y-hub.y],L=Math.hypot(...u)||1,se=edge(c,[-u[0]/L,-u[1]/L]),k1=Math.min(120,L*.4);
     const c1=[se[0]+(pe[0]-se[0])*.15,se[1]+(pe[1]-se[1])*.7],c2=[pe[0]+pu[0]*k1,pe[1]+pu[1]*k1];
     const d=x.dir>0?`M${P(se)} C${P(c1)} ${P(c2)} ${P(pe)}`:`M${P(pe)} C${P(c2)} ${P(c1)} ${P(se)}`,col=c.col;
-    flo+=`<path d="${d}" fill="none" stroke="var(--card)" stroke-width="${N(s+4)}" stroke-opacity=".85" stroke-linecap="round"/>`+
-      `<path d="${d}" fill="none" stroke="${col}" stroke-width="${N(s)}" stroke-opacity=".35" stroke-linecap="round"/>`+
-      `<path class="flowp" d="${d}" stroke="${col}" stroke-width="${N(s)}" style="stroke-dasharray:${N(s*.8)} ${N(s*2.4)};animation-duration:${(1.6-Math.min(1,Math.abs(x.wt)/5000)).toFixed(2)}s"/>`}
+    flo+=`<path d="${d}" fill="none" stroke="var(--card)" stroke-width="12" stroke-opacity=".7" stroke-linecap="round"/>`+
+      `<path d="${d}" fill="none" stroke="${col}" stroke-width="8" stroke-opacity=".28" stroke-linecap="round"/>`+
+      `<path class="flowp" d="${d}" stroke="${col}" stroke-width="${N(s)}" style="stroke-dasharray:.01 21.99;animation-duration:${(1.8-Math.min(1.1,Math.abs(x.wt)/5000)).toFixed(2)}s"/>`}
   o+=flo;
   for(const k in C){const c=C[k],on=k=="wr"||Math.abs({pv1:f.pv1,pv2:f.pv2,grid:f.grid,load:f.load,bat:f.battery}[k]||0)>=15,x0=c.x-c.w/2;
     o+=`<g class="pill${on?"":" off"}" data-go="${c.go}"><rect x="${N(x0)}" y="${N(c.y-c.h/2)}" width="${N(c.w)}" height="${c.h}" rx="16" style="stroke:${c.col};stroke-width:1.6"/>
