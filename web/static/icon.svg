@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16305e"/><stop offset=".62" stop-color="#3d6fb6"/><stop offset="1" stop-color="#f2b56b"/></linearGradient>
+  <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffd25a"/><stop offset="1" stop-color="#ffd25a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="pv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a64a8"/><stop offset="1" stop-color="#1c2f57"/></linearGradient>
+  <linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fae5a"/><stop offset="1" stop-color="#3f7a35"/></linearGradient>
+ </defs>
+ <rect width="512" height="512" fill="url(#sky)"/>
+ <circle cx="372" cy="150" r="110" fill="url(#sun)"/><circle cx="372" cy="150" r="46" fill="#ffd25a"/>
+ <circle cx="92" cy="92" r="3" fill="#fff" opacity=".8"/><circle cx="150" cy="60" r="2" fill="#fff" opacity=".7"/><circle cx="60" cy="160" r="2" fill="#fff" opacity=".6"/>
+ <path d="M0 372 Q256 340 512 372 V512 H0Z" fill="url(#gnd)"/>
+ <!-- Haus: flaches Satteldach -->
+ <path d="M96 300 L256 262 L416 300 L416 312 L96 312Z" fill="#3c3f45"/>
+ <rect x="118" y="312" width="276" height="108" fill="#e9b9a0"/>
+ <rect x="118" y="404" width="276" height="16" fill="#8d8f91"/>
+ <!-- Module -->
+ <g transform="translate(256 262) skewY(13.4)"><rect x="18" y="-6" width="112" height="30" fill="url(#pv)" stroke="#cfd9ea" stroke-width="2"/>
+  <path d="M46 -6v30M74 -6v30M102 -6v30M18 9h112" stroke="#cfd9ea" stroke-width="1.6"/></g>
+ <!-- Fenster warm, Tür -->
+ <rect x="148" y="338" width="54" height="44" rx="3" fill="#ffcf6e" stroke="#f4efe6" stroke-width="5"/>
+ <rect x="232" y="338" width="54" height="44" rx="3" fill="#ffcf6e" stroke="#f4efe6" stroke-width="5"/>
+ <rect x="318" y="334" width="46" height="86" rx="3" fill="#2f5d47" stroke="#f4efe6" stroke-width="5"/>
+ <!-- Energiefluss Sonne -> Dach -->
+ <path d="M340 196 Q320 232 330 262" fill="none" stroke="#ffd25a" stroke-width="10" stroke-linecap="round" stroke-dasharray=".1 22"/>
+ <!-- Blitz-Plakette -->
+ <circle cx="140" cy="214" r="52" fill="#fff" opacity=".96"/>
+ <path d="M146 176 L118 222 L140 222 L132 254 L164 204 L142 204 Z" fill="#2e9e6a"/>
+</svg>
