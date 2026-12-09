@@ -242,9 +242,14 @@ def explain(x: Inputs, plan, tz, now_ts):
             out.append({"mode": m, "when": when, "title": f"Akku aufheben ({soc_a:.0f} → {soc_b:.0f} %), Haus überwiegend aus dem Netz",
                         "why": why, "t0": t0, "t1": t1})
         elif m == "reserve":
-            out.append({"mode": m, "when": when, "title": f"Reserve {x.reserve_pct:.0f} % erreicht, Haus aus dem Netz",
-                        "why": f"Unter die Notstromreserve wird nie entladen. Netzpreis Ø {price:.1f} ct.",
-                        "t0": t0, "t1": t1})
+            if max(soc_a, soc_b) < x.reserve_pct - 1:
+                ttl = f"Akku unter der Reserve ({soc_b:.0f} % < {x.reserve_pct:.0f} %), Haus aus dem Netz"
+                why = (f"Der Akku wird nicht weiter entladen. Er füllt sich mit Solar oder, wenn es sich lohnt, mit "
+                       f"günstigem Netzstrom. Netzpreis Ø {price:.1f} ct.")
+            else:
+                ttl = f"Reserve {x.reserve_pct:.0f} % erreicht, Haus aus dem Netz"
+                why = f"Unter die Notstromreserve wird nie entladen. Netzpreis Ø {price:.1f} ct."
+            out.append({"mode": m, "when": when, "title": ttl, "why": why, "t0": t0, "t1": t1})
         else:
             pv = sum(x.pv[k] for k in range(i, j + 1))
             ld = sum(x.load[k] for k in range(i, j + 1))
