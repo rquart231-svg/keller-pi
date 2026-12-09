@@ -551,7 +551,7 @@ function tag(x,y,label,val,go,dx=0){ // kleines Wertekärtchen mit Zeiger auf da
 function sceneFlows(f,S,K,hy){
   const W=CAM.W,H=CAM.H,g=H-hy,CP=cellarParts(K),w=CP.wr,b3=CP.bat[3],cp=S.carport,r=S.roof2;
   const invA=V((w.x0+w.x1)/2,(w.v0+w.v1)/2,KZ((w.v0+w.v1)/2,w.z1)),batA=V((b3.x0+b3.x1)/2,b3.v1,KZ(b3.v1,b3.z1));
-  const cpA=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.15),ofA=V(r.x+r.w*.55,r.v+r.d*.55,r.zN-.25),hausA=V(S.house.x+S.house.w*.3,S.house.v+S.house.d*.7,zRoof(S.house.v+S.house.d*.7)+.05);
+  const cpA=V(cp.x+cp.w/2,cp.v+cp.d/2,cp.h+.15),ofA=V(r.x+3.132,r.v+2.62,zRoof(r.v+2.62)+.1),hausA=V(S.house.x+S.house.w*.3,S.house.v+S.house.d*.7,zRoof(S.house.v+S.house.d*.7)+.05);
   const mast={x:20.3,v:31.5},mT=V(mast.x,mast.v,6.2),mB=V(mast.x,mast.v,0),gridA=V(mast.x,mast.v,5.9);
   const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1),N=x=>x.toFixed(1),cl=(x,a,b)=>Math.max(a,Math.min(b,x));
   let o=`<g class="mast"><path d="M${P(mB)} L${P(mT)}" stroke="#6e5034" stroke-width="2.4"/><path d="M${N(mT[0]-7)} ${N(mT[1]+4)} h14" stroke="#555" stroke-width="1.6"/></g>`;
