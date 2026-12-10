@@ -149,6 +149,14 @@ def heat():
         out["status"] = "no_entities" if avail == 0 and not any(_match(states, p) for p in ents.values()) else "offline"
     elif avail == 0:
         out["status"] = "offline"
+    try:   # Fehlercode des Brenners (Sammler liest ihn alle 5 min aus der ViCare-Diagnose)
+        import energy
+        ec = energy.one("last_over_time(vicare_burner_error_code[20m])")
+        out["error_code"] = ec
+        if ec not in (None, 0):
+            out.setdefault("errors", []).append({"name": "Brenner-Fehlercode", "state": f"{ec:.0f}"})
+    except Exception:
+        pass
     p = out["values"].get("pressure")
     out["pressure_limits"] = {"warn": c.get("pressure_warn_bar", 1.2), "alarm": c.get("pressure_alarm_bar", 0.8),
                               "target": c.get("pressure_target_bar", 1.8), "high": c.get("pressure_high_bar", 2.5)}

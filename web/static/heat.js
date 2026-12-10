@@ -63,7 +63,7 @@
     ].filter(Boolean).slice(0, 6).join("");
     const mode = [c.mode && "<b>" + esc(c.mode) + "</b>", c.preset && c.preset != c.mode && "Programm <b>" + esc(c.preset) + "</b>",
       c.target != null && "Raum-Soll <b>" + f1(c.target, 0) + " °C</b>",
-      burner != null && (burner ? "Brenner <b>an</b>" + (v.modulation != null ? " (" + f1(v.modulation, 0) + " %)" : "") : "Brenner aus")].filter(Boolean).join(" · ");
+      h.error_code === 0 && "Fehlercode <b>keiner</b>", burner != null && (burner ? "Brenner <b>an</b>" + (v.modulation != null ? " (" + f1(v.modulation, 0) + " %)" : "") : "Brenner aus")].filter(Boolean).join(" · ");
     const upd = h.updated ? new Date(h.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
     return head(cls, txt) +
       errs.map(e => `<div class="err">⛔ ${esc(e.name)}: ${esc(e.state)}</div>`).join("") +
