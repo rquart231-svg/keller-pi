@@ -17,7 +17,7 @@ from fastapi import APIRouter
 router = APIRouter(prefix="/api")
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 TZ_NAME = "Europe/Berlin"
-_cache = {"heat": (0, None), "gas7": (0, None), "hints": (0, None)}
+_cache = {"heat": (0, None), "hints": (0, None)}
 
 MODE_DE = {"heat": "Heizen", "auto": "Automatik", "off": "Aus", "heat_cool": "Heizen", "standby": "Standby",
            "dhw": "Nur Warmwasser", "dhwandheating": "Heizen + Warmwasser", "forcedreduced": "Reduziert",
@@ -56,9 +56,11 @@ def _mode(v):
     return MODE_DE.get(str(v).lower(), v) if v else None
 
 
-def _gas7(entities):
-    """Gas je Tag (letzte 7 Tage inkl. heute) aus dem HA-Verlauf: Tagesmaximum der "heute"-Zaehler, Heizen + WW addiert."""
-    t, d = _cache["gas7"]
+def _daily7(entities):
+    """Wert je Tag (letzte 7 Tage inkl. heute) aus dem HA-Verlauf: Tagesmaximum der "heute"-Zaehler, mehrere addiert
+    (Gas = Heizen + Warmwasser)."""
+    ck = "d7:" + ",".join(entities)
+    t, d = _cache.get(ck, (0, None))
     if d is not None and time.time() - t < 600:
         return d
     from zoneinfo import ZoneInfo
@@ -92,7 +94,7 @@ def _gas7(entities):
                 tot[k] += v
                 seen[k] = True
     d = [{"day": k.isoformat(), "v": round(tot[k], 2) if seen[k] else None} for k in days]
-    _cache["gas7"] = (time.time(), d)
+    _cache[ck] = (time.time(), d)
     return d
 
 
@@ -155,9 +157,15 @@ def heat():
                              else "ok")
     gas_ids = [s["entity_id"] for s in _match(states, ents.get("gas_today", "$^"))]
     try:
-        out["gas7"] = _gas7(gas_ids) if gas_ids else None
+        out["gas7"] = _daily7(gas_ids) if gas_ids else None
     except Exception:
         out["gas7"] = None
+    pw_ids = [s["entity_id"] for s in _match(states, ents.get("power_today", "$^"))]
+    try:
+        p7 = _daily7(pw_ids) if pw_ids else None
+        out["power_yesterday"] = p7[-2]["v"] if p7 and len(p7) > 1 else None
+    except Exception:
+        out["power_yesterday"] = None
     u = (out["units"].get("gas_today") or "").replace("³", "3").lower()
     out["gas_kwh_factor"] = c.get("gas_kwh_per_m3", 10.3) if "m3" in u else 1.0
     _cache["heat"] = (time.time(), out)

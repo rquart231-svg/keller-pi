@@ -50,7 +50,7 @@
       : off ? ["off", "ohne Internet keine Werte"] : ["ok", "läuft normal"];
     const gas = v.gas_today, gasKwh = gas == null ? null : gas * fac;
     const g7 = (h.gas7 || []).map(x => x.v).filter(x => x != null);
-    const avg = g7.length > 1 ? g7.slice(0, -1).reduce((a, b) => a + b, 0) / (g7.length - 1) * fac : null;
+    const g7d = h.gas7 || [], gy = g7d.length > 1 && g7d[g7d.length - 2].v != null ? g7d[g7d.length - 2].v * fac : null;
     const c = h.climate || {}, dhw = h.dhw || {};
     const burner = v.burner == null ? null : v.burner >= 1;
     const tiles = [
@@ -59,7 +59,7 @@
       (v.dhw_temp ?? dhw.current) != null ? tile("🚿", "Warmwasser" + (dhw.target ? " (Soll " + f1(dhw.target, 0) + ")" : ""), v.dhw_temp ?? dhw.current, "°C") : "",
       v.pressure != null ? tile("💧", "Anlagendruck (min " + f1(pl.warn) + ")", v.pressure, "bar", ps == "rot" ? "bad" : ps == "gelb" ? "warn" : "ok", 1) : "",
       v.outside_temp != null ? tile("🌡️", "außen (Fühler)", v.outside_temp, "°C", "ok", 1) : "",
-      v.power_today != null ? tile("⚡", "Strom heute", v.power_today, u.power_today || "kWh", "ok", 2) : "",
+      v.power_today != null ? tile("⚡", "Strom heute" + (h.power_yesterday != null ? " · gestern " + f1(h.power_yesterday, 2) : ""), v.power_today, u.power_today || "kWh", "ok", 2) : "",
     ].filter(Boolean).slice(0, 6).join("");
     const mode = [c.mode && "<b>" + esc(c.mode) + "</b>", c.preset && c.preset != c.mode && "Programm <b>" + esc(c.preset) + "</b>",
       c.target != null && "Raum-Soll <b>" + f1(c.target, 0) + " °C</b>",
@@ -68,11 +68,10 @@
     return head(cls, txt) +
       errs.map(e => `<div class="err">⛔ ${esc(e.name)}: ${esc(e.state)}</div>`).join("") +
       (ps == "rot" || ps == "gelb" ? `<div class="err" style="color:var(--${ps == "rot" ? "red" : "yellow"})">💧 Druck ${f1(v.pressure)} bar: Wasser nachfüllen bis ca. ${f1(pl.target)} bar</div>` : "") +
-      `<div class="ht"><div class="gas"><b>${f1(gasKwh)}<small>kWh</small></b><span>Gas heute${fac != 1 && gas != null ? " · " + f1(gas, 2) + " m³" : ""}${avg != null ? " · Ø 6 Tage " + f1(avg, 0) : ""}</span></div>${gasChart(h.gas7, fac)}</div>
+      `<div class="ht"><div class="gas"><b>${f1(gasKwh)}<small>kWh</small></b><span>Gas heute${fac != 1 && gas != null ? " · " + f1(gas, 2) + " m³" : ""}${gy != null ? " · gestern " + f1(gy, 0) + " kWh" : ""}</span></div>${gasChart(h.gas7, fac)}</div>
       ${tiles ? `<div class="hg">${tiles}</div>` : ""}
       ${mode ? `<div class="hl">${mode}</div>` : ""}
-      ${v.pressure == null ? `<div class="foot">💧 Anlagendruck meldet die Heizung nicht an die Cloud: nur am Manometer ablesen.</div>` : ""}
-      <div class="foot">${off ? "⚠️ Viessmann-Cloud nicht erreichbar: Werte fehlen, die Heizung läuft trotzdem. " : ""}Werte über Viessmann-Cloud (Internet nötig)${upd ? " · Stand " + upd : ""}</div>`;
+      <div class="foot">${off ? "⚠️ Viessmann-Cloud nicht erreichbar (Internet?): Werte fehlen, die Heizung läuft trotzdem. " : ""}${upd ? "Stand " + upd : ""}</div>`;
   }
 
   function hintHtml() {
