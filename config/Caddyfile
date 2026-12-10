@@ -13,6 +13,18 @@ https://192.168.178.63, https://keller-pi.local {
 # Port 80 (jeder Hostname im Heimnetz): Web-App und Home Assistant
 :80 {
 	encode zstd gzip   # Seite ~134 KB -> ~52 KB
+	# Kamera-Livebild (go2rtc): nur Player-Dateien und der eine Strom, sonst nichts von go2rtc
+	@camws {
+		path /cam/api/ws
+		query src=kamera
+	}
+	@camjs path /cam/video-stream.js /cam/video-rtc.js
+	handle @camws {
+		reverse_proxy go2rtc:1984
+	}
+	handle @camjs {
+		reverse_proxy go2rtc:1984
+	}
 	handle /ha/* {
 		reverse_proxy host.docker.internal:8123
 	}

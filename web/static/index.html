@@ -232,6 +232,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="plan.js" defer></script>
 <script src="control.js" defer></script>
 <script src="heat.js" defer></script>
+<script src="cam.js" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1164,7 +1165,7 @@ function renderHome(){
   ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="side">${flowCard(f)}
-  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-heat" class="card wrcard" data-ext hidden></div><div id="box-plan" class="card" data-ext hidden></div></div>
+  ${wrCard(f)}<div id="box-cam" class="card" data-ext hidden></div>${wxCard()}${wasteCard()}<div id="box-heat" class="card wrcard" data-ext hidden></div><div id="box-plan" class="card" data-ext hidden></div></div>
   <div class="tiles">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>

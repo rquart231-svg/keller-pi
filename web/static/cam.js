@@ -1,0 +1,100 @@
+// Box "Kamera" auf der Startseite: Standbild alle 10 s (api camera/snap), Klick = Livebild (go2rtc, MSE über WebSocket).
+// Livebild läuft nur, solange die Großansicht offen ist; beim Schließen wird die Verbindung getrennt.
+(function () {
+  const EVERY = 10000, S = { t: 0, ok: null, timer: 0, busy: false, info: null };
+  const css = `
+#box-cam{padding:0;overflow:hidden;cursor:pointer}
+#box-cam h2{padding:11px 13px 8px;margin:0}
+#box-cam .ci{position:relative;aspect-ratio:4/3;background:#0b0f14}
+#box-cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+#box-cam .ct{position:absolute;left:8px;bottom:8px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+#box-cam .cl{position:absolute;right:8px;top:8px;font-size:12px;font-weight:650;color:#fff;background:rgba(0,0,0,.45);padding:3px 9px;border-radius:6px}
+#box-cam .ce{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--dim);font-size:13.5px}
+#cam-live{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);display:flex;flex-direction:column}
+#cam-live .bar{display:flex;align-items:center;gap:10px;padding:10px 14px;color:#fff;font-size:14px}
+#cam-live .bar b{flex:1;font-weight:650}
+#cam-live .bar button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;padding:7px 13px;font-size:14px;cursor:pointer}
+#cam-live .st{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#cam-live video-stream,#cam-live video,#cam-live img{width:100%;height:100%;object-fit:contain;display:block}
+#cam-live .msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#ccc;font-size:14px}`;
+  const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+  const hm = t => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  function box() { return document.getElementById("box-cam") }
+
+  function paint() {
+    const el = box(); if (!el) return;
+    if (!el.dataset.ready) {
+      el.dataset.ready = 1; el.hidden = false; el.onclick = openLive;
+      el.innerHTML = `<h2>📷 Carport <span class="go">Live ›</span></h2><div class="ci"><img alt="Kamerabild"><span class="ct"></span><div class="ce" hidden></div></div>`;
+      if (S.url) el.querySelector("img").src = S.url;
+    }
+    el.querySelector(".ct").textContent = S.t ? "Stand " + hm(S.t) : "lädt …";
+    const ce = el.querySelector(".ce");
+    if (S.ok === false) { ce.hidden = false; ce.textContent = S.err || "Kamera nicht erreichbar"; } else ce.hidden = true;
+  }
+
+  async function refresh() {
+    const el = box(); if (!el || S.busy || document.hidden || document.getElementById("cam-live")) return;
+    S.busy = true;
+    try {
+      const r = await fetch("api/camera/snap", { cache: "no-store" });
+      if (!r.ok) { let m = ""; try { m = (await r.json()).detail } catch (e) { } throw new Error(m || "HTTP " + r.status) }
+      const url = URL.createObjectURL(await r.blob());
+      const old = S.url;
+      await new Promise(res => { const p = new Image(); p.onload = p.onerror = res; p.src = url });
+      S.url = url; const img = (box() || el).querySelector("img"); if (img) img.src = url;
+      if (old) URL.revokeObjectURL(old);
+      S.t = +(r.headers.get("X-Snap-Time") || 0) * 1000 || Date.now(); S.ok = true;
+    } catch (e) { S.ok = false; S.err = String(e.message || e) }
+    S.busy = false; paint();
+  }
+
+  function schedule() { clearInterval(S.timer); S.timer = setInterval(refresh, EVERY) }
+
+  let modLoaded = null;
+  function loadPlayer() {
+    if (!modLoaded) modLoaded = import("/cam/video-stream.js").then(() => true, () => false);
+    return modLoaded;
+  }
+
+  async function openLive() {
+    if (document.getElementById("cam-live")) return;
+    const ov = document.createElement("div"); ov.id = "cam-live";
+    ov.innerHTML = `<div class="bar"><b>📷 Carport · Live</b><button data-x>Schließen ✕</button></div><div class="st"><div class="msg">Verbinde …</div></div>`;
+    document.body.appendChild(ov);
+    const stage = ov.querySelector(".st"), msg = ov.querySelector(".msg");
+    const close = () => { ov.remove(); document.removeEventListener("keydown", esc); refresh() };
+    const esc = e => { if (e.key == "Escape") close() };
+    ov.querySelector("[data-x]").onclick = close; document.addEventListener("keydown", esc);
+    if (!(await loadPlayer()) || !document.body.contains(ov)) { if (document.body.contains(ov)) fallback(stage, msg, ov); return }
+    const v = document.createElement("video-stream");
+    v.mode = "mse"; v.background = false;
+    v.src = (location.protocol == "https:" ? "wss://" : "ws://") + location.host + "/cam/api/ws?src=kamera";
+    stage.appendChild(v);
+    // Läuft nach 10 s noch kein Bild: auf schnelle Standbilder umschalten
+    setTimeout(() => {
+      const vid = v.querySelector("video");
+      if (document.body.contains(ov) && !(vid && vid.readyState >= 2)) { v.remove(); fallback(stage, msg, ov) }
+      else msg.remove();
+    }, 10000);
+    v.addEventListener("playing", () => msg.remove(), true);
+  }
+
+  function fallback(stage, msg, ov) {
+    msg.textContent = "Livebild nicht verfügbar – Standbild jede Sekunde";
+    const img = document.createElement("img"); stage.appendChild(img);
+    const tick = () => { if (!document.body.contains(ov)) return; const p = new Image();
+      p.onload = () => { img.src = p.src; msg.remove(); setTimeout(tick, 1000) }; p.onerror = () => setTimeout(tick, 3000);
+      p.src = "api/camera/snap?t=" + Date.now() };
+    tick();
+  }
+
+  document.addEventListener("kp:render", ev => {
+    if (ev.detail && ev.detail.view != "home") return;
+    paint(); if (Date.now() - S.t > EVERY) refresh();
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh() });
+  schedule();
+  if (box()) { paint(); refresh() }
+})();
