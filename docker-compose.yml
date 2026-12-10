@@ -75,6 +75,19 @@ services:
     depends_on: [mariadb, victoriametrics]
     restart: unless-stopped
 
+  # Livebild der Kamera: reicht RTSP als MSE an den Browser weiter (kein Transcoding),
+  # zieht den Strom nur bei offener Live-Ansicht. Nur im Docker-Netz, Zugriff ueber Caddy /cam/.
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    environment:                     # nur diese Werte, nicht die ganze .env
+      REOLINK_USER: ${REOLINK_USER:-}
+      REOLINK_PASS: ${REOLINK_PASS:-}
+      REOLINK_HOST: ${REOLINK_HOST:-192.168.178.172}
+    volumes:
+      - ./config/go2rtc.yaml:/config/go2rtc.yaml:ro
+    mem_limit: 96m
+    restart: unless-stopped
+
   caddy:
     image: caddy:2
     ports: ["80:80", "443:443"]
@@ -83,5 +96,5 @@ services:
       - ./data/caddy:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    depends_on: [web]
+    depends_on: [web, go2rtc]
     restart: unless-stopped
