@@ -230,6 +230,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 </nav>
 <script src="sky.js"></script>
 <script src="plan.js" defer></script>
+<script src="control.js" defer></script>
 <script src="heat.js" defer></script>
 <script>
 "use strict";
@@ -568,7 +569,7 @@ function sceneFlows(f,S,K,hy){
   const mast={x:20.3,v:31.5},mT=V(mast.x,mast.v,6.2),mB=V(mast.x,mast.v,0),gridA=V(mast.x,mast.v,5.9);
   const P=q=>q[0].toFixed(1)+" "+q[1].toFixed(1),N=x=>x.toFixed(1),cl=(x,a,b)=>Math.max(a,Math.min(b,x));
   let o=`<g class="mast"><path d="M${P(mB)} L${P(mT)}" stroke="#6e5034" stroke-width="2.4"/><path d="M${N(mT[0]-7)} ${N(mT[1]+4)} h14" stroke="#555" stroke-width="1.6"/></g>`;
-  const bl=(f.battery||0)<-50?"lädt":(f.battery||0)>50?"entlädt":(f.soc!=null&&f.soc<=21?"Reserve":"Ruhe"),gl=(f.grid||0)>15?"Bezug":(f.grid||0)<-15?"Einspeisung":"Netz";
+  const bl=(f.battery||0)<-50?"lädt":(f.battery||0)>50?"entlädt":(f.soc!=null&&window.KP_RESERVE&&f.soc<window.KP_RESERVE-0.5?"Reserve "+window.KP_RESERVE+" %":f.soc!=null&&f.soc<=21?"Reserve":"Ruhe"),gl=(f.grid||0)>15?"Bezug":(f.grid||0)<-15?"Einspeisung":"Netz";
   // Kärtchen: feste Plätze am Rand (Anteile von Bildbreite und Bodenhöhe), Breite nach Text
   const C={
     pv1:{a:cpA,ic:"☀️",lab:"Carport S1+S2",val:kw(f.pv1),col:"var(--pv)",go:"pv",fx:.36,fy:.07},
@@ -1428,7 +1429,7 @@ async function renderDetails(){
     }
   }
   detailGroup=detailGroup||groups[0].id;
-  const special=[{id:"events",title:"Ereignisse",icon:"⚠️"},{id:"all",title:"Alle Werte",icon:"🔎"}];
+  const special=[{id:"events",title:"Ereignisse",icon:"⚠️"},{id:"rules",title:"Regeln",icon:"📜"},{id:"all",title:"Alle Werte",icon:"🔎"}];
   const chips=[...groups,...special].map(x=>`<button class="chip ${x.id==detailGroup?"act":""}" data-g="${x.id}">${x.icon||""} ${esc(x.title)}</button>`).join("");
   let body;
   if(detailGroup=="events"){
@@ -1438,6 +1439,8 @@ async function renderDetails(){
       <div class="card">${ev.length?ev.map(e=>`<div class="ev warn ${e.level}"><span class="b"></span><span>${esc(e.text)}
         <span class="t">${d(e.started)} – ${e.ended?d(e.ended):"<b>noch aktiv</b>"}</span>${e.todo?`<span class="todo">→ ${esc(e.todo)}</span>`:""}</span></div>`).join("")
         :'<p class="muted" style="margin:0">Noch keine Ereignisse. Sobald etwas gemeldet wird, steht es hier mit Uhrzeit.</p>'}</div>`;
+  }else if(detailGroup=="rules"){
+    body=window.rulesHtml?await window.rulesHtml():'<p class="muted">Regeln werden geladen…</p>';
   }else if(detailGroup=="all"){
     const q=allQuery.trim().toLowerCase();
     const secs=SCHEMA.groups.map(g=>{const its=g.items.filter(i=>!q||(i.label+" "+i.key+" "+(i.help||"")).toLowerCase().includes(q));

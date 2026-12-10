@@ -17,6 +17,7 @@ from datetime import datetime
 import pymysql
 import yaml
 
+import control
 import mqtt
 import notify
 import sources
@@ -107,6 +108,7 @@ def main():
     conn = db()
     migrate(conn)
     bus = mqtt.Publisher()
+    ctl = control.Controller()
     ts_db = tsdb.Writer()
     for n in [n for n, src in active.items() if hasattr(src, "series")]:
         threading.Thread(target=series_worker, args=(n, active.pop(n), scfg[n].get("interval", 900)),
@@ -151,6 +153,11 @@ def main():
                 bus.publish(name, ha_rows)
                 if getattr(src, "active", None) is not None:
                     sync_events(conn, name, src.active)
+                if name == "deye":
+                    try:
+                        ctl.tick(conn, src)   # Akku-Steuerung (schreibt nur bei control.mode = aktiv)
+                    except Exception as e:
+                        log.warning("Steuerung: %s", e)
             except Exception as e:  # eine Quelle darf die anderen nicht stoppen
                 log.warning("%s: %s", name, e)
         time.sleep(max(0.05, 1 - (time.time() % 1)))   # im Sekundentakt

@@ -13,6 +13,7 @@ import yaml
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
+import control
 import energy
 import heat
 import plan
@@ -23,6 +24,7 @@ app.include_router(energy.router)
 app.include_router(waste.router)
 app.include_router(plan.router)
 app.include_router(heat.router)
+app.include_router(control.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"
