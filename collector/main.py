@@ -86,7 +86,7 @@ def series_worker(name, src, interval):
                     latest[m] = (t, v, u)
             if conn is None:
                 conn = db()
-            conn.ping()
+            conn.ping(reconnect=True)
             with conn.cursor() as cur:
                 cur.executemany(
                     "INSERT INTO latest (source, metric, value, unit, grp, ts) VALUES (%s,%s,%s,%s,%s,FROM_UNIXTIME(%s)) "
@@ -138,7 +138,7 @@ def main():
                     if now - last_hist.get(k, 0) >= history_every:
                         last_hist[k] = now
                         hist.append((ts, name, m, v, u))
-                conn.ping()
+                conn.ping(reconnect=True)
                 with conn.cursor() as cur:
                     cur.executemany(
                         "INSERT INTO latest (source, metric, value, unit, grp, ts) VALUES (%s,%s,%s,%s,%s,%s) "
