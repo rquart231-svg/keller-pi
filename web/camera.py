@@ -65,4 +65,5 @@ def snap():
     if err or not img:
         raise HTTPException(503, err or "Kein Bild")
     return Response(img, media_type="image/jpeg",
-                    headers={"Cache-Control": "no-store", "X-Snap-Time": str(int(t))})
+                    # eindeutige URL je Abruf (?t=) -> darf kurz im Browser liegen, damit das geprüfte Bild nicht erneut geladen wird
+                    headers={"Cache-Control": "private, max-age=60", "X-Snap-Time": str(int(t))})
