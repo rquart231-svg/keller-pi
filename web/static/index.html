@@ -1175,7 +1175,7 @@ function renderHome(){
   <div id="pricebox">${priceCard()}</div>
   <div class="duo"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div>
   <div class="card tap" data-go="haus"><h2>Woher kam der Strom heute bisher? <span class="go">›</span></h2>
-    <div class="bar"><span style="width:${100*(t.pv_energy_today||0)/tot}%;background:var(--pv)"></span><span style="width:${100*(t.bat_discharge_today||0)/tot}%;background:var(--bat)"></span><span style="width:${100*(t.import_today||0)/tot}%;background:var(--grid)"></span></div>
+    ${srcBar([{l:"Solar",v:t.pv_energy_today||0,c:"var(--pv)"},{l:"Akku",v:t.bat_discharge_today||0,c:"var(--bat)"},{l:"Netz",v:t.import_today||0,c:"var(--grid)"}])}
     <div class="legend"><span><i class="sw" style="background:var(--pv)"></i>Solar ${fmt(t.pv_energy_today,1)} kWh</span><span><i class="sw" style="background:var(--bat)"></i>Akku ${fmt(t.bat_discharge_today,1)} kWh</span><span><i class="sw" style="background:var(--grid)"></i>Netz ${fmt(t.import_today,1)} kWh</span></div>
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
   <div id="yearbox">${yearCard()}</div></div>`);
@@ -1243,20 +1243,83 @@ function bindCharts(root){
   });
 }
 // Balken je Tag: rows [{label, t, values:{key:v}}], keys [{key,label,color}], gestapelt
-function bars(rows,keys,{h=180,unit="kWh",neg=[]}={}){
+function bars(rows,keys,{h=180,unit="kWh",neg=[],scale}={}){
   if(!rows.length)return`<p class="muted">Keine Tageswerte in diesem Zeitraum.</p>`;
   const W=680,H=h,Lm=40,B=20,T=8;
   const up=r=>keys.filter(k=>!neg.includes(k.key)).reduce((a,k)=>a+(r.values[k.key]||0),0);
   const dn=r=>keys.filter(k=>neg.includes(k.key)).reduce((a,k)=>a+(r.values[k.key]||0),0);
   let hi=Math.max(...rows.map(up),0.1),lo=-Math.max(0,...rows.map(dn));
-  const Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo)),bw=(W-Lm)/rows.length;
-  let g="";for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3;g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${Lm-5}" y="${Y(v)+4}" text-anchor="end">${fmt(v,hi-lo<10?1:0)}</text>`}
+  const sq=scale=="sqrt"&&!lo,bw=(W-Lm)/rows.length;
+  const Y=sq?v=>T+(H-T-B)*(1-Math.sqrt(Math.max(0,v)/hi)):v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  let g="";for(const v of sq?sTicks(hi,"sqrt",H-T-B,1):[0,1,2,3].map(i=>lo+(hi-lo)*i/3)){g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${Lm-5}" y="${Y(v)+4}" text-anchor="end">${fmt(v,hi-lo<10||v%1?1:0)}</text>`}
   rows.forEach((r,i)=>{let a=0,b=0;const x=Lm+i*bw+bw*.15,w=bw*.7;
     for(const k of keys){const v=r.values[k.key]||0;if(!v)continue;
       if(neg.includes(k.key)){g+=`<rect x="${x}" y="${Y(-b)}" width="${w}" height="${Y(-b-v)-Y(-b)}" fill="${k.color}" rx="1.5"><title>${k.label}: ${fmt(v,1)} ${unit}</title></rect>`;b+=v}
       else{g+=`<rect x="${x}" y="${Y(a+v)}" width="${w}" height="${Y(a)-Y(a+v)}" fill="${k.color}" rx="1.5"><title>${k.label}: ${fmt(v,1)} ${unit}</title></rect>`;a+=v}}
     if(rows.length<=16||i%Math.ceil(rows.length/12)==0)g+=`<text class="axis" x="${x+w/2}" y="${H-5}" text-anchor="middle">${esc(r.label)}</text>`});
   return`<svg class="chart" style="height:${h}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><div class="legend">${keys.map(k=>`<span><i class="sw" style="background:${k.color}"></i>${esc(k.label)}</span>`).join("")}</div>`;
+}
+
+/* ---------- Herkunft des Stroms: Tageszähler des WR + Leistung gestapelt, Wurzel-Skala für kleine Werte ---------- */
+// Skala "gestaucht" = Quadratwurzel: 0 bleibt 0, kleine Werte werden gedehnt (100 W bekommt ~1/4 der Höhe von 2 kW statt 1/20)
+let SRCSCALE=localStorage.getItem("srcScale")||"sqrt";
+function setSrcScale(v){SRCSCALE=v;localStorage.setItem("srcScale",v);renderPage()}
+const sTf=(v,sc)=>sc=="sqrt"?Math.sqrt(Math.max(0,v)):Math.max(0,v);
+function sTicks(hi,sc,px,kwh){ // Gitterlinien: linear gleichmäßig, gestaucht an runden Werten mit Mindestabstand
+  if(sc!="sqrt")return[0,1,2,3,4].map(i=>hi*i/4);
+  const c=(kwh?[0,.2,.5,1,2,3,5,7.5,10,15,20,30,50,75,100,150,200,300,500]:[0,25,50,100,200,300,500,750,1000,1500,2000,3000,4000,5000,6000,8000,10000,12000,15000,20000]).filter(v=>v<=hi);
+  const out=[];let last=-1e9;for(const v of c){const y=px*Math.sqrt(v/hi);if(y-last>=16||!out.length){out.push(v);last=y}}return out}
+// Balken-Anteile mit Mindestbreite, damit 0,2 kWh neben 7 kWh noch sichtbar bleiben (Zahl steht daneben)
+function minShares(vals,min=4){const tot=vals.reduce((a,b)=>a+(b>0?b:0),0)||1;let w=vals.map(v=>v>0?Math.max(min,100*v/tot):0);
+  const s=w.reduce((a,b)=>a+b,0)||1;return w.map(x=>100*x/s)}
+function srcBar(items){const w=minShares(items.map(i=>i.v));
+  return`<div class="bar">${items.map((i,n)=>w[n]?`<span style="width:${w[n].toFixed(2)}%;background:${i.c}" title="${i.l} ${fmt(i.v,1)} kWh"></span>`:"").join("")}</div>`}
+function srcLegend(items){const tot=items.reduce((a,i)=>a+(i.v||0),0)||1;
+  return`<div class="legend">${items.map(i=>`<span><i class="sw" style="background:${i.c}"></i>${i.l} <b style="color:var(--text)">${fmt(i.v,1)} kWh</b> (${fmt(100*(i.v||0)/tot)} %)</span>`).join("")}</div>`}
+function srcChart(id,r,from,to,sc,h=220){
+  const S=r.series||{},W=680,H=h,Lm=42,B=20,T=8;
+  const m=k=>new Map((S[k]||[]).filter(p=>p[1]!=null).map(p=>[p[0],p[1]]));
+  const pv=m("pv"),bat=m("battery_power"),grid=m("grid_power"),load=m("load_power");
+  const ts=[...new Set([...pv.keys(),...bat.keys(),...grid.keys()])].sort((a,b)=>a-b);
+  if(!ts.length)return`<p class="muted">Für diesen Zeitraum sind keine Daten gespeichert.</p>`;
+  const L=ts.map(t=>{const a=Math.max(0,pv.get(t)||0),b=Math.max(0,bat.get(t)||0),c=Math.max(0,grid.get(t)||0);return{t,a,b,c}});
+  const hi=Math.max(100,...L.map(p=>p.a+p.b+p.c),...[...load.values()])*1.04;
+  const X=t=>Lm+(W-Lm-6)*((t-from)/(to-from||1)),Y=v=>T+(H-T-B)*(1-sTf(v,sc)/sTf(hi,sc));
+  let g="";for(const v of sTicks(hi,sc,H-T-B)){const y=Y(v);g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${y}" y2="${y}"/><text class="axis" x="${Lm-5}" y="${y+4}" text-anchor="end">${v>=1000?fmt(v/1000,v%1000?1:0)+"k":fmt(v)}</text>`}
+  const span=to-from,step=span<=86400*1.1?3*3600:span<=8*86400?86400:span<=40*86400?7*86400:0;
+  if(step){let t=Math.ceil(from/step)*step;if(step>=86400){const d0=new Date(from*1000);d0.setHours(0,0,0,0);t=d0/1000;if(t<from)t+=86400;if(step==7*86400){while(new Date(t*1000).getDay()!=1)t+=86400}}
+    for(;t<=to;t+=step){const dd=new Date(t*1000);g+=`<text class="axis" x="${X(t)}" y="${H-5}" text-anchor="middle">${step<86400?String(dd.getHours()).padStart(2,"0")+":00":dd.getDate()+"."+(dd.getMonth()+1)+"."}</text>`}}
+  else{const d0=new Date(from*1000);d0.setDate(1);d0.setHours(0,0,0,0);for(let k=0;k<13;k++){const t=new Date(d0.getFullYear(),d0.getMonth()+k,1)/1000;if(t>=from&&t<=to)g+=`<text class="axis" x="${X(t)}" y="${H-5}">${new Date(t*1000).toLocaleDateString("de-DE",{month:"short"})}</text>`}}
+  const lay=[["a","Solar","pv"],["b","Akku","bat"],["c","Netz","grid"]],gap=2.5*(r.step||60);let body="";
+  // Datenlücken (z. B. Sammler aus) nicht überbrücken: Flächen in Stücke teilen
+  const segs=[];for(const p of L){const s=segs[segs.length-1];if(s&&p.t-s[s.length-1].t<=gap)s.push(p);else segs.push([p])}
+  for(const sg of segs){let lo=sg.map(()=>0);
+    for(const[k,,c]of lay){const up=sg.map((p,i)=>lo[i]+p[k]);
+      body+=`<path d="${sg.map((p,i)=>(i?"L":"M")+X(p.t).toFixed(1)+" "+Y(up[i]).toFixed(1)).join("")}${[...sg].reverse().map((p,j)=>"L"+X(p.t).toFixed(1)+" "+Y(lo[sg.length-1-j]).toFixed(1)).join("")}Z" fill="var(--${c})" opacity=".85"/>`;lo=up}}
+  const lp=[...load.entries()].sort((a,b)=>a[0]-b[0]);
+  if(lp.length)body+=`<path d="${lp.map((p,i)=>(i&&p[0]-lp[i-1][0]<=gap?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="var(--text)" stroke-width="1.3" stroke-dasharray="4 3" opacity=".8"/>`;
+  const sets=[...lay.map(([k,l,c])=>({label:l,color:C(c),data:L.map(p=>[p.t,p[k]]),dec:0})),{label:"Haus",color:"var(--text)",data:lp,dec:0}];
+  CH[id]={sets,from,to,X,W,unit:"W",Lm};
+  return`<div class="chartbox" data-ch="${id}"><div class="tip"></div><svg class="chart" style="height:${h}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}${body}<line class="cur" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="var(--dim)" stroke-width="1" opacity="0"/></svg></div>
+    <div class="legend">${lay.map(([,l,c])=>`<span><i class="sw" style="background:var(--${c})"></i>${l}</span>`).join("")}<span><i class="sw" style="background:none;border-top:2px dashed var(--text);height:0;margin-top:5px"></i>Hausverbrauch</span></div>`;
+}
+async function pageSrc(s,e){
+  const [rows,r]=await Promise.all([dayRows(s,e),ser(["pv","battery_power","grid_power","load_power"],s,e)]);
+  const sum=k=>rows.reduce((a,x)=>a+(x[k]||0),0),isDay=PG.per=="day";
+  const today=isDay&&iso(s)==iso(new Date());
+  const ins=[{l:"Solar",v:sum("pv_energy_today"),c:C("pv")},{l:"Akku",v:sum("bat_discharge_today"),c:C("bat")},{l:"Netz",v:sum("import_today"),c:C("grid")}];
+  const tIn=ins.reduce((a,i)=>a+i.v,0);
+  const outs=[{l:"Haus",v:sum("load_energy_today"),c:C("load")},{l:"in den Akku",v:sum("bat_charge_today"),c:C("bat")},{l:"eingespeist",v:sum("export_today"),c:C("pv")}];
+  outs.push({l:"WR selbst + Rest",v:Math.max(0,tIn-outs.reduce((a,i)=>a+i.v,0)),c:C("loss")}); // Rest der Bilanz, damit rein = raus
+  const seg=`<div class="seg" style="margin:8px 0 6px;max-width:260px"><button class="${SRCSCALE=="sqrt"?"act":""}" onclick="setSrcScale('sqrt')">gestaucht</button><button class="${SRCSCALE!="sqrt"?"act":""}" onclick="setSrcScale('lin')">linear</button></div>`;
+  let h=`<div class="card"><h2>Woher kam der Strom${today?" heute bisher":""}?</h2>`;
+  h+=rows.length?`<p class="fsent">${today?"Heute":"In diesem Zeitraum"} kamen <b>${fmt(ins[0].v,1)} kWh</b> von der Sonne, <b>${fmt(ins[1].v,1)} kWh</b> aus dem Akku und <b>${fmt(ins[2].v,1)} kWh</b> aus dem Netz${tIn?` (Solar ${fmt(100*ins[0].v/tIn)} %)`:""}.</p>
+    <div class="k" style="font-size:12px;color:var(--dim)">rein</div>${srcBar(ins)}${srcLegend(ins)}
+    <div class="k" style="font-size:12px;color:var(--dim);margin-top:10px">raus</div>${srcBar(outs)}${srcLegend(outs)}`:`<p class="muted">Keine Tageswerte in diesem Zeitraum.</p>`;
+  h+=`</div><div class="card"><h2>Leistung nach Herkunft</h2>${seg}${srcChart("src1",r,s/1000,e/1000,SRCSCALE)}
+    <div class="small" style="margin-top:6px">Gestapelt: Solar unten, darüber Akku (entladen) und Netz (Bezug). Gestrichelt der Hausverbrauch. ${SRCSCALE=="sqrt"?"Gestauchte Skala (Wurzel): kleine Werte wie 50 oder 100 W Solar im Winter bleiben gut sichtbar, die Achsenwerte stimmen.":"Lineare Skala: Flächen genau proportional zur Leistung."}</div></div>`;
+  if(!isDay&&rows.length>1)h+=`<div class="card"><h2>Je Tag: woher</h2>${bars(rows.map(x=>({label:x.label,values:{a:x.pv_energy_today,b:x.bat_discharge_today,c:x.import_today}})),[{key:"a",label:"Solar",color:C("pv")},{key:"b",label:"Akku",color:C("bat")},{key:"c",label:"Netz",color:C("grid")}],{scale:SRCSCALE})}</div>`;
+  return h+`<p class="note">Tageswerte aus den Energiezählern des Wechselrichters (0,1 kWh genau), Kurve aus den Momentanwerten.</p>`;
 }
 
 /* =====================================================================
@@ -1289,7 +1352,7 @@ const PAGES={
     sets:[["battery_power","Akku-Leistung","bat",true]],sets2:[["battery_soc","Ladestand %","bat",true]],unit2:"%",days:[["bat_charge_today","geladen","bat"],["bat_discharge_today","entladen","grid",1]]},
   netz:{t:"⚡ Netz",intro:"Plus = Bezug aus dem Netz, minus = Einspeisung. Gemessen am Smart Meter.",
     sets:[["grid_power","Netzleistung","grid",true]],days:[["import_today","Bezug","grid"],["export_today","Einspeisung","pv",1]]},
-  haus:{t:"🏠 Verbrauch",intro:"Hausverbrauch laut Wechselrichter, Notstrom-(USV-)Ausgang und Verbraucher zwischen Zähler und Wechselrichter (netzseitig, berechnet).",
+  haus:{t:"🏠 Verbrauch",intro:"Woher der Strom kam (Solar, Akku, Netz) und wohin er ging. Darunter Hausverbrauch laut Wechselrichter und Notstrom-(USV-)Ausgang.",pre:pageSrc,
     sets:[["load_power","Haus","load",true],["ups_power","Notstrom-Ausgang (LOAD)","grid"]],days:[["load_energy_today","Verbrauch","load"]]},
   wr:{t:"⚡ Eigenverbrauch Wechselrichter",intro:"Was der Wechselrichter selbst verbraucht (Elektronik, Lüfter, Wandlungsverluste). Berechnet aus der Leistungsbilanz. Darunter die Temperaturen.",
     sets:[["inverter_loss_power","Eigenverbrauch","loss",true]],sets2:[["temp_dc","WR DC °C","red"],["temp_ac","WR AC °C","pv"],["battery_temp","Akku °C","bat"]],unit2:"°C",zero2:false,days:[["inverter_loss_today","Eigenverbrauch","loss"]]},
@@ -1314,6 +1377,7 @@ async function renderPage(){
   try{
     if(pg.custom)html=await pg.custom(s,e);
     else{
+      if(pg.pre)html+=await pg.pre(s,e);
       const keys=pg.sets.map(x=>x[0]),r=await ser(keys,s,e,PG.id=="frequenz"&&PG.per=="day"?300:null);
       const mk=a=>a.map(([k,l,c,band])=>({label:l,color:C(c),band:!!band,data:r.series[k]||[],dec:pg.dec}));
       const sets=mk(pg.sets),main=sets[0].data.filter(p=>p[1]!=null);
