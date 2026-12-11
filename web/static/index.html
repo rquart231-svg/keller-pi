@@ -104,17 +104,21 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
 .tlbtn{all:unset;cursor:pointer;font-weight:650;color:var(--text);margin-right:6px}.tl{font-variant-numeric:tabular-nums;font-weight:650}
+/* Startseite schmal (Handy): eine Spalte, Reihenfolge über order */
+.hero{display:flex;flex-direction:column}.hero .col,.hero .right{display:contents}
+.phc,#box-heat,#box-plan{min-height:120px}
 /* Breite Bildschirme (PC, Fernseher, iPad quer): Bild links groß, Energiefluss und Wetter rechts */
 @media (min-width:1000px) and (orientation:landscape){
   main{max-width:min(1900px,96vw)}
-  /* Masonry: Hausbild über 2 (ab 1700 px 3) Spalten, alle übrigen Kästen füllen daneben und darunter auf; Zeilenhöhe 4 px, Spannweite per JS */
-  .hero{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));grid-auto-rows:4px;grid-auto-flow:row dense;column-gap:14px;row-gap:0;align-items:start}
-  .hero>*,.hero .side>*,.hero .duo>*{margin:0 0 14px!important;min-width:0;align-self:start}.hero .side,.hero .duo{display:contents}
-  .hero>.scene{grid-column:span 2}.hero>.tiles{grid-column:span 2}
+  /* Festes Raster: links Hausbild und Kennzahlen, rechts feste Spalten. Jede Kachel bleibt in ihrer Spalte;
+     wird eine Kachel höher, rutschen nur die Kacheln darunter in derselben Spalte nach, nichts springt quer. */
+  .hero{display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:start}
+  .hero .col{display:flex;flex-direction:column;gap:14px;min-width:0}.hero .right{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .hero .col>*,.hero .duo>*{margin:0!important;min-width:0}.hero .duo{display:flex;flex-direction:column;gap:14px}
   .scene svg{height:calc(100vh - 190px);min-height:420px;width:100%}
   main .tiles{grid-template-columns:repeat(4,1fr)}
 }
-@media (min-width:1700px) and (orientation:landscape){.hero>.scene{grid-column:span 3}}
+@media (min-width:1700px) and (orientation:landscape){.hero{grid-template-columns:3fr 2fr}.hero .right{display:grid;grid-template-columns:1fr 1fr;align-items:start}}
 @media (prefers-reduced-motion:reduce){.flowp{animation:none;stroke-dasharray:none}.rain,.snow,.beat,.frost,.batcol{animation:none}}
 .scene-foot{display:flex;justify-content:space-between;gap:8px;padding:8px 14px 12px;font-size:12.5px;color:var(--dim);flex-wrap:wrap}
 .scene-foot b{color:var(--text);font-variant-numeric:tabular-nums}
@@ -246,17 +250,21 @@ const clkTxt=()=>new Date(Date.now()+CLKOFF).toLocaleTimeString("de-DE",{hour:"2
 setInterval(()=>{if(SIMT)return;const t=clkTxt();for(const e of document.querySelectorAll(".clk"))e.textContent=t},1000);
 // Sanftes Aktualisieren: nur geänderte Knoten/Attribute/Texte im DOM austauschen (Scrollstand, Fokus und offene Menüs bleiben, kein Springen)
 function morph(el,html){const t=document.createElement("div");t.innerHTML=html;patchKids(el,t)}
-function patchKids(a,b){const A=[...a.childNodes],B=[...b.childNodes];
-  for(let i=0;i<B.length;i++){const x=A[i],y=B[i];
+// Knoten mit id werden über die id zugeordnet, nicht über die Position: kommt oben eine Warnung oder Karte hinzu oder fällt weg,
+// rutschen sonst alle Geschwister eins weiter und die Modul-Boxen (box-plan, box-heat) werden leer neu angelegt und verschwinden.
+function patchKids(a,b){const B=[...b.childNodes];
+  for(let i=0;i<B.length;i++){let x=a.childNodes[i];const y=B[i],yid=y.nodeType===1&&y.id;
+    if(yid){const m=[...a.children].find(c=>c.id===yid);if(m&&m!==x){a.insertBefore(m,x||null);x=m}}
+    else if(x&&x.nodeType===1&&x.id){a.insertBefore(y,x);continue}   // fremder Knoten mit id bleibt unangetastet, wandert nach hinten
     if(!x){a.appendChild(y);continue}
     if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){a.replaceChild(y,x);continue}
     if(x.nodeType!==1){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue}
     if(y.hasAttribute&&y.hasAttribute("data-ext"))continue;   // Box eines eigenen Moduls (z. B. box-plan): Inhalt gehört dem Modul
-    for(const at of [...x.attributes])if(!y.hasAttribute(at.name)&&!(at.name=="style"&&x._ms))x.removeAttribute(at.name);   // Masonry-Spannweite behalten, sonst schrumpft die Seite kurz und der Browser springt nach oben
+    for(const at of [...x.attributes])if(!y.hasAttribute(at.name))x.removeAttribute(at.name);
     for(const at of y.attributes)if(x.getAttribute(at.name)!==at.value)x.setAttribute(at.name,at.value);
     if(x.tagName=="INPUT"&&x!==document.activeElement&&x.value!==y.value)x.value=y.value;
     patchKids(x,y)}
-  for(let i=A.length-1;i>=B.length;i--)a.removeChild(A[i])}
+  while(a.childNodes.length>B.length)a.removeChild(a.lastChild)}
 // Letzte Daten im Browser merken: beim Öffnen sofort anzeigen, dann im Hintergrund auffrischen
 const CACHE_KEY="kp_cache_v1";
 function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),SCHEMA,CFG,LATEST,SUM,PRICE,MIX,CMP,YEAR,WX,WASTE}))}catch(e){}}
@@ -1159,34 +1167,31 @@ function renderHome(){
   const etaTxt=!e?"–":e.mode=="leer"?"reicht noch "+hours(e.hours):e.mode=="voll"?"voll in "+hours(e.hours):"in Ruhe";
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
-  morph($("#v-home"),`${warnBlock(s.warnings)}<div id="box-hint" data-ext hidden></div>
-  ${fxRecord(t)}<div class="hero"><div class="card scene">${wasteBanner()}${sceneSVG(f)}
+  morph($("#v-home"),`<div id="home-warn">${warnBlock(s.warnings)}</div><div id="box-hint" data-ext hidden></div>
+  <div id="home-fx">${fxRecord(t)}</div><div class="hero" id="home-hero">
+  <div class="col" id="col-main"><div class="card scene" style="order:1">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
-  <div class="side">${flowCard(f)}
-  ${wrCard(f)}${wxCard()}${wasteCard()}<div id="box-heat" class="card wrcard" data-ext hidden></div><div id="box-plan" class="card" data-ext hidden></div></div>
-  <div class="tiles">
+  <div class="tiles" style="order:8">
     <div class="tile" data-go="akku"><div class="k">🔋 Akku</div><div class="v">${fmt(f.soc)}<small>%</small> <small>${fmt(s.battery_kwh,1)} kWh</small></div><div class="s">${etaTxt}</div></div>
     <div class="tile hot" data-go="wr"><div class="k">⚡ Wechselrichter selbst</div><div class="v">${fmt(f.loss)}<small>W</small></div><div class="s">heute ${fmt(t.inverter_loss_today,1)} kWh · ${eur((t.inverter_loss_today||0)*(CFG?.tariff?.fixed?.ct_kwh||0)/100)}</div></div>
     <div class="tile" data-go="pv"><div class="k">☀️ Solar heute</div><div class="v">${fmt(t.pv_energy_today,1)}<small>kWh</small></div><div class="s">Autarkie ${fmt(s.autarky_today)} % · selbst genutzt ${fmt(s.self_use_today)} %</div></div>
     <div class="tile" data-go="frequenz"><div class="k">〰️ Netzfrequenz</div><div class="v" style="${frc}">${fmt(fr,2)}<small>Hz</small></div><div class="s">Soll 50,00 · ${fr==null?"–":(fr>=50?"+":"−")+fmt(Math.abs(fr-50)*1000)+" mHz"}</div></div>
   </div>
-  <div id="pricebox">${priceCard()}</div>
-  <div class="duo"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div>
-  <div class="card tap" data-go="haus"><h2>Woher kam der Strom heute bisher? <span class="go">›</span></h2>
+  <div id="pricebox" style="order:9">${priceCard()}</div>
+  <div class="card tap" data-go="haus" style="order:11"><h2>Woher kam der Strom heute bisher? <span class="go">›</span></h2>
     <div class="bar"><span style="width:${100*(t.pv_energy_today||0)/tot}%;background:var(--pv)"></span><span style="width:${100*(t.bat_discharge_today||0)/tot}%;background:var(--bat)"></span><span style="width:${100*(t.import_today||0)/tot}%;background:var(--grid)"></span></div>
     <div class="legend"><span><i class="sw" style="background:var(--pv)"></i>Solar ${fmt(t.pv_energy_today,1)} kWh</span><span><i class="sw" style="background:var(--bat)"></i>Akku ${fmt(t.bat_discharge_today,1)} kWh</span><span><i class="sw" style="background:var(--grid)"></i>Netz ${fmt(t.import_today,1)} kWh</span></div>
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
-  <div id="yearbox">${yearCard()}</div></div>`);
-  bindGo($("#v-home"));bindScene();masonry();
+  <div id="yearbox" style="order:12">${yearCard()}</div></div>
+  <div class="right" id="col-right"><div class="col" id="col-a">
+  <div id="box-cam" style="order:2">${ph("Carport")}</div><div id="wxbox" style="order:3">${wxCard()||ph("Wetter")}</div><div id="flowbox" style="order:4">${flowCard(f)}</div><div id="wrbox" style="order:4">${wrCard(f)}</div><div id="wastebox" style="order:5">${wasteCard()||ph("Müllabfuhr",WASTE?"Keine Termine.":null)}</div></div>
+  <div class="col" id="col-b"><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div>
+  <div class="duo" id="duo" style="order:10"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div></div></div></div>`);
+  bindGo($("#v-home"));bindScene();
 }
-// Breite Bildschirme: alle Kästen als dichtes Raster neben und unter dem Hausbild (Masonry über grid-row-span, 4-px-Raster)
-let MRO=null;
-function masonry(){const h=document.querySelector("#v-home .hero");if(!h)return;const on=getComputedStyle(h).display=="grid";
-  const items=[...h.children].flatMap(el=>el.classList.contains("side")||el.classList.contains("duo")?[...el.children]:[el]);
-  if(on&&!MRO&&window.ResizeObserver)MRO=new ResizeObserver(()=>requestAnimationFrame(masonry));
-  for(const el of items){if(!on){el.style.gridRowEnd="";el._ms=0;continue}MRO&&MRO.observe(el);
-    const r=el.getBoundingClientRect().height,v=r?"span "+Math.max(1,Math.ceil((r+14)/4)):"";el._ms=1;if(el.style.gridRowEnd!=v)el.style.gridRowEnd=v}}
-window.addEventListener("resize",()=>requestAnimationFrame(masonry));
+// Platzhalter: jede Kachel hat von Anfang an ihren festen Platz und eine Mindesthöhe, nachgeladene Inhalte verschieben nichts
+const ph0=t=>`<h2>${esc(t)}</h2><p class="muted">wird geladen…</p>`;
+const ph=(t,msg)=>`<div class="card phc">${ph0(t).replace("wird geladen…",msg?esc(msg):"wird geladen…")}</div>`;
 function bindGo(root){root.querySelectorAll("[data-go]").forEach(el=>el.onclick=e=>{e.stopPropagation();openPage(el.dataset.go)})}
 
 /* =====================================================================
