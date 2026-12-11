@@ -1,3 +1,13 @@
+# Selbstheilung (11.12.2026, siehe docs/selbstheilung.md):
+#  - jeder Dienst hat einen Healthcheck; "unhealthy" startet der Host-Watchdog (ops/) neu
+#  - Logs je Container auf 3 x 10 MB begrenzt (SSD laeuft nie voll)
+#  - Abhaengige Dienste starten erst, wenn MariaDB/VictoriaMetrics wirklich bereit sind
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:stable
@@ -5,6 +15,13 @@ services:
     volumes:
       - ./data/homeassistant:/config
       - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8123/manifest.json"]
+      interval: 1m
+      timeout: 15s
+      retries: 5
+      start_period: 10m         # HA braucht auf dem Pi 3 lange zum Start
+    logging: *logging
     restart: unless-stopped
 
   mariadb:
@@ -16,6 +33,13 @@ services:
       - ./config/mariadb-lowmem.cnf:/etc/mysql/conf.d/lowmem.cnf:ro
     ports:
       - "127.0.0.1:3306:3306"   # nur lokal, nicht im Netz
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    logging: *logging
     restart: unless-stopped
 
   mosquitto:
@@ -25,6 +49,13 @@ services:
     volumes:
       - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./data/mosquitto:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "5"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *logging
     restart: unless-stopped
 
   # Langzeitspeicher fuer alle Messwerte (Zeitreihen). Sehr sparsam, Daten auf der SSD, unbegrenzt aufbewahrt.
@@ -42,6 +73,13 @@ services:
     ports:
       - "127.0.0.1:8428:8428"            # nur lokal
     mem_limit: 200m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+    logging: *logging
     restart: unless-stopped
 
   collector:
@@ -57,8 +95,22 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"   # Home Assistant (Heizung lesen, Push-Meldungen)
     devices:
-      - /dev/ttyUSB0:/dev/ttyUSB0   # Waveshare USB-RS485
-    depends_on: [mariadb, mosquitto, victoriametrics]
+      # Waveshare USB-RS485 ueber die feste Seriennummer: bleibt richtig, auch wenn der Adapter
+      # nach einem USB-Reset ttyUSB1 heisst, und wandert so auf den Pi 5 mit.
+      - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_BH0157YV-if00-port0:/dev/ttyUSB0
+    # Herzschlag aus collector/health.py: letzte erfolgreiche DB-Speicherung juenger als 3 min.
+    # (Der Sammler beendet sich nach 5 min ohne Erfolg ohnehin selbst und wird neu gestartet.)
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import time,sys; sys.exit(time.time()-int(open('/tmp/heartbeat').read())>180)"]
+      interval: 1m
+      timeout: 10s
+      retries: 2
+      start_period: 3m
+    depends_on:
+      mariadb: {condition: service_healthy}
+      mosquitto: {condition: service_started}
+      victoriametrics: {condition: service_healthy}
+    logging: *logging
     restart: unless-stopped
 
   web:
@@ -72,7 +124,16 @@ services:
       - ./data/web:/app/data          # Ergebnisse Schatten-Optimierer (Jahres-Rückblick)
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    depends_on: [mariadb, victoriametrics]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/config', timeout=8)"]
+      interval: 1m
+      timeout: 15s
+      retries: 3
+      start_period: 1m
+    depends_on:
+      mariadb: {condition: service_healthy}
+      victoriametrics: {condition: service_healthy}
+    logging: *logging
     restart: unless-stopped
 
   # Livebild der Kamera: reicht RTSP als MSE an den Browser weiter (kein Transcoding),
@@ -86,6 +147,13 @@ services:
     volumes:
       - ./config/go2rtc.yaml:/config/go2rtc.yaml:ro
     mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:1984/cam/video-rtc.js"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *logging
     restart: unless-stopped
 
   caddy:
@@ -96,5 +164,12 @@ services:
       - ./data/caddy:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on: [web, go2rtc]
+    logging: *logging
     restart: unless-stopped
