@@ -43,7 +43,9 @@
       if (!r.ok) { let m = ""; try { m = (await r.json()).detail } catch (e) { } throw new Error(m || "HTTP " + r.status) }
       const url = URL.createObjectURL(await r.blob());
       const old = S.url;
-      await new Promise(res => { const p = new Image(); p.onload = p.onerror = res; p.src = url });
+      // Bild erst prüfen: ein kaputtes/leeres Bild (z. B. Kamera fährt gerade hoch) ersetzt nicht das letzte gute
+      const ok = await new Promise(res => { const p = new Image(); p.onload = () => res(p.naturalWidth > 0); p.onerror = () => res(false); p.src = url });
+      if (!ok) { URL.revokeObjectURL(url); throw new Error("Kamera liefert gerade kein gültiges Bild") }
       S.url = url; const img = (box() || el).querySelector("img"); if (img) img.src = url;
       if (old) setTimeout(() => URL.revokeObjectURL(old), 30000);   // erst später freigeben, sonst zeigen manche Browser kurz nichts
       S.t = +(r.headers.get("X-Snap-Time") || 0) * 1000 || Date.now(); S.ok = true;

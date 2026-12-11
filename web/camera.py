@@ -41,7 +41,8 @@ def _fetch() -> bytes:
         except requests.RequestException as e:
             # Fehlertext von requests enthält die URL mit Passwort -> nur den Typ melden
             raise RuntimeError(f"Kamera nicht erreichbar ({type(e).__name__})") from None
-        if r.ok and r.headers.get("content-type", "").startswith("image"):
+        # Nur echte JPEGs annehmen (beim Hochfahren liefert die Kamera teils leere/kaputte Bilder)
+        if r.ok and r.headers.get("content-type", "").startswith("image") and r.content[:2] == b"\xff\xd8" and len(r.content) > 5000:
             return r.content
     raise RuntimeError("Kamera liefert kein Bild (Zugang oder HTTP prüfen)")
 
