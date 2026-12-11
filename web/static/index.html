@@ -13,6 +13,9 @@
 <link rel="manifest" href="manifest.json">
 <title>Quart Home</title>
 <style>
+/* Symbole: Geräte ohne passende Emoji-Schrift (z. B. LG-Fernseher) nehmen die mitgelieferte Teilschrift (Noto Color Emoji, OFL). Neue Symbole im Code -> Schrift neu bauen (scripts/build-emoji-font.sh) */
+@font-face{font-family:KPEmoji;src:url(kp-emoji.ttf?v=1) format("truetype");font-display:swap;unicode-range:U+23E9,U+25B2,U+25B6,U+25BC,U+25CF,U+2600,U+2601,U+2604,U+2699,U+26A0,U+26A1,U+26C5,U+26C8,U+26D4,U+2713,U+2715,U+2744,U+27A1,U+FE0F,U+1F30D,U+1F319,U+1F321,U+1F327,U+1F328,U+1F32B,U+1F33F,U+1F384,U+1F386,U+1F3C6,U+1F3E0,U+1F3E1,U+1F423,U+1F4A1,U+1F4A7,U+1F4A8,U+1F4B0,U+1F4B6,U+1F4C5,U+1F4C8,U+1F4CA,U+1F4CB,U+1F4D0,U+1F4DC,U+1F4DF,U+1F4F7,U+1F50B,U+1F50C,U+1F50E,U+1F525,U+1F527,U+1F56F,U+1F5D3,U+1F6A6,U+1F6BF,U+1F6E0,U+1F6E1,U+1F6F0,U+1F9E0,U+1F9F1,U+1F9FA}
+
 :root{
   --bg:#f2f1ec;--card:#fff;--card2:#f7f6f2;--text:#1b1f1d;--dim:#69706c;--line:#e2e0d8;
   --pv:#d9940b;--load:#3b7dd8;--grid:#7a6cc9;--bat:#2e9e6a;--loss:#e0622a;--red:#d1453b;--yellow:#c98a00;--green:#2e9e6a;
@@ -27,7 +30,7 @@
   --road:#2d302f;--walk:#3a3c38;--nb:#1d2620;--lawn:#2c4128;--hedge:#4b7a3a;--pave:#4a4639;--deck:#5e4c36;--post:#777064;--cproof:#5a554d;--cpedge:#4a463f;--tree:#3f6b33;--wood:#6b5439;--wood2:#57442e;--stone:#55524b;--stone2:#45423c;--cellar:#6a6458;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",KPEmoji}
 main{max-width:760px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 92px)}
 header{display:flex;align-items:center;justify-content:space-between;margin:4px 4px 10px;gap:10px}
 h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
@@ -487,7 +490,7 @@ function elevSVG(dir,what="haus",o={}){
   const c=what=="haus"?[11.5,28.2,0]:[18.06,3.95,0],W=o.W||760,H=o.H||260,sc=o.s||(what=="haus"?38:80);
   CAM=makeCam({ortho:true,dir:ax,c,W,H,s:sc,base:30});
   LIGHT={s:[-.45,-.55,.7],k:.55};
-  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#fff;font:12px system-ui"><defs><pattern id="slate" width="7" height="5" patternUnits="userSpaceOnUse"><rect width="7" height="5" fill="#3c3f45"/><path d="M0 5 Q1.75 1.6 3.5 5 Q5.25 1.6 7 5 M-3.5 2.5 Q-1.75 -.9 0 2.5 Q1.75 -.9 3.5 2.5 Q5.25 -.9 7 2.5" fill="none" stroke="#5a5e66" stroke-width=".6"/></pattern><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d4d86"/><stop offset="1" stop-color="#18294d"/></linearGradient></defs>`;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#fff;font:12px system-ui,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',KPEmoji"><defs><pattern id="slate" width="7" height="5" patternUnits="userSpaceOnUse"><rect width="7" height="5" fill="#3c3f45"/><path d="M0 5 Q1.75 1.6 3.5 5 Q5.25 1.6 7 5 M-3.5 2.5 Q-1.75 -.9 0 2.5 Q1.75 -.9 3.5 2.5 Q5.25 -.9 7 2.5" fill="none" stroke="#5a5e66" stroke-width=".6"/></pattern><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d4d86"/><stop offset="1" stop-color="#18294d"/></linearGradient></defs>`;
   s+=`<line x1="0" x2="${W}" y1="${H-30}" y2="${H-30}" stroke="#222" stroke-width="1.6"/>`;
   s+=what=="haus"?houseSVG(0,1,dir=="N"):carportSVG(0);
   // Höhenmarken
