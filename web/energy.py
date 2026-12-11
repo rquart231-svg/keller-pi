@@ -256,6 +256,11 @@ def mix(day: str | None = None):
         co2 = sum(v * next(m for m in MIX if m[0] == k)[3] for k, v in cats.items()) / tot
         hours.append({"t": t - 3600, "mw": {k: round(v) for k, v in cats.items()},
                       "ren": round(100 * ren / tot, 1), "co2": round(co2)})
+    if not hours and day is None:
+        # kurz nach Mitternacht hat der neue Tag noch keine Werte (Energy-Charts/SMARD ~1-2 h Verzug): Vortag zeigen
+        r = mix((d - timedelta(days=1)).isoformat())
+        r["fallback"] = True
+        return r
     return {"day": d.isoformat(), "source": src, "hours": hours,
             "cats": [{"name": m[0], "color": m[1], "ren": m[2]} for m in MIX],
             "now": hours[-1] if hours else None}

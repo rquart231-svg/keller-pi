@@ -255,9 +255,9 @@ derived_groups:
   - id: selfuse
     title: Eigenverbrauch WR
     icon: "🔥"
-    intro: "Was der Wechselrichter selbst verbraucht, inklusive Umwandlungsverluste (Lüfter, Elektronik, Wärme). BERECHNET aus der Leistungsbilanz: was hineingeht (Solar + Akku-Entladung + Netzbezug) minus was herauskommt (Haus + Akku-Laden + Einspeisung). Kurzfristig schwankt der Live-Wert, die Tageswerte sind genauer."
+    intro: "Was der Wechselrichter selbst verbraucht, inklusive Umwandlungsverluste (Lüfter, Elektronik, Wärme). BERECHNET aus der Leistungsbilanz: was hineingeht (Solar + Akku-Entladung + Netzbezug) minus was herauskommt (Haus + Akku-Laden + Einspeisung). Der Live-Wert nutzt nur ruhige Momente ohne Lastsprung, die Tageswerte kommen aus den Energiezählern des Wechselrichters."
     items:
-      - {key: inverter_loss_power, label: "Eigenverbrauch jetzt (berechnet)", unit: W, ha: true, help: "Gleitender Mittelwert über ca. 1 Minute. Typisch beim 15K: 50–150 W im Leerlauf, mehr bei hoher Leistung."}
+      - {key: inverter_loss_power, label: "Eigenverbrauch jetzt (berechnet)", unit: W, ha: true, help: "Median der letzten ca. 1 Minute, nur aus ruhigen Momenten: Springt die Last (Herd, Wasserkocher), wird die Messung übersprungen, weil Netz- und Lastwert nicht im selben Augenblick gelesen werden. Gemessen 09.12.: 60–80 W, auch bei 3 kW Dauerlast."}
       - {key: inverter_loss_today, label: "Eigenverbrauch heute (berechnet)", unit: kWh, ha: true, help: "PV + Netzbezug + Akku entladen − Verbrauch − Einspeisung − Akku geladen, Tageszähler des Wechselrichters."}
       - {key: inverter_loss_share_today, label: "Anteil am Durchsatz heute", unit: "%", help: "Eigenverbrauch geteilt durch alles, was heute durch den Wechselrichter ging."}
       - {key: inverter_loss_total, label: "Eigenverbrauch gesamt (berechnet)", unit: kWh, help: "Dieselbe Rechnung mit den Gesamtzählern seit Inbetriebnahme."}

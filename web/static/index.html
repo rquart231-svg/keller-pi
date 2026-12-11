@@ -1141,7 +1141,7 @@ function mixCard(){
   const cats=MIX.cats.filter(c=>m.mw[c.name]>0);
   const bar=cats.map(c=>`<span style="width:${100*m.mw[c.name]/tot}%;background:${c.color}" title="${c.name}"></span>`).join("");
   const top=[...cats].sort((a,b)=>m.mw[b.name]-m.mw[a.name]).slice(0,5).map(c=>`<span><i class="sw" style="background:${c.color}"></i>${c.name} ${fmt(100*m.mw[c.name]/tot)} %</span>`).join("");
-  return`<div class="card tap" data-go="mix"><h2>Strommix Deutschland · ${hm(m.t)} Uhr <span class="go">›</span></h2>
+  return`<div class="card tap" data-go="mix"><h2>Strommix Deutschland · ${MIX.fallback?"gestern ":""}${hm(m.t)} Uhr <span class="go">›</span></h2>
     <div style="display:flex;gap:14px;align-items:baseline"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> Wind + Solar</small></div><div class="muted">≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
     <div class="bar">${bar}</div><div class="legend">${top}</div></div>`;
 }

@@ -84,6 +84,8 @@ class Source:
                 self.meta[i["key"]] = i
         self.last = {}        # letzter Wert je Messgroesse (fuer berechnete Werte)
         self.loss_avg = None
+        self.loss_buf = []        # Bilanzwerte nur aus ruhigen Messungen (Median)
+        self.loss_prev = None     # (load, grid, battery) der letzten Abfrage
         # Netzausfall: alle drei Netzspannungen unter grid_down_v (oder Frequenz weg), zweimal hintereinander
         self.grid_down_v = cfg.get("grid_down_v", 150)
         self.cap_kwh = cfg.get("battery_kwh", 20.48)
@@ -209,8 +211,19 @@ class Source:
         if "load_power" in fresh and all(k in L for k in need):
             p = L["pv1_power"] + L["pv2_power"]  # 2 MPPT
             p += L["battery_power"] + L["grid_power"] - L["load_power"]   # Eingang minus Ausgang
-            self.loss_avg = p if self.loss_avg is None else 0.8 * self.loss_avg + 0.2 * p
-            res.append(("inverter_loss_power", round(self.loss_avg, 0), "W", "selfuse"))
+            # Netz, Last und Akku werden nacheinander gelesen. Springt die Last dazwischen (Herd,
+            # Wasserkocher), passen die Werte nicht zusammen und die Bilanz schlaegt um Hunderte Watt aus
+            # (09.12.: 507 W beim Kochen, im Ruhebetrieb 60-80 W). Darum nur Abfragen verwenden, bei denen
+            # sich Last, Netz und Akku seit der letzten Abfrage kaum geaendert haben, und davon den Median.
+            cur = (L["load_power"], L["grid_power"], L["battery_power"])
+            prev, self.loss_prev = self.loss_prev, cur
+            if prev is not None and all(abs(a - b) < 250 for a, b in zip(cur, prev)):
+                self.loss_buf = (self.loss_buf + [p])[-12:]          # ~1 min ruhige Werte
+            if self.loss_buf:
+                b = sorted(self.loss_buf)
+                self.loss_avg = max(0.0, b[len(b) // 2])
+            if self.loss_avg is not None:
+                res.append(("inverter_loss_power", round(self.loss_avg, 0), "W", "selfuse"))
         if "pv_energy_today" in fresh:
             for suf, a, b in (("today", ("pv_energy_today", "import_today", "bat_discharge_today"),
                                          ("load_energy_today", "export_today", "bat_charge_today")),
