@@ -2,10 +2,13 @@
 
 Aufruf auf dem Pi:
     docker compose run --rm collector python backfill.py --weeks 2
+Tageswerte der Erzeugung seit 2015 (fuer die Dunkelflauten-Auswertung, einmalig, ca. 10-60 min):
+    docker compose run --rm collector python backfill.py --daily-since 2015-01-01
 Doppelte Zeitpunkte speichert VictoriaMetrics nur einmal (Deduplizierung), mehrfaches Laden schadet nicht.
 """
 import argparse
 import logging
+from datetime import datetime
 
 import tsdb
 from sources import energy_charts, smard
@@ -17,8 +20,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weeks", type=int, default=1, help="so viele Wochen zurueck (SMARD)")
     ap.add_argument("--no-energy-charts", action="store_true")
+    ap.add_argument("--daily-since", help="nur SMARD-Tageswerte der Erzeugung ab diesem Datum (JJJJ-MM-TT) laden")
     a = ap.parse_args()
     w = tsdb.Writer()
+    if a.daily_since:
+        since = datetime.fromisoformat(a.daily_since).timestamp()
+        pts = smard.Source("smard", {}).daily_series(since=since)
+        for m, t, v, u in pts:
+            w.add("smard", m, v, t)
+            if len(w.buf) >= 20000:
+                w.flush()
+        w.flush()
+        logging.info("smard Tageswerte: %d Werte gespeichert", len(pts))
+        return
     jobs = [("smard", smard.Source("smard", {"weeks_back": a.weeks}))]
     if not a.no_energy_charts:
         jobs.append(("energy_charts", energy_charts.Source("energy_charts", {"days_back": min(7 * a.weeks, 60)})))

@@ -39,6 +39,8 @@ class Source:
         self.region = cfg.get("region", "DE")
         self.weeks_back = cfg.get("weeks_back", 1)    # beim ersten Lauf so viele Wochen nachholen
         self.backfilled = False
+        self.daily = cfg.get("daily", True)          # Tagessummen fuer Langzeit-Auswertungen mitladen
+        self.daily_at = 0
         self.res = {}                                  # Filter -> verwendete Aufloesung
         self.s = requests.Session()
         self.s.headers["User-Agent"] = "keller-pi/1.0"
@@ -78,7 +80,36 @@ class Source:
             except Exception as e:
                 log.warning("SMARD %s (%s): %s", f, metric, e)
         self.backfilled = True
+        if self.daily and time.time() - self.daily_at > 6 * 3600:
+            out += self.daily_series(chunks=2)
+            self.daily_at = time.time()
         log.info("SMARD: %d Werte", len(out))
+        return out
+
+    def daily_series(self, chunks=None, since=None):
+        """Tageswerte der Erzeugung (Aufloesung "day", amtliche SMARD-Tagessummen) fuer die Langzeit-Auswertung
+        (z. B. Dunkelflauten seit 2015). Gespeichert als <metrik> = day_gen_* in MWh je Tag, Zeitstempel = Tagesbeginn.
+        chunks: nur die letzten N Dateien je Filter; since: alle Dateien ab diesem Unix-Zeitpunkt (Nachladen)."""
+        out = []
+        for f, (metric, kind) in FILTERS.items():
+            if kind != "power":
+                continue
+            try:
+                idx = self._json(f"{BASE}/{f}/{self.region}/index_day.json")["timestamps"]
+                if since is not None:
+                    # die Datei vor "since" auch nehmen, sie kann noch Tage danach enthalten
+                    first = max([i for i, ts in enumerate(idx) if ts / 1000 <= since] or [0])
+                    idx = idx[first:]
+                elif chunks:
+                    idx = idx[-chunks:]
+                for ts in idx:
+                    data = self._json(f"{BASE}/{f}/{self.region}/{f}_{self.region}_day_{ts}.json")
+                    for ms, v in data.get("series", []):
+                        if v is not None and (since is None or ms / 1000 >= since - 86400):
+                            out.append(("day_" + metric, ms / 1000, v, "MWh"))
+            except Exception as e:
+                log.warning("SMARD Tageswerte %s (%s): %s", f, metric, e)
+        log.info("SMARD Tageswerte: %d Werte", len(out))
         return out
 
     def read(self):
