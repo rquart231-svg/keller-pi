@@ -11,6 +11,7 @@ smard_price_day_ahead_de_lu, energy_charts_power_solar, smard_gen_solar.
 Preise: Boersenpreis (Day-Ahead DE-LU) in ct/kWh netto. Dynamischer Endpreis = Was-waere-wenn aus
 amtlichen Bestandteilen (config/app.yaml -> tariff.dynamic), Festpreis = echter Tarif.
 """
+import json
 import os
 import re
 import time
@@ -264,6 +265,103 @@ def mix(day: str | None = None):
     return {"day": d.isoformat(), "source": src, "hours": hours,
             "cats": [{"name": m[0], "color": m[1], "ren": m[2]} for m in MIX],
             "now": hours[-1] if hours else None}
+
+
+# ---------------------------------------------------------------- Dunkelflauten (Strommix je Tag)
+_DAILY = {"t": 0, "days": None}
+
+
+def _cat(name, idx):
+    return next((m for m in MIX if name in m[idx]), None)
+
+
+def _share_add(days, d, src, m, v):
+    """Summiert je Tag und Quelle: gesamt, Wind+Solar, alle Erneuerbaren (Einheit egal, es zaehlt nur der Anteil)."""
+    if not m or v is None or v < 0:
+        return
+    x = days.setdefault(d, {}).setdefault(src, [0.0, 0.0, 0.0])
+    x[0] += v
+    if m[2]:
+        x[1] += v
+    if m[0] in ("Wind", "Solar", "Biomasse", "Wasser"):
+        x[2] += v
+
+
+def mix_daily():
+    """Anteil Wind+Solar und aller Erneuerbaren je Kalendertag, so weit gespeichert (SMARD-Tageswerte seit 2015,
+    Luecken und die juengsten Tage aus den Stunden-/Viertelstundenwerten von SMARD bzw. Energy-Charts).
+    Der laufende Tag zaehlt nicht (unvollstaendig). Ergebnis 1 h zwischengespeichert. -> [(date, ws %, ren %, quelle)]"""
+    if _DAILY["days"] is not None and time.time() - _DAILY["t"] < 3600:
+        return _DAILY["days"]
+    today = datetime.now(TZ).date()
+    days = {}
+    # 1) amtliche Tagessummen (Rohpunkte exportieren: genau ein Punkt je Tag, keine Rasterung)
+    r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
+        "match[]": '{__name__=~"smard_day_gen_.*"}', "start": int(datetime(2015, 1, 1, tzinfo=TZ).timestamp()) - 86400})
+    r.raise_for_status()
+    for line in r.text.splitlines():
+        if not line.strip():
+            continue
+        ser = json.loads(line)
+        m = _cat(ser["metric"]["__name__"][len("smard_day_"):], 5)
+        for ts, v in zip(ser["timestamps"], ser["values"]):
+            d = datetime.fromtimestamp(ts / 1000 + 7200, TZ).date()   # +2 h: Tagesbeginn robust bei Sommerzeit
+            _share_add(days, d, "SMARD Tageswerte", m, v)
+    # 2) Tagesmittel aus den feineren Werten fuer die letzten 400 Tage (falls Tageswerte fehlen oder noch nicht da sind)
+    first = today - timedelta(days=400)
+    s0 = datetime(first.year, first.month, first.day, tzinfo=TZ).timestamp() + 86400
+    e0 = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
+    for prefix, idx, src in (("smard_", 5, "SMARD"), ("energy_charts_power_", 4, "Energy-Charts")):
+        rq = requests.get(f"{VM}/api/v1/query_range", timeout=60, params={
+            "query": f'avg_over_time({{__name__=~"{prefix}{"gen_" if idx == 5 else ""}.*"}}[1d])',
+            "start": int(s0), "end": int(e0), "step": "86400s", "nocache": 1})
+        rq.raise_for_status()
+        for ser in rq.json()["data"]["result"]:
+            m = _cat(ser["metric"]["__name__"][len(prefix):], idx)
+            for t, v in ser["values"]:
+                d = datetime.fromtimestamp(float(t) - 7200, TZ).date()
+                _share_add(days, d, src, m, float(v))
+    out = []
+    for d in sorted(days):
+        if d >= today:
+            continue
+        for src in ("SMARD Tageswerte", "SMARD", "Energy-Charts"):
+            x = days[d].get(src)
+            if x and x[0] > 0 and x[1] > 0:
+                out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src))
+                break
+    _DAILY.update(t=time.time(), days=out)
+    return out
+
+
+@router.get("/mix/lows")
+def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
+    """Zeitraeume mit min_days und mehr Tagen in Folge, an denen der Tagesanteil Wind+Solar (mode=ws) bzw. aller
+    Erneuerbaren (mode=ren) hoechstens max_share % betrug ("Dunkelflaute" im Strommix Deutschland)."""
+    daily = mix_daily()
+    k = 2 if mode == "ren" else 1
+    runs, cur = [], []
+    for row in daily:
+        low = row[k] <= max_share
+        if low and cur and (row[0] - cur[-1][0]).days == 1:
+            cur.append(row)
+        else:
+            if len(cur) >= min_days:
+                runs.append(cur)
+            cur = [row] if low else []
+    if len(cur) >= min_days:
+        runs.append(cur)
+    last = daily[-1][0] if daily else None
+    res = [{"from": r[0][0].isoformat(), "to": r[-1][0].isoformat(), "days": len(r),
+            "avg": round(sum(x[k] for x in r) / len(r), 1), "min": min(x[k] for x in r),
+            "shares": [x[k] for x in r], "open": r[-1][0] == last} for r in runs]
+    srcs = {}
+    for row in daily:
+        srcs[row[3]] = srcs.get(row[3], 0) + 1
+    return {"max_share": max_share, "mode": mode, "min_days": min_days, "runs": res,
+            "first": daily[0][0].isoformat() if daily else None, "last": last.isoformat() if last else None,
+            "n_days": len(daily), "low_days": sum(1 for x in daily if x[k] <= max_share), "sources": srcs,
+            "lowest_day": min(({"day": x[0].isoformat(), "share": x[k]} for x in daily), key=lambda y: y["share"], default=None)}
 
 
 ENERGY_KEYS = ["pv_energy_today", "load_energy_today", "import_today", "export_today",
