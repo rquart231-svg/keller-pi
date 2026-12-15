@@ -34,7 +34,7 @@ Web-App: `https://keller-pi.local` → in Safari „Teilen → Zum Home-Bildschi
 
 ## 4. Backup
 
-`crontab -e` → Zeile aus `scripts/backup.sh` eintragen.
+Cron-Zeilen aus dem Kopf von `scripts/backup.sh` nach `/etc/cron.d/keller-backup`. Außer Haus: rclone (offizielles .deb) mit Remotes `keller-onedrive` (OneDrive) und `keller-crypt` (crypt auf `keller-onedrive:Backups/Keller-Pi`) in `/root/.config/rclone/rclone.conf`. Schlüssel nie ins Repo. `scripts/backup-offsite-check.sh` warnt per Push, wenn 3 Tage kein Upload klappte.
 
 ## 5. Später
 
