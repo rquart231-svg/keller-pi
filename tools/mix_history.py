@@ -9,6 +9,7 @@ key = Quell-Schluessel (SMARD "gen_solar" ..., Energy-Charts "nuclear", "fossil_
 Aufruf am PC (im Repo-Ordner, Python 3 mit requests):
     python tools/mix_history.py --out mix_history.sqlite --since 2015-01-01            # alles, EU dauert 2-3 h (Fair Use)
     python tools/mix_history.py --out mix_history.sqlite --import-lines datei.txt      # fruehere Ausgabe (Line-Protokoll) uebernehmen
+    python tools/mix_history.py --out mix_history.sqlite --capacity                    # installierte Leistung (Auslastung)
 Abbrechen und neu starten geht: schon vorhandene Halbjahre je Land werden uebersprungen.
 Danach:  scp mix_history.sqlite pi@192.168.178.63:keller-pi/data/web/
 """
@@ -33,6 +34,7 @@ log = logging.getLogger("mix_history")
 def open_db(path):
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE IF NOT EXISTS day (cc TEXT, day TEXT, key TEXT, mwh REAL, PRIMARY KEY (cc, day, key))")
+    con.execute("CREATE TABLE IF NOT EXISTS cap (cc TEXT, year INTEGER, key TEXT, mw REAL, PRIMARY KEY (cc, year, key))")
     return con
 
 
@@ -63,6 +65,28 @@ def import_lines(con, path):
     log.info("%s: %d Zeilen uebernommen", path, len(rows))
 
 
+def capacity(con, ses, country="de"):
+    """Installierte Leistung je Jahr (Jahresende) von Energy-Charts -> Tabelle cap (MW)."""
+    import re
+    r = ses.get(f"{eu_mix.API}/installed_power", timeout=60,
+                params={"country": country, "time_step": "yearly"})
+    r.raise_for_status()
+    js = r.json()
+    years = [int(re.search(r"(19|20)\d\d", str(t)).group(0)) for t in js.get("time", [])]
+    rows = []
+    for pt in js.get("production_types", []):
+        key = eu_mix._key(pt["name"])
+        for y, v in zip(years, pt.get("data", [])):
+            if v is not None:
+                rows.append((country, y, key, float(v) * (1000 if float(v) < 2000 else 1)))   # GW -> MW
+    put_cap = "INSERT OR REPLACE INTO cap VALUES (?,?,?,?)"
+    con.executemany(put_cap, rows)
+    con.commit()
+    log.info("Installierte Leistung %s: %s", country,
+             {y: round(sum(r[3] for r in rows if r[1] == y and r[2] in ("wind_onshore", "wind_offshore", "solar")))
+              for y in sorted(set(years))})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="mix_history.sqlite")
@@ -70,11 +94,17 @@ def main():
     ap.add_argument("--import-lines", action="append", default=[])
     ap.add_argument("--no-smard", action="store_true")
     ap.add_argument("--no-eu", action="store_true")
+    ap.add_argument("--capacity", action="store_true", help="nur installierte Leistung (Jahreswerte) laden")
     a = ap.parse_args()
     con = open_db(a.out)
     for f in a.import_lines:
         import_lines(con, f)
     if a.import_lines:
+        return
+    if a.capacity:
+        ses = requests.Session()
+        ses.headers["User-Agent"] = "keller-pi/1.0"
+        capacity(con, ses)
         return
     since = date.fromisoformat(a.since)
     if not a.no_smard:
