@@ -39,7 +39,7 @@ class Source:
         self.region = cfg.get("region", "DE")
         self.weeks_back = cfg.get("weeks_back", 1)    # beim ersten Lauf so viele Wochen nachholen
         self.backfilled = False
-        self.daily = cfg.get("daily", True)          # Tagessummen fuer Langzeit-Auswertungen mitladen
+        self.daily = cfg.get("daily", False)         # Tagessummen in VM: aus (Archiv liegt in data/web/mix_history.sqlite)
         self.daily_at = 0
         self.res = {}                                  # Filter -> verwendete Aufloesung
         self.s = requests.Session()
