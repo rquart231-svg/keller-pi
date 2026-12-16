@@ -14,6 +14,7 @@ amtlichen Bestandteilen (config/app.yaml -> tariff.dynamic), Festpreis = echter 
 import json
 import os
 import re
+import sqlite3
 import time
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -270,6 +271,20 @@ def mix(day: str | None = None):
 
 # ---------------------------------------------------------------- Dunkelflauten (Strommix je Tag)
 _DAILY = {"t": 0, "days": None}
+# Archiv der Tageswerte seit 2015 (SQLite, am PC gebaut mit tools/mix_history.py und nach data/web kopiert).
+# Bewusst NICHT in VictoriaMetrics: das Einschreiben alter Monate bringt den Pi 3 (1 GB) zum Absturz (16.12.).
+ARCHIVE = os.environ.get("MIX_ARCHIVE", "data/mix_history.sqlite")
+
+
+def archive_rows(sql, args=()):
+    """Zeilen (land, tag, schluessel, MWh) aus dem Archiv; leer, wenn es (noch) kein Archiv gibt."""
+    if not os.path.exists(ARCHIVE):
+        return []
+    con = sqlite3.connect(f"file:{ARCHIVE}?mode=ro", uri=True)
+    try:
+        return con.execute(sql, args).fetchall()
+    finally:
+        con.close()
 
 
 def _cat(name, idx):
@@ -307,7 +322,10 @@ def mix_daily():
         return _DAILY["days"]
     today = datetime.now(TZ).date()
     days = {}
-    # 1) amtliche Tagessummen (Rohpunkte exportieren: genau ein Punkt je Tag, keine Rasterung)
+    # 0) Archiv (SMARD-Tageswerte seit 2015)
+    for cc, d, key, v in archive_rows("SELECT cc, day, key, mwh FROM day WHERE cc='de'"):
+        _share_add(days, date.fromisoformat(d), "SMARD Tageswerte", _cat(key, 5), v)
+    # 1) amtliche Tagessummen in VictoriaMetrics (nur juengere Tage; Rohpunkte, genau ein Punkt je Tag)
     r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
         "match[]": '{__name__=~"smard_day_gen_.*"}', "start": int(datetime(2015, 1, 1, tzinfo=TZ).timestamp()) - 86400})
     r.raise_for_status()
@@ -318,7 +336,7 @@ def mix_daily():
         m = _cat(ser["metric"]["__name__"][len("smard_day_"):], 5)
         for ts, v in zip(ser["timestamps"], ser["values"]):
             d = datetime.fromtimestamp(ts / 1000 + 7200, TZ).date()   # +2 h: Tagesbeginn robust bei Sommerzeit
-            _share_add(days, d, "SMARD Tageswerte", m, v)
+            _share_add(days, d, "SMARD Tageswerte VM", m, v)
     # 2) Tagesmittel aus den feineren Werten fuer die letzten 400 Tage (falls Tageswerte fehlen oder noch nicht da sind)
     first = today - timedelta(days=400)
     s0 = datetime(first.year, first.month, first.day, tzinfo=TZ).timestamp() + 86400
@@ -337,7 +355,7 @@ def mix_daily():
     for d in sorted(days):
         if d >= today:
             continue
-        for src in ("SMARD Tageswerte", "SMARD", "Energy-Charts"):
+        for src in ("SMARD Tageswerte", "SMARD Tageswerte VM", "SMARD", "Energy-Charts"):
             x = days[d].get(src)
             if x and x[0] > 0 and x[1] > 0:
                 out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src, x[3]))
@@ -403,7 +421,13 @@ def mix_eu(start: str, end: str):
     r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
         "match[]": '{__name__=~"eu_mix_.*"}', "start": int(t0) - 3600, "end": int(t1) - 3600})
     r.raise_for_status()
-    per, days = {}, {}
+    byday = {}     # (land, tag) -> {kategorie: MWh}; Archiv hat Vorrang vor VictoriaMetrics
+    for cc, d, key, v in archive_rows("SELECT cc, day, key, mwh FROM day WHERE cc<>'de' AND day BETWEEN ? AND ?",
+                                      (a.isoformat(), b.isoformat())):
+        m = _cat(key, 4)
+        if m and v > 0:
+            x = byday.setdefault((cc, d), {"_a": 1})
+            x[m[0]] = x.get(m[0], 0) + v
     for line in r.text.splitlines():
         if not line.strip():
             continue
@@ -413,8 +437,16 @@ def mix_eu(start: str, end: str):
         if not m:
             continue
         for ts, v in zip(ser["timestamps"], ser["values"]):
-            per.setdefault(cc, {})[m[0]] = per.setdefault(cc, {}).get(m[0], 0) + v
-            days.setdefault(cc, set()).add(ts)
+            d = datetime.fromtimestamp(ts / 1000 + 7200, TZ).date().isoformat()
+            x = byday.setdefault((cc, d), {})
+            if "_a" not in x and v > 0:
+                x[m[0]] = x.get(m[0], 0) + v
+    per, days = {}, {}
+    for (cc, d), cats in byday.items():
+        for c, v in cats.items():
+            if c != "_a":
+                per.setdefault(cc, {})[c] = per.setdefault(cc, {}).get(c, 0) + v
+        days.setdefault(cc, set()).add(d)
     want = (b - a).days + 1
     de = {}
     for x in mix_daily():
