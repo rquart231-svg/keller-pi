@@ -1450,7 +1450,7 @@ function lowsRender(){
   let list=LOWS.sel=="max"?[...runs].sort((a,b)=>b.days-a.days||a.avg-b.avg):runs.filter(r=>r.days==+LOWS.sel).reverse();
   const longest=runs.length?[...runs].sort((a,b)=>b.days-a.days||a.avg-b.avg)[0]:null;
   let h=`<h2>Dunkelflauten · höchstens ${LOWS.share} % ${what} je Tag</h2>
-   <p class="small" style="margin:0 0 8px">Alle Zeiträume mit mindestens 3 Tagen in Folge seit ${L.first?new Date(L.first).getFullYear():"–"}. „Maxima“ zeigt alle, längste zuerst; „N Tage“ alle Flauten genau dieser Länge. Tippen auf einen Zeitraum zeigt dessen ersten Tag oben im Strommix.</p>
+   <p class="small" style="margin:0 0 8px">Alle Zeiträume mit mindestens 3 Tagen in Folge seit ${L.first?new Date(L.first).getFullYear():"–"}. „Maxima“ zeigt alle, längste zuerst; „N Tage“ alle Flauten genau dieser Länge. Tippen auf einen Zeitraum zeigt CO₂, den Vergleich mit Kernkraft und andere EU-Länder.</p>
    <div class="seg">${[15,20,25,30].map(v=>`<button data-ls="${v}" class="${LOWS.share==v?"act":""}">≤ ${v} %</button>`).join("")}</div>
    <div class="seg">${[["ws","Wind + Solar"],["ren","alle Erneuerbaren"]].map(([k,l])=>`<button data-lm="${k}" class="${LOWS.mode==k?"act":""}">${l}</button>`).join("")}</div>
    <div class="kpis"><div class="kpi"><div class="k">Zeiträume ≥ 3 Tage</div><div class="v">${runs.length}</div></div>
@@ -1459,14 +1459,41 @@ function lowsRender(){
    <div class="kpi"><div class="k">Schwächster Tag</div><div class="v">${L.lowest_day?fmt(L.lowest_day.share,1)+" %":"–"}</div></div></div>
    <div class="chips"><button class="chip ${LOWS.sel=="max"?"act":""}" data-lsel="max">🏆 Maxima</button>${Array.from({length:Math.max(0,maxLen-2)},(_,i)=>maxLen-i).map(n=>{const c=cnt(n);return`<button class="chip ${LOWS.sel==n?"act":""}" data-lsel="${n}" ${c?"":"disabled style='opacity:.35'"}>${n} Tage · ${c}</button>`}).join("")}</div>`;
   if(!list.length)h+=`<p class="muted">Keine Zeiträume mit 3 oder mehr Tagen in Folge im gespeicherten Zeitraum.</p>`;
-  else h+=`<table class="t"><tr><th style="text-align:left">${LOWS.sel=="max"?`Alle ${runs.length} Zeiträume, längste zuerst`:"Zeitraum (neueste zuerst)"}</th><th>Tage</th><th>Ø</th><th>min</th><th></th></tr>${list.map(r=>`<tr data-lday="${r.from}" style="cursor:pointer"><td style="text-align:left">${dl(r.from)}<br><span class="small">bis ${dl(r.to)}${r.open?" · läuft noch":""}</span></td><td><b>${r.days}</b></td><td style="white-space:nowrap">${fmt(r.avg,1)} %</td><td style="white-space:nowrap">${fmt(r.min,1)} %</td><td>${spark(r.shares)}</td></tr>`).join("")}</table>`;
+  else h+=`<table class="t"><tr><th style="text-align:left">${LOWS.sel=="max"?`Alle ${runs.length} Zeiträume, längste zuerst`:"Zeitraum (neueste zuerst)"}</th><th>Tage</th><th>Ø</th><th>min</th><th></th></tr>${list.map((r,i)=>`<tr data-lrun="${i}" style="cursor:pointer"><td style="text-align:left">${dl(r.from)}<br><span class="small">bis ${dl(r.to)}${r.open?" · läuft noch":""}</span></td><td><b>${r.days}</b></td><td style="white-space:nowrap">${fmt(r.avg,1)} %</td><td style="white-space:nowrap">${fmt(r.min,1)} %</td><td>${spark(r.shares)}</td></tr>`).join("")}</table>`;
   const src=Object.entries(L.sources||{}).map(([k,v])=>`${esc(k)} ${fmt(v)} Tage`).join(", ");
   h+=`<p class="note">Datenbasis: ${L.first?dl(L.first)+" bis "+dl(L.last):"–"} (${fmt(L.n_days)} Tage; ${src}). Anteil = Tagessumme ${what} ÷ gesamte öffentliche Nettoerzeugung Deutschland, ohne Import. Ein Zeitraum zählt bei genau der Länge, die er hatte (eine 7-Tage-Flaute steht nur unter „7 Tage“).${L.first&&L.first>"2015-01-31"?" Ältere Jahre fehlen noch: Tageswerte ab 2015 werden einmalig nachgeladen.":""}</p>`;
   box.innerHTML=h;
   box.querySelectorAll("[data-ls]").forEach(b=>b.onclick=()=>{LOWS.share=+b.dataset.ls;box.querySelector("h2").insertAdjacentHTML("afterend",`<span class="muted">Lade…</span>`);lowsLoad()});
   box.querySelectorAll("[data-lm]").forEach(b=>b.onclick=()=>{LOWS.mode=b.dataset.lm;lowsLoad()});
   box.querySelectorAll("[data-lsel]").forEach(b=>b.onclick=()=>{LOWS.sel=b.dataset.lsel;lowsRender()});
-  box.querySelectorAll("[data-lday]").forEach(b=>b.onclick=()=>{PG.anchor=new Date(b.dataset.lday+"T12:00");renderPage().then(()=>window.scrollTo({top:0,behavior:"smooth"}))});
+  box.querySelectorAll("[data-lrun]").forEach(tr=>tr.onclick=()=>lowsDetail(tr,list[+tr.dataset.lrun]));
+}
+/* Details einer Flaute: CO₂ der fossilen Kraftwerke, Vergleich Kernkraft, Ländervergleich */
+async function lowsDetail(tr,r){
+  const nx=tr.nextElementSibling;if(nx&&nx.classList.contains("ldet")){nx.remove();return}
+  const t=v=>v>=1e6?fmt(v/1e6,2)+" Mio. t":fmt(v)+" t";
+  const c=r.co2_t||{};
+  let h=`<div style="text-align:left;padding:4px 2px 10px">
+   <div class="row2"><span>Strom erzeugt (öffentlich)</span><b>${fmt(r.gen_gwh)} GWh</b></div>
+   <div class="row2"><span>davon fossil</span><b>${fmt(r.fossil_gwh)} GWh</b></div>
+   <div class="row2"><span>CO₂ Braunkohle</span><b>${t(c.Braunkohle||0)}</b></div>
+   <div class="row2"><span>CO₂ Steinkohle</span><b>${t(c.Steinkohle||0)}</b></div>
+   <div class="row2"><span>CO₂ Gas</span><b>${t(c.Gas||0)}</b></div>
+   <div class="row2"><span>CO₂ Öl, Abfall, Sonstige</span><b>${t(c.Sonstige||0)}</b></div>
+   <div class="row2"><span><b>CO₂ fossil gesamt</b> · Ø ${fmt(r.g_kwh)} g/kWh im Mix</span><b style="color:var(--red)">${t(r.co2_sum_t)}</b></div>
+   <div class="row2"><span>Dieselben ${fmt(r.fossil_gwh)} GWh aus Kernkraft</span><b style="color:var(--green)">${t(r.nuclear_alt_t)}</b></div>
+   ${r.nuclear_gwh?`<div class="row2"><span>Kernkraft lief in dieser Zeit noch mit</span><b>${fmt(r.nuclear_gwh)} GWh</b></div>`:""}
+   <h2 style="margin-top:12px">CO₂ je kWh im Ländervergleich</h2><div class="leu"><span class="muted">Lade…</span></div>
+   <p class="note">Fossil: direkte Emissionen am Kraftwerk (UBA-Näherung: Braunkohle 1.090, Steinkohle 830, Gas 400, Sonstige 600 g/kWh). Kernkraft: 12 g/kWh über den ganzen Lebenszyklus (IPCC, mit Bau und Uranabbau), fossil nur direkt am Schornstein. Der Vergleich ist damit zugunsten der fossilen Kraftwerke gerechnet. Länder: gleiche Faktoren auf den Strommix je Land (Energy-Charts/ENTSO-E), ohne Import/Export.</p>
+   <button class="chip" data-lday="${r.from}">Ersten Tag im Strommix zeigen ›</button></div>`;
+  tr.insertAdjacentHTML("afterend",`<tr class="ldet"><td colspan="5" style="text-align:left">${h}</td></tr>`);
+  const d=tr.nextElementSibling;
+  d.querySelector("[data-lday]").onclick=e=>{e.stopPropagation();PG.anchor=new Date(r.from+"T12:00");renderPage().then(()=>window.scrollTo({top:0,behavior:"smooth"}))};
+  try{const eu=await api(`mix/eu?start=${r.from}&end=${r.to}`),rows=eu.rows;const mx=Math.max(1,...rows.map(x=>x.g_kwh));
+    d.querySelector(".leu").innerHTML=rows.length<2?`<p class="muted">Für diesen Zeitraum sind noch keine Länderdaten geladen.</p>`:
+      `<table class="t">${rows.map(x=>`<tr${x.cc=="de"?' style="font-weight:700"':""}><td style="text-align:left">${esc(x.name)}${x.complete?"":" <span class='small'>(lückenhaft)</span>"}</td><td style="width:45%"><div style="height:10px;border-radius:5px;width:${100*x.g_kwh/mx}%;background:${x.cc=="de"?"var(--red)":"var(--dim)"}"></div></td><td style="white-space:nowrap">${fmt(x.g_kwh)} g</td></tr>`).join("")}</table>
+       <p class="small">Kernkraft-Anteil: ${rows.filter(x=>x.nuclear>=5).map(x=>`${esc(x.name)} ${fmt(x.nuclear)} %`).join(", ")||"–"}</p>`}
+  catch(err){d.querySelector(".leu").innerHTML=`<p class="muted">Ländervergleich nicht verfügbar (${esc(err.message)}).</p>`}
 }
 async function pageMixDay(s,e){
   const m=await api("mix?day="+iso(s));

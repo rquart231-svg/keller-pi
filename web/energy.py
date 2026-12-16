@@ -46,7 +46,8 @@ MIX = [
     ("Steinkohle", "#6b6b6b", False, 830, ["fossil_hard_coal"], ["gen_hard_coal"]),
     ("Braunkohle", "#7a5230", False, 1090, ["fossil_brown_coal_lignite"], ["gen_lignite"]),
     ("Pumpspeicher", "#8f7cc9", False, 0, ["hydro_pumped_storage"], ["gen_pumped_storage"]),
-    ("Sonstige", "#a3a3a3", False, 600, ["fossil_oil", "others", "waste"], ["gen_other_conventional", "gen_nuclear"]),
+    ("Kernkraft", "#c25b9b", False, 0, ["nuclear"], ["gen_nuclear"]),
+    ("Sonstige", "#a3a3a3", False, 600, ["fossil_oil", "fossil_peat", "others", "waste"], ["gen_other_conventional"]),
 ]
 
 
@@ -276,15 +277,26 @@ def _cat(name, idx):
 
 
 def _share_add(days, d, src, m, v):
-    """Summiert je Tag und Quelle: gesamt, Wind+Solar, alle Erneuerbaren (Einheit egal, es zaehlt nur der Anteil)."""
+    """Summiert je Tag und Quelle: gesamt, Wind+Solar, alle Erneuerbaren, MWh je Kategorie (v in MWh je Tag)."""
     if not m or v is None or v < 0:
         return
-    x = days.setdefault(d, {}).setdefault(src, [0.0, 0.0, 0.0])
+    x = days.setdefault(d, {}).setdefault(src, [0.0, 0.0, 0.0, {}])
     x[0] += v
     if m[2]:
         x[1] += v
     if m[0] in ("Wind", "Solar", "Biomasse", "Wasser"):
         x[2] += v
+    x[3][m[0]] = x[3].get(m[0], 0) + v
+
+
+FOSSIL = ("Braunkohle", "Steinkohle", "Gas", "Sonstige")
+NUCLEAR_LC = 12      # g CO2/kWh Kernkraft ueber den Lebenszyklus (IPCC AR5, Median)
+
+
+def co2_g_kwh(cats):
+    """Direkte CO2-Intensitaet g/kWh aus {kategorie: MWh} (UBA-Naeherung je Energietraeger, Kernkraft/EE = 0)."""
+    tot = sum(cats.values())
+    return sum(v * next(m[3] for m in MIX if m[0] == k) for k, v in cats.items()) / tot if tot else None
 
 
 def mix_daily():
@@ -320,7 +332,7 @@ def mix_daily():
             m = _cat(ser["metric"]["__name__"][len(prefix):], idx)
             for t, v in ser["values"]:
                 d = datetime.fromtimestamp(float(t) - 7200, TZ).date()
-                _share_add(days, d, src, m, float(v))
+                _share_add(days, d, src, m, float(v) * 24)   # mittlere MW -> MWh je Tag
     out = []
     for d in sorted(days):
         if d >= today:
@@ -328,7 +340,7 @@ def mix_daily():
         for src in ("SMARD Tageswerte", "SMARD", "Energy-Charts"):
             x = days[d].get(src)
             if x and x[0] > 0 and x[1] > 0:
-                out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src))
+                out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src, x[3]))
                 break
     _DAILY.update(t=time.time(), days=out)
     return out
@@ -352,9 +364,21 @@ def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
     if len(cur) >= min_days:
         runs.append(cur)
     last = daily[-1][0] if daily else None
-    res = [{"from": r[0][0].isoformat(), "to": r[-1][0].isoformat(), "days": len(r),
-            "avg": round(sum(x[k] for x in r) / len(r), 1), "min": min(x[k] for x in r),
-            "shares": [x[k] for x in r], "open": r[-1][0] == last} for r in runs]
+    res = []
+    for r in runs:
+        cats = {}
+        for x in r:
+            for c, v in x[4].items():
+                cats[c] = cats.get(c, 0) + v
+        fossil = sum(cats.get(c, 0) for c in FOSSIL)
+        co2 = {c: round(cats.get(c, 0) * next(m[3] for m in MIX if m[0] == c) / 1000) for c in FOSSIL}   # MWh*g/kWh/1000 = t
+        res.append({"from": r[0][0].isoformat(), "to": r[-1][0].isoformat(), "days": len(r),
+                    "avg": round(sum(x[k] for x in r) / len(r), 1), "min": min(x[k] for x in r),
+                    "shares": [x[k] for x in r], "open": r[-1][0] == last,
+                    "gen_gwh": round(sum(cats.values()) / 1000), "fossil_gwh": round(fossil / 1000),
+                    "nuclear_gwh": round(cats.get("Kernkraft", 0) / 1000),
+                    "co2_t": co2, "co2_sum_t": sum(co2.values()), "nuclear_alt_t": round(fossil * NUCLEAR_LC / 1000),
+                    "g_kwh": round(co2_g_kwh(cats) or 0)})
     srcs = {}
     for row in daily:
         srcs[row[3]] = srcs.get(row[3], 0) + 1
@@ -362,6 +386,55 @@ def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
             "first": daily[0][0].isoformat() if daily else None, "last": last.isoformat() if last else None,
             "n_days": len(daily), "low_days": sum(1 for x in daily if x[k] <= max_share), "sources": srcs,
             "lowest_day": min(({"day": x[0].isoformat(), "share": x[k]} for x in daily), key=lambda y: y["share"], default=None)}
+
+
+EU_NAMES = {"de": "Deutschland", "fr": "Frankreich", "pl": "Polen", "cz": "Tschechien", "at": "Österreich",
+            "nl": "Niederlande", "be": "Belgien", "dk": "Dänemark", "se": "Schweden", "it": "Italien", "es": "Spanien",
+            "eu": "EU gesamt"}
+
+
+@router.get("/mix/eu")
+def mix_eu(start: str, end: str):
+    """CO2-Intensitaet (direkt, g/kWh) des Strommixes je Land im Zeitraum [start, end] (Tage, beide inklusive).
+    Laender aus eu_mix_* (Energy-Charts/ENTSO-E), Deutschland aus denselben Tageswerten wie die Dunkelflauten."""
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    t0 = datetime(a.year, a.month, a.day, tzinfo=TZ).timestamp()
+    t1 = datetime(b.year, b.month, b.day, tzinfo=TZ).timestamp() + 86400
+    r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
+        "match[]": '{__name__=~"eu_mix_.*"}', "start": int(t0) - 3600, "end": int(t1) - 3600})
+    r.raise_for_status()
+    per, days = {}, {}
+    for line in r.text.splitlines():
+        if not line.strip():
+            continue
+        ser = json.loads(line)
+        cc, key = ser["metric"]["__name__"][len("eu_mix_"):].split("_", 1)
+        m = _cat(key, 4)
+        if not m:
+            continue
+        for ts, v in zip(ser["timestamps"], ser["values"]):
+            per.setdefault(cc, {})[m[0]] = per.setdefault(cc, {}).get(m[0], 0) + v
+            days.setdefault(cc, set()).add(ts)
+    want = (b - a).days + 1
+    de = {}
+    for x in mix_daily():
+        if a <= x[0] <= b:
+            for c, v in x[4].items():
+                de[c] = de.get(c, 0) + v
+    if de:
+        per["de"], days["de"] = de, set(range(want))
+    rows = []
+    for cc, cats in per.items():
+        tot = sum(cats.values())
+        if not tot:
+            continue
+        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()), "g_kwh": round(co2_g_kwh(cats)),
+                     "ws": round(100 * (cats.get("Wind", 0) + cats.get("Solar", 0)) / tot, 1),
+                     "nuclear": round(100 * cats.get("Kernkraft", 0) / tot, 1),
+                     "fossil": round(100 * sum(cats.get(c, 0) for c in FOSSIL) / tot, 1),
+                     "complete": len(days.get(cc, ())) >= want})
+    rows.sort(key=lambda x: x["g_kwh"])
+    return {"start": start, "end": end, "rows": rows}
 
 
 ENERGY_KEYS = ["pv_energy_today", "load_energy_today", "import_today", "export_today",
