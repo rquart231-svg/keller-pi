@@ -39,6 +39,12 @@ sources:
     country: de
     days_back: 2
 
+  # Strommix der Nachbar-/EU-Länder je Tag (Energy-Charts/ENTSO-E) für den CO2-Ländervergleich der Dunkelflauten
+  eu_mix:
+    type: eu_mix
+    enabled: true
+    interval: 3600               # prüft stündlich, lädt aber nur 1x am Tag (nach 4 Uhr) die letzten 3 Tage
+
   shelly_carport:
     type: shelly_http
     enabled: false          # spaeter: IP eintragen
