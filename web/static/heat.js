@@ -2,6 +2,11 @@
 // Daten: api("heat") (Live-Werte + Gas 7 Tage, 60 s zwischengespeichert), api("hints") (15 min).
 (function () {
   const S = { heat: null, hints: null, t: 0, th: 0 };
+  // Letzte Werte im Browser merken: beim Öffnen sofort zeigen statt "lädt" (kein Springen), dann im Hintergrund auffrischen
+  try { const c = JSON.parse(localStorage.getItem("kp_heat_v1") || "null"); if (c && Date.now() - c.t < 6 * 3600e3) { S.heat = c.heat; S.hints = c.hints } } catch (e) { }
+  const save = () => { try { localStorage.setItem("kp_heat_v1", JSON.stringify({ t: Date.now(), heat: S.heat, hints: S.hints })) } catch (e) { } };
+  const NA = new Set(["unavailable", "unknown", "none", "null", ""]);
+  const ok = x => x != null && !NA.has(String(x).toLowerCase());   // Rohzustände aus Home Assistant nie anzeigen
   const css = `
 #box-heat .ht{display:flex;gap:14px;align-items:flex-end;margin:2px 0 10px}
 #box-heat .gas b{font-size:30px;font-weight:780;font-variant-numeric:tabular-nums;line-height:1}
@@ -44,7 +49,7 @@
     if (h.status == "ha_error") return head("off", "HA nicht erreichbar") + `<div class="small">Home Assistant antwortet nicht (${esc(h.error || "")}).</div>`;
     if (h.status == "no_entities") return head("off", "keine Werte") + `<div class="small">In Home Assistant wurden keine Viessmann-Werte gefunden (ViCare-Integration prüfen).</div>`;
     const v = h.values || {}, u = h.units || {}, fac = h.gas_kwh_factor || 1;
-    const off = h.status == "offline", errs = h.errors || [];
+    const off = h.status == "offline", errs = (h.errors || []).filter(e => ok(e.state));
     const ps = h.pressure_state, pl = h.pressure_limits || {};
     const [cls, txt] = errs.length ? ["rot", "Störung"] : ps == "rot" ? ["rot", "Druck zu niedrig"] : ps == "gelb" ? ["gelb", "Druck prüfen"]
       : off ? ["off", "ohne Internet keine Werte"] : ["ok", "läuft normal"];
@@ -52,6 +57,8 @@
     const g7 = (h.gas7 || []).map(x => x.v).filter(x => x != null);
     const g7d = h.gas7 || [], gy = g7d.length > 1 && g7d[g7d.length - 2].v != null ? g7d[g7d.length - 2].v * fac : null;
     const c = h.climate || {}, dhw = h.dhw || {};
+    if (!ok(c.mode)) c.mode = null;
+    if (!ok(c.preset)) c.preset = null;
     const burner = v.burner == null ? null : v.burner >= 1;
     const tiles = [
       v.boiler_temp != null ? tile("🔥", "Kessel", v.boiler_temp, "°C") : "",
@@ -66,12 +73,12 @@
       h.error_code === 0 && "Fehlercode <b>keiner</b>", burner != null && (burner ? "Brenner <b>an</b>" + (v.modulation != null ? " (" + f1(v.modulation, 0) + " %)" : "") : "Brenner aus")].filter(Boolean).join(" · ");
     const upd = h.updated ? new Date(h.updated).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
     return head(cls, txt) +
-      errs.map(e => `<div class="err">⛔ ${esc(e.name)}: ${esc(e.state)}</div>`).join("") +
+      errs.filter(e => ok(e.state)).map(e => `<div class="err">⛔ ${esc(e.name)}: ${esc(e.state)}</div>`).join("") +
       (ps == "rot" || ps == "gelb" ? `<div class="err" style="color:var(--${ps == "rot" ? "red" : "yellow"})">💧 Druck ${f1(v.pressure)} bar: Wasser nachfüllen bis ca. ${f1(pl.target)} bar</div>` : "") +
       `<div class="ht"><div class="gas"><b>${f1(gasKwh)}<small>kWh</small></b><span>Gas heute${fac != 1 && gas != null ? " · " + f1(gas, 2) + " m³" : ""}${gy != null ? " · gestern " + f1(gy, 0) + " kWh" : ""}</span></div>${gasChart(h.gas7, fac)}</div>
       ${tiles ? `<div class="hg">${tiles}</div>` : ""}
       ${mode ? `<div class="hl">${mode}</div>` : ""}
-      <div class="foot">${off ? "⚠️ Viessmann-Cloud nicht erreichbar (Internet?): Werte fehlen, die Heizung läuft trotzdem. " : ""}${upd ? "Stand " + upd : ""}</div>`;
+      <div class="foot">${off ? "⚠️ Viessmann-Cloud nicht erreichbar (Internet?): Werte fehlen, die Heizung läuft trotzdem. " : h.climate_na ? "Betriebsart gerade nicht abrufbar (Viessmann-Cloud antwortet nicht), die Heizung läuft trotzdem. " : ""}${upd ? "Stand " + upd : ""}</div>`;
   }
 
   function hintHtml() {
@@ -90,12 +97,13 @@
     S.t = Date.now();
     try { S.heat = await api("heat") } catch (e) { S.heat = { status: "ha_error", error: String(e.message || e) } }
     if (Date.now() - S.th > 900000) { S.th = Date.now(); try { S.hints = await api("hints") } catch (e) { } }
+    if (S.heat && S.heat.status == "ok") save();
     paint();
   }
 
   document.addEventListener("kp:render", ev => {
     if (ev.detail && ev.detail.view != "home") return;
-    if (Date.now() - S.t > 60000) load(); else paint();
+    if (Date.now() - S.t > 60000) { if (!S.t && (S.heat)) paint(); load(); } else paint();
   });
   if (document.getElementById("box-heat")) document.dispatchEvent(new CustomEvent("kp:render", { detail: { view: "home" } }));
 })();

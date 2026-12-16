@@ -104,17 +104,20 @@
     el.hidden = false;
   }
 
+  try { const c = JSON.parse(localStorage.getItem("kp_plan_v1") || "null"); if (c && Date.now() - c.t < 6 * 3600e3 && !S.plan) { S.plan = c.plan; S.wr = c.wr; S.year = c.year } } catch (e) { }
+
   async function load() {
     S.t = Date.now();
     try { S.plan = await api("plan/today"); S.err = null } catch (e) { S.err = String(e.message || e) }
     try { S.wr = await api("latest") } catch (e) { }
     try { S.year = await api("plan/year") } catch (e) { }
+    if (S.plan && !S.err) try { localStorage.setItem("kp_plan_v1", JSON.stringify({ t: Date.now(), plan: S.plan, wr: S.wr, year: S.year })) } catch (e) { }
     paint();
   }
 
   document.addEventListener("kp:render", ev => {
     if (ev.detail && ev.detail.view != "home") return;
-    if (Date.now() - S.t > 300000) load(); else paint();
+    if (Date.now() - S.t > 300000) { if (!S.t && (S.plan)) paint(); load(); } else paint();
   });
   setInterval(() => { if (document.getElementById("box-plan")) load(); }, 300000);
 })();

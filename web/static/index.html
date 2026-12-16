@@ -1167,8 +1167,9 @@ function renderHome(){
   const etaTxt=!e?"–":e.mode=="leer"?"reicht noch "+hours(e.hours):e.mode=="voll"?"voll in "+hours(e.hours):"in Ruhe";
   const fr=f.freq,frc=fr==null?"":Math.abs(fr-50)>=.1?"color:var(--red)":Math.abs(fr-50)>=.05?"color:var(--yellow)":"";
   const tot=(t.pv_energy_today||0)+(t.import_today||0)+(t.bat_discharge_today||0)||1;
-  morph($("#v-home"),`<div id="home-warn">${warnBlock(s.warnings)}</div><div id="box-hint" data-ext hidden></div>
-  <div id="home-fx">${fxRecord(t)}</div><div class="hero" id="home-hero">
+  // Über dem Hausbild steht nichts mehr: Warnungen, Tipps und Rekorde liegen rechts oben (Handy: direkt unter dem Bild),
+  // so bleibt das Hausbild beim Laden und Nachladen fest an seinem Platz.
+  morph($("#v-home"),`<div class="hero" id="home-hero">
   <div class="col" id="col-main"><div class="card scene" style="order:1">${wasteBanner()}${sceneSVG(f)}
     <div class="scene-foot"><span><button class="tlbtn" onclick="timelapse()">▶ Zeitraffer heute</button> <span class="tl"></span> Blick nach Süden · Sonne, Mond, Sterne und ISS an ihrer echten Position</span></div>${sceneInfo()}</div>
   <div class="tiles" style="order:8">
@@ -1184,10 +1185,27 @@ function renderHome(){
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
   <div id="yearbox" style="order:12">${yearCard()}</div></div>
   <div class="right" id="col-right"><div class="col" id="col-a">
+  <div id="home-notes" style="order:1"><div id="home-warn">${warnBlock(s.warnings)}</div><div id="box-hint" data-ext hidden></div><div id="home-fx">${fxRecord(t)}</div></div>
   <div id="box-cam" style="order:2">${ph("Carport")}</div><div id="wxbox" style="order:3">${wxCard()||ph("Wetter")}</div><div id="flowbox" style="order:4">${flowCard(f)}</div><div id="wrbox" style="order:4">${wrCard(f)}</div><div id="wastebox" style="order:5">${wasteCard()||ph("Müllabfuhr",WASTE?"Keine Termine.":null)}</div></div>
   <div class="col" id="col-b"><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div>
   <div class="duo" id="duo" style="order:10"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div></div></div></div>`);
-  bindGo($("#v-home"));bindScene();
+  bindGo($("#v-home"));bindScene();holdHeights();
+}
+// Ruhiges Laden: jede Kachel rechts und unter dem Bild bekommt in den ersten Sekunden nach dem Öffnen die Höhe,
+// die sie beim letzten Mal hatte. Was nachgeladen wird, füllt nur den reservierten Platz, statt alles darunter zu verschieben.
+const HOLD_IDS=["home-notes","box-cam","wxbox","flowbox","wrbox","wastebox","box-heat","box-plan","duo","pricebox","yearbox"];
+const HOLD_KEY="kp_heights_v1",T_OPEN=Date.now(),HOLD_MS=30000;
+let HOLD={};try{HOLD=JSON.parse(localStorage.getItem(HOLD_KEY)||"{}")}catch(e){}
+let holdSaved=0;
+function holdHeights(){
+  const settling=Date.now()-T_OPEN<HOLD_MS,wide=matchMedia("(min-width:1000px) and (orientation:landscape)").matches?"w":"n";
+  const H=HOLD[wide]||(HOLD[wide]={});
+  for(const id of HOLD_IDS){const el=document.getElementById(id);if(!el)continue;
+    const loading=/wird geladen…|Lade Heizungswerte…|wird gerechnet…/.test(el.textContent);
+    el.style.minHeight=settling&&H[id]?H[id]+"px":"";
+    if(!settling&&!loading&&el.offsetHeight)H[id]=el.offsetHeight}   // fertige Höhe für das nächste Öffnen merken
+  if(!settling&&Date.now()-holdSaved>60000){holdSaved=Date.now();try{localStorage.setItem(HOLD_KEY,JSON.stringify(HOLD))}catch(e){}}
+  if(settling)clearTimeout(holdHeights.t),holdHeights.t=setTimeout(holdHeights,HOLD_MS-(Date.now()-T_OPEN)+50);
 }
 // Platzhalter: jede Kachel hat von Anfang an ihren festen Platz und eine Mindesthöhe, nachgeladene Inhalte verschieben nichts
 const ph0=t=>`<h2>${esc(t)}</h2><p class="muted">wird geladen…</p>`;

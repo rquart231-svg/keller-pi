@@ -52,8 +52,14 @@ def _match(states, pat):
     return [s for s in states if any(r.search(s["entity_id"]) for r in rx)]
 
 
+NA = ("unavailable", "unknown", "none", "null", "")
+
+
 def _mode(v):
-    return MODE_DE.get(str(v).lower(), v) if v else None
+    """Betriebsart auf Deutsch; Rohzustaende aus HA (unavailable/unknown) gibt es nicht als Text, sondern als None."""
+    if v is None or str(v).strip().lower() in NA:
+        return None
+    return MODE_DE.get(str(v).lower(), v)
 
 
 def _daily7(entities):
@@ -139,7 +145,10 @@ def heat():
                           "preset": _mode(a.get("active_vicare_program") or a.get("preset_mode")),
                           "target": a.get("temperature"), "current": a.get("current_temperature"),
                           "action": a.get("hvac_action"), "name": a.get("friendly_name")}
-        avail += cl[0]["state"] not in ("unavailable", "unknown")
+        cl_ok = cl[0]["state"] not in ("unavailable", "unknown")
+        avail += cl_ok
+        if not cl_ok:   # Heizkreis gerade nicht abrufbar (ViCare-Cloud): Kachel sagt das auf Deutsch
+            out["climate_na"] = True
     wh = _match(states, c.get("water_heater", r"water_heater\..*"))
     if wh:
         a = wh[0]["attributes"]
