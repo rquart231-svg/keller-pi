@@ -314,6 +314,30 @@ def co2_g_kwh(cats):
     return sum(v * next(m[3] for m in MIX if m[0] == k) for k, v in cats.items()) / tot if tot else None
 
 
+_CAP = {"t": 0, "years": None}
+
+
+def cap_ws(d):
+    """Installierte Leistung Wind + Solar in Deutschland (MW) an einem Tag: Jahresendwerte von Energy-Charts aus dem
+    Archiv (Tabelle cap), dazwischen linear. None, wenn keine Leistungsdaten da sind."""
+    if _CAP["years"] is None or time.time() - _CAP["t"] > 3600:
+        yrs = {}
+        try:
+            for y, key, mw in archive_rows("SELECT year, key, mw FROM cap WHERE cc='de'"):
+                if key in ("wind_onshore", "wind_offshore", "solar"):
+                    yrs[int(y)] = yrs.get(int(y), 0) + mw
+        except sqlite3.Error:
+            pass
+        _CAP.update(t=time.time(), years=yrs)
+    yrs = _CAP["years"]
+    if not yrs:
+        return None
+    end = yrs.get(d.year) or yrs[max(y for y in yrs if y <= d.year)] if any(y <= d.year for y in yrs) else yrs[min(yrs)]
+    start = yrs.get(d.year - 1, end)
+    f = (d - date(d.year, 1, 1)).days / 365
+    return start + (end - start) * f
+
+
 def mix_daily():
     """Anteil Wind+Solar und aller Erneuerbaren je Kalendertag, so weit gespeichert (SMARD-Tageswerte seit 2015,
     Luecken und die juengsten Tage aus den Stunden-/Viertelstundenwerten von SMARD bzw. Energy-Charts).
@@ -358,7 +382,10 @@ def mix_daily():
         for src in ("SMARD Tageswerte", "SMARD Tageswerte VM", "SMARD", "Energy-Charts"):
             x = days[d].get(src)
             if x and x[0] > 0 and x[1] > 0:
-                out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src, x[3]))
+                cap = cap_ws(d)
+                ws = x[3].get("Wind", 0) + x[3].get("Solar", 0)
+                cf = round(100 * ws / (cap * 24), 1) if cap else None   # Auslastung: MWh / (MW * 24 h)
+                out.append((d, round(100 * x[1] / x[0], 1), round(100 * x[2] / x[0], 1), src, x[3], cf))
                 break
     _DAILY.update(t=time.time(), days=out)
     return out
@@ -367,9 +394,12 @@ def mix_daily():
 @router.get("/mix/lows")
 def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
     """Zeitraeume mit min_days und mehr Tagen in Folge, an denen der Tagesanteil Wind+Solar (mode=ws) bzw. aller
-    Erneuerbaren (mode=ren) hoechstens max_share % betrug ("Dunkelflaute" im Strommix Deutschland)."""
-    daily = mix_daily()
-    k = 2 if mode == "ren" else 1
+    Erneuerbaren (mode=ren) hoechstens max_share % betrug, oder (mode=cf) Wind+Solar hoechstens max_share % ihrer
+    installierten Leistung lieferten (Auslastung; ueber die Jahre vergleichbar)."""
+    k = {"ren": 2, "cf": 5}.get(mode, 1)
+    daily = [x for x in mix_daily() if x[k] is not None]
+    if not daily and mode == "cf":
+        raise HTTPException(404, "Für die Auslastung fehlen noch die Leistungsdaten (installierte Leistung).")
     runs, cur = [], []
     for row in daily:
         low = row[k] <= max_share
