@@ -83,7 +83,7 @@ def capacity(con, ses, country="de"):
     con.executemany(put_cap, rows)
     con.commit()
     log.info("Installierte Leistung %s: %s", country,
-             {y: round(sum(r[3] for r in rows if r[1] == y and r[2] in ("wind_onshore", "wind_offshore", "solar")))
+             {y: round(sum(r[3] for r in rows if r[1] == y and r[2] in ("wind_onshore", "wind_offshore", "solar_ac", "solar")))
               for y in sorted(set(years))})
 
 

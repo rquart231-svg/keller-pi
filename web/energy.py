@@ -324,10 +324,12 @@ def cap_ws(d):
         yrs = {}
         try:
             for y, key, mw in archive_rows("SELECT year, key, mw FROM cap WHERE cc='de'"):
-                if key in ("wind_onshore", "wind_offshore", "solar"):
+                # Solar AC (Wechselrichter-Leistung) passt zur gemessenen Einspeisung; "solar" = aelteres Format
+                if key in ("wind_onshore", "wind_offshore", "solar_ac", "solar") and mw > 0:
                     yrs[int(y)] = yrs.get(int(y), 0) + mw
         except sqlite3.Error:
             pass
+        yrs = {y: v for y, v in yrs.items() if y <= datetime.now(TZ).year}
         _CAP.update(t=time.time(), years=yrs)
     yrs = _CAP["years"]
     if not yrs:
