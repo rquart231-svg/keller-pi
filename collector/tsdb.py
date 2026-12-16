@@ -32,12 +32,14 @@ class Writer:
         self.buf.append(f"{s} {m}={float(value)} {ts_ns}")
 
     def flush(self):
+        """True, wenn alles gespeichert wurde (fuer den Herzschlag in health.py)."""
         if not self.buf:
-            return
+            return False
         try:
             r = requests.post(self.url, data="\n".join(self.buf).encode(), timeout=5)
             r.raise_for_status()
             self.buf.clear()
+            return True
         except Exception as e:
             if time.time() - self.last_err > 60:
                 log.warning("VictoriaMetrics nicht erreichbar (%s), puffere %d Werte", e, len(self.buf))

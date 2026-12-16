@@ -106,3 +106,21 @@ notify:
   critical: true                    # rot als "kritischer Hinweis" (kommt auch bei Stumm/Fokus)
   repeat_min: 15                    # gleiche Meldung höchstens alle 15 min (flatternde Codes)
   open_url: http://192.168.178.63/
+
+# Akku-Steuerung (web/control.py rechnet, collector/control.py schreibt). Alle Regeln: App -> Details -> Regeln.
+# mode: aus = nichts, anzeigen = nur zeigen, was geschrieben wuerde, aktiv = an den Wechselrichter schreiben.
+# Die Reserve je Monat steht oben unter plan.reserve_monthly_pct.
+control:
+  mode: anzeigen
+  min_pct: 15              # Reserve nie darunter
+  max_pct: 100
+  floor_pct: 12            # Notfall-Boden: darunter laedt der Pi kurz aus dem Netz ...
+  floor_target_pct: 15     # ... bis hierhin
+  weather_pct: 90          # Reserve bei DWD-Unwetterwarnung
+  weather_max_h: 48        # hoechstens so lange
+  full_months: [3, 4, 5, 6, 7, 8, 9, 10]   # monatliche Vollladung nur in diesen Monaten
+  full_min_pv_kwh: 25      # ... und nur bei so viel Sonnenprognose fuer den Rest des Tages
+  full_every_days: 30
+  grid_targets: [50, 80, 100]   # Ziele fuer den Knopf "Akku mit Netz laden"
+  max_writes_day: 20
+  stale_min: 30            # aelter = Monatsreserve, Netzladen aus

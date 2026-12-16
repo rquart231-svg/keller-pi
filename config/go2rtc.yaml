@@ -1,0 +1,15 @@
+# go2rtc: Livebild der Reolink-Kamera fuer die Web-App (nur durchreichen, kein Umrechnen).
+# Holt den RTSP-Strom nur, solange jemand die Live-Ansicht offen hat.
+# Zugang kommt aus .env (REOLINK_USER/REOLINK_PASS), nie hier eintragen.
+api:
+  listen: ":1984"        # nur im Docker-Netz, Caddy gibt nur /cam/api/ws?src=kamera und den Player frei
+  base_path: "/cam"
+  ui_editor: false
+rtsp:
+  listen: ""             # kein eigener RTSP-Server
+webrtc:
+  listen: ""             # nur MSE ueber WebSocket (kein UDP noetig)
+log:
+  level: warn
+streams:
+  kamera: rtsp://${REOLINK_USER}:${REOLINK_PASS}@${REOLINK_HOST:192.168.178.172}:554/h264Preview_01_main

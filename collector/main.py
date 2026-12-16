@@ -17,6 +17,8 @@ from datetime import datetime
 import pymysql
 import yaml
 
+import control
+import health as health_mod
 import mqtt
 import notify
 import sources
@@ -85,7 +87,7 @@ def series_worker(name, src, interval):
                     latest[m] = (t, v, u)
             if conn is None:
                 conn = db()
-            conn.ping()
+            conn.ping(reconnect=True)
             with conn.cursor() as cur:
                 cur.executemany(
                     "INSERT INTO latest (source, metric, value, unit, grp, ts) VALUES (%s,%s,%s,%s,%s,FROM_UNIXTIME(%s)) "
@@ -107,11 +109,15 @@ def main():
     conn = db()
     migrate(conn)
     bus = mqtt.Publisher()
+    ctl = control.Controller()
     ts_db = tsdb.Writer()
     for n in [n for n, src in active.items() if hasattr(src, "series")]:
         threading.Thread(target=series_worker, args=(n, active.pop(n), scfg[n].get("interval", 900)),
                          daemon=True, name=n).start()
     log.info("Aktive Quellen: %s", ", ".join(n for n in scfg if scfg[n].get("enabled")) or "keine")
+    health = health_mod.Health()
+    if active:   # nur wenn es Takt-Quellen gibt (sonst gaebe es nie einen Herzschlag)
+        health.start()
     while True:
         now = time.time()
         for name, src in active.items():
@@ -126,7 +132,8 @@ def main():
                 ts = datetime.now()
                 for m, v, u, g in rows:   # Langzeitspeicher: jeder Wert, ohne Ausduennung
                     ts_db.add(name, m, v)
-                ts_db.flush()
+                if ts_db.flush():
+                    health.beat("tsdb")
                 meta = getattr(src, "meta", {})
                 hist = []
                 for m, v, u, g in rows:
@@ -136,7 +143,7 @@ def main():
                     if now - last_hist.get(k, 0) >= history_every:
                         last_hist[k] = now
                         hist.append((ts, name, m, v, u))
-                conn.ping()
+                conn.ping(reconnect=True)
                 with conn.cursor() as cur:
                     cur.executemany(
                         "INSERT INTO latest (source, metric, value, unit, grp, ts) VALUES (%s,%s,%s,%s,%s,%s) "
@@ -146,11 +153,17 @@ def main():
                     if hist:
                         cur.executemany(
                             "INSERT INTO measurements (ts, source, metric, value, unit) VALUES (%s,%s,%s,%s,%s)", hist)
+                health.beat("db")
                 ha_rows = [(m, v, u) for m, v, u, g in rows
                            if not meta or meta.get(m, {}).get("ha")]
                 bus.publish(name, ha_rows)
                 if getattr(src, "active", None) is not None:
                     sync_events(conn, name, src.active)
+                if name == "deye":
+                    try:
+                        ctl.tick(conn, src)   # Akku-Steuerung (schreibt nur bei control.mode = aktiv)
+                    except Exception as e:
+                        log.warning("Steuerung: %s", e)
             except Exception as e:  # eine Quelle darf die anderen nicht stoppen
                 log.warning("%s: %s", name, e)
         time.sleep(max(0.05, 1 - (time.time() % 1)))   # im Sekundentakt

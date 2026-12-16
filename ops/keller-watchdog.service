@@ -1,0 +1,10 @@
+[Unit]
+Description=Keller-Pi Watchdog (heilt Container, prueft Datenfrische)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/pi/keller-pi/ops/keller-watchdog.py
+TimeoutStartSec=15min
+Nice=5
