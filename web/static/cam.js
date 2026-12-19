@@ -3,9 +3,11 @@
 // Livebild läuft nur, solange die Großansicht offen ist; beim Schließen wird die Verbindung getrennt.
 (function () {
   const EVERY = 10000, S = { t: 0, ok: null, timer: 0, busy: false, info: null };
+  const CAMICON = '<svg class="cic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></svg>';   // eigenes Symbol statt Emoji: überall gleich groß, auch am TV
   const css = `
 #box-cam{padding:0;overflow:hidden;cursor:pointer}
 #box-cam h2{padding:11px 13px 8px;margin:0}
+.cic{vertical-align:-3px;margin-right:6px}
 #box-cam .ci{position:relative;min-height:140px;background:#0b0f14}
 #box-cam img{display:block;width:100%;height:auto}
 #box-cam .ct{position:absolute;left:8px;bottom:8px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
@@ -27,7 +29,7 @@
     const el = box(); if (!el) return;
     if (!el.dataset.ready) {
       el.dataset.ready = 1; el.hidden = false; el.onclick = openLive;
-      el.innerHTML = `<h2>📷 Carport <span class="go">Live ›</span></h2><div class="ci"><img alt="Kamerabild"><span class="ct"></span><div class="ce" hidden></div></div>`;
+      el.innerHTML = `<h2><span>${CAMICON}Carport</span> <span class="go">Live ›</span></h2><div class="ci"><img alt="Kamerabild"><span class="ct"></span><div class="ce" hidden></div></div>`;
       if (S.url) el.querySelector("img").src = S.url;
     }
     el.querySelector(".ct").textContent = S.t ? "Stand " + hm(S.t) : "lädt …";
@@ -63,7 +65,7 @@
   async function openLive() {
     if (document.getElementById("cam-live")) return;
     const ov = document.createElement("div"); ov.id = "cam-live";
-    ov.innerHTML = `<div class="bar"><b>📷 Carport · Live</b><button data-x>Schließen ✕</button></div><div class="st"><div class="msg">Verbinde …</div></div>`;
+    ov.innerHTML = `<div class="bar"><b>${CAMICON}Carport · Live</b><button data-x>Schließen ✕</button></div><div class="st"><div class="msg">Verbinde …</div></div>`;
     document.body.appendChild(ov);
     const stage = ov.querySelector(".st"), msg = ov.querySelector(".msg");
     const close = () => { ov.remove(); document.removeEventListener("keydown", esc); refresh() };
