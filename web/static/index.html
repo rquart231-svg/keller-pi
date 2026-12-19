@@ -115,6 +115,7 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .pill.off{opacity:.55}
 .wcard .wrow{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13.5px}.wcard .wrow span{flex:1}.wcard .wrow b{font-variant-numeric:tabular-nums}.wcard svg{width:18px;height:18px;flex:none}
 .waste svg{flex:none}.scene .waste svg{width:34px;height:34px;min-height:0}.scene .waste .wx-x{flex:none}.waste>span{flex:1}.wx-x{all:unset;cursor:pointer;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:var(--card2);border:1px solid var(--line)}.wx-x:focus-visible{outline:2px solid var(--load)}.wnext{display:inline-flex;align-items:center;gap:3px}
+.rcard table{width:100%;border-collapse:collapse;font-size:13.5px}.rcard th{text-align:left;font-weight:500;padding:4px 4px 4px 0}.rcard tr:first-child th+th{text-align:right;padding-left:8px}.rcard td{text-align:right;padding:4px 0 4px 8px;font-variant-numeric:tabular-nums;line-height:1.2}.rcard tr+tr{border-top:1px solid rgba(127,127,127,.18)}.rcard td.rnew b{color:#c98a00}.record .rold{font-weight:400;opacity:.75}
 .record{background:linear-gradient(90deg,#ffe9a8,#ffd25a);color:#5a3d00;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:650}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden}.confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:conf 2.8s ease-in forwards}@keyframes conf{to{top:105%;transform:rotate(720deg) translateX(40px)}}
 .tlbtn{all:unset;cursor:pointer;font-weight:650;color:var(--text);margin-right:6px}.tl{font-variant-numeric:tabular-nums;font-weight:650}
@@ -744,13 +745,31 @@ function cellarSVG(K,soc,f,W,H){
   {const w=C.wr,a=P(w.x0-.01,w.v0+.35,w.z0+1.35),b=P(w.x0-.01,w.v1-.35,w.z0+1.35),c=P(w.x0-.01,w.v1-.35,w.z0+1.05),d=P(w.x0-.01,w.v0+.35,w.z0+1.05);o+=poly([a,b,c,d],"#2b6cb0")}
   // Ladestand steht im Akku-Schild, Farbe der Blöcke zeigt ihn zusätzlich
   return o+"</g>"}
-function fxRecord(t){ // Tagesrekord: einmal am Tag Konfetti
-  if(!REC||!REC.days||REC.days<3)return"";const msgs=[];
-  if(REC.pv_kwh!=null&&(t.pv_energy_today||0)>REC.pv_kwh)msgs.push(`Solar ${fmt(t.pv_energy_today,1)} kWh`);
-  const self=Math.max(0,(t.load_energy_today||0)-(t.import_today||0));if(REC.self_kwh!=null&&self>REC.self_kwh)msgs.push(`selbst genutzt ${fmt(self,1)} kWh`);
-  if(!msgs.length)return"";const key="rekord-"+new Date().toDateString()+msgs.length;
+function recToday(t){const load=t.load_energy_today||0;return{pv:t.pv_energy_today||0,self:Math.max(0,load-(t.import_today||0)),load}}
+const REC_MIN=3; // ab so vielen Vortagen im Zeitraum gilt ein Rekord als Rekord
+function recBeat(t){ // je Wert: wird heute ein Jahres- oder Monatsrekord geknackt?
+  if(!REC||!REC.month)return{};const v=recToday(t),o={};
+  for(const k of["pv","self","load"]){for(const [sc,name] of[["year","Jahresrekord"],["month","Monatsrekord"]]){const r=REC[sc];const b=r.best[k];
+    if(r.days>=REC_MIN&&b&&v[k]>b.kwh){o[k]={sc,name,old:b};break}}}
+  return o}
+function fxRecord(t){ // Banner mit Konfetti, wenn heute ein Monats- oder Jahresrekord fällt (Verbrauch nur in der Rekord-Kachel)
+  if(!REC)return"";if(!REC.month){ // alter Server-Stand
+    if(!REC.days||REC.days<3)return"";const m=[];if(REC.pv_kwh!=null&&(t.pv_energy_today||0)>REC.pv_kwh)m.push(`Solar ${fmt(t.pv_energy_today,1)} kWh`);
+    return m.length?`<div class="record">🏆 Tagesrekord: ${m.join(" · ")}</div>`:""}
+  const v=recToday(t),hit=recBeat(t),lab={pv:"Solar",self:"selbst genutzt"},msgs=[];
+  for(const k of["pv","self"])if(hit[k])msgs.push(`<b>${hit[k].name}:</b> ${lab[k]} ${fmt(v[k],1)} kWh <span class="rold">(bisher ${fmt(hit[k].old.kwh,1)})</span>`);
+  if(!msgs.length)return"";const key="rekord-"+new Date().toDateString()+Object.keys(hit).filter(k=>k!="load").map(k=>k+hit[k].sc).join();
   if(!localStorage.getItem(key)){localStorage.setItem(key,"1");setTimeout(confetti,300)}
-  return`<div class="record">🏆 Tagesrekord: ${msgs.join(" · ")}</div>`}
+  return`<div class="record">🏆 ${msgs.join(" · ")}</div>`}
+function recCard(t){ // Übersicht: bester Tag im laufenden Monat und Jahr, heute zählt live mit
+  if(!REC||!REC.month)return"";const v=recToday(t),now=new Date(),td=isoDay(now),mon=now.toLocaleDateString("de-DE",{month:"long"});
+  const lab={pv:"☀️ Solar erzeugt",self:"🏠 Solar selbst genutzt",load:"🔌 Verbrauch"};
+  const cell=(sc,k)=>{const b=REC[sc].best[k];let kwh=b?b.kwh:null,day=b?b.day:null;
+    if(v[k]>0&&(kwh==null||v[k]>kwh)){kwh=v[k];day=td}
+    if(kwh==null)return`<td class="muted">–</td>`;const isT=day==td,d=new Date(day+"T12:00:00");
+    return`<td${isT?' class="rnew"':""}><b>${fmt(kwh,1)}</b> kWh<br><span class="muted small">${isT?"heute 🎉":d.toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</span></td>`};
+  return`<div class="card rcard" title="Bester Tag im laufenden Monat und im laufenden Jahr. Der heutige Tag zählt live mit; ein neuer Rekord gilt ab dem ${REC_MIN+1}. Tag im Zeitraum."><h2>🏆 Rekorde <span class="muted small">bester Tag</span></h2>
+  <table><tr><th></th><th>${mon}</th><th>${now.getFullYear()}</th></tr>${["pv","self","load"].map(k=>`<tr><th>${lab[k]}</th>${cell("month",k)}${cell("year",k)}</tr>`).join("")}</table></div>`}
 function confetti(){const box=document.createElement("div");box.className="confetti";const cols=["#f5a524","#30a46c","#3e63dd","#e5484d","#ffd25a"];
   for(let i=0;i<60;i++){const p=document.createElement("i");p.style.left=Math.random()*100+"%";p.style.background=cols[i%5];p.style.animationDelay=Math.random()*.6+"s";p.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(p)}
   document.body.appendChild(box);setTimeout(()=>box.remove(),3500)}
@@ -1228,13 +1247,13 @@ function renderHome(){
   <div id="home-notes" style="order:1"><div id="home-warn">${warnBlock(s.warnings)}${statesRow(s.states)}</div><div id="box-hint" data-ext hidden></div><div id="home-fx">${fxRecord(t)}</div></div>
   <div id="box-reserve" data-ext style="order:1"></div>
   <div id="box-cam" class="card" data-ext style="order:2">${ph0("📷 Carport")}</div><div id="wxbox" style="order:3">${wxCard()||ph("Wetter")}</div><div id="flowbox" style="order:4">${flowCard(f)}</div><div id="wrbox" style="order:4">${wrCard(f)}</div><div id="wastebox" style="order:5">${wasteCard()||ph("Müllabfuhr",WASTE?"Keine Termine.":null)}</div></div>
-  <div class="col" id="col-b"><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div>
+  <div class="col" id="col-b"><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div><div id="recbox" style="order:8">${recCard(t)}</div>
   <div class="duo" id="duo" style="order:10"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div></div></div></div>`);
   bindGo($("#v-home"));$("#v-home").querySelectorAll("[data-view]").forEach(el=>el.onclick=e=>{e.stopPropagation();show(el.dataset.view)});bindScene();holdHeights();
 }
 // Ruhiges Laden: jede Kachel rechts und unter dem Bild bekommt in den ersten Sekunden nach dem Öffnen die Höhe,
 // die sie beim letzten Mal hatte. Was nachgeladen wird, füllt nur den reservierten Platz, statt alles darunter zu verschieben.
-const HOLD_IDS=["home-notes","box-reserve","box-cam","wxbox","flowbox","wrbox","wastebox","box-heat","box-plan","duo","pricebox","yearbox"];
+const HOLD_IDS=["home-notes","box-reserve","box-cam","wxbox","flowbox","wrbox","wastebox","box-heat","box-plan","recbox","duo","pricebox","yearbox"];
 const HOLD_KEY="kp_heights_v1",T_OPEN=Date.now(),HOLD_MS=30000;
 let HOLD={};try{HOLD=JSON.parse(localStorage.getItem(HOLD_KEY)||"{}")}catch(e){}
 let holdSaved=0;
