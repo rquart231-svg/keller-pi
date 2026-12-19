@@ -440,20 +440,18 @@ def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
 
 EU_NAMES = {"de": "Deutschland", "fr": "Frankreich", "pl": "Polen", "cz": "Tschechien", "at": "Österreich",
             "nl": "Niederlande", "be": "Belgien", "dk": "Dänemark", "se": "Schweden", "it": "Italien", "es": "Spanien",
+            "ch": "Schweiz", "no": "Norwegen", "lu": "Luxemburg",
             "eu": "EU gesamt"}
 
 
-@router.get("/mix/eu")
-def mix_eu(start: str, end: str):
-    """CO2-Intensitaet (direkt, g/kWh) des Strommixes je Land im Zeitraum [start, end] (Tage, beide inklusive).
-    Laender aus eu_mix_* (Energy-Charts/ENTSO-E), Deutschland aus denselben Tageswerten wie die Dunkelflauten."""
-    a, b = date.fromisoformat(start), date.fromisoformat(end)
+def eu_days(a: date, b: date):
+    """Strommix je Land und Tag [a, b] -> {(land, "JJJJ-MM-TT"): {kategorie: MWh}}; Archiv hat Vorrang vor VictoriaMetrics."""
     t0 = datetime(a.year, a.month, a.day, tzinfo=TZ).timestamp()
     t1 = datetime(b.year, b.month, b.day, tzinfo=TZ).timestamp() + 86400
     r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
         "match[]": '{__name__=~"eu_mix_.*"}', "start": int(t0) - 3600, "end": int(t1) - 3600})
     r.raise_for_status()
-    byday = {}     # (land, tag) -> {kategorie: MWh}; Archiv hat Vorrang vor VictoriaMetrics
+    byday = {}
     for cc, d, key, v in archive_rows("SELECT cc, day, key, mwh FROM day WHERE cc<>'de' AND day BETWEEN ? AND ?",
                                       (a.isoformat(), b.isoformat())):
         m = _cat(key, 4)
@@ -473,11 +471,21 @@ def mix_eu(start: str, end: str):
             x = byday.setdefault((cc, d), {})
             if "_a" not in x and v > 0:
                 x[m[0]] = x.get(m[0], 0) + v
+    for x in byday.values():
+        x.pop("_a", None)
+    return byday
+
+
+@router.get("/mix/eu")
+def mix_eu(start: str, end: str):
+    """CO2-Intensitaet (direkt, g/kWh) des Strommixes je Land im Zeitraum [start, end] (Tage, beide inklusive).
+    Laender aus eu_mix_* (Energy-Charts/ENTSO-E), Deutschland aus denselben Tageswerten wie die Dunkelflauten."""
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    byday = eu_days(a, b)
     per, days = {}, {}
     for (cc, d), cats in byday.items():
         for c, v in cats.items():
-            if c != "_a":
-                per.setdefault(cc, {})[c] = per.setdefault(cc, {}).get(c, 0) + v
+            per.setdefault(cc, {})[c] = per.setdefault(cc, {}).get(c, 0) + v
         days.setdefault(cc, set()).add(d)
     want = (b - a).days + 1
     de = {}

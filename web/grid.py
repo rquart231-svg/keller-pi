@@ -1,0 +1,178 @@
+"""Reiter "Stromnetz": Import/Export je Nachbarland und woraus der importierte Strom besteht.
+
+Grenzfluesse: cbpf_flow_<land> (MW, + = Import nach DE, Energy-Charts/ENTSO-E, 15 min) aus VictoriaMetrics,
+aeltere Tage aus dem Archiv (Tabelle flow, MWh je Tag, gebaut am PC mit tools/mix_history.py --flows).
+Zusammensetzung des Imports: Strommix des Lieferlandes am selben Tag (eu_mix bzw. Archiv). Fehlt der Tag
+(z. B. heute, eu_mix laedt erst morgens den Vortag), gilt der juengste Tag davor (bis 7 Tage), sonst ein Richtwert.
+Vereinfachung: physikalischer Fluss = Strom aus dem Mix des Nachbarn (Transit durch das Land wird nicht verfolgt).
+"""
+import json
+import time
+from datetime import date, datetime, timedelta
+
+import requests
+from fastapi import APIRouter, HTTPException
+
+from energy import EU_NAMES, FOSSIL, MIX, TZ, VM, archive_rows, co2_g_kwh, eu_days, vm_instant, vm_range
+
+router = APIRouter(prefix="/api/grid")
+NEIGH = ["fr", "pl", "cz", "at", "ch", "nl", "be", "dk", "se", "no", "lu"]
+COAL = ("Braunkohle", "Steinkohle")
+# Richtwerte Strommix 2024 in % (Energy-Charts/Ember, gerundet). Nur wenn fuer ein Land keine Tageswerte da sind.
+REF = {
+    "fr": {"Kernkraft": 67, "Wasser": 13, "Wind": 9, "Solar": 5, "Gas": 3, "Biomasse": 2, "Sonstige": 1},
+    "pl": {"Steinkohle": 40, "Braunkohle": 17, "Gas": 10, "Wind": 15, "Solar": 10, "Biomasse": 6, "Wasser": 2},
+    "cz": {"Kernkraft": 40, "Braunkohle": 36, "Steinkohle": 3, "Gas": 5, "Solar": 5, "Wind": 1, "Biomasse": 7, "Wasser": 3},
+    "at": {"Wasser": 60, "Wind": 12, "Solar": 9, "Gas": 13, "Biomasse": 5, "Sonstige": 1},
+    "ch": {"Wasser": 60, "Kernkraft": 33, "Solar": 6, "Sonstige": 1},
+    "nl": {"Gas": 38, "Wind": 30, "Solar": 19, "Steinkohle": 5, "Kernkraft": 3, "Biomasse": 4, "Sonstige": 1},
+    "be": {"Kernkraft": 41, "Gas": 23, "Wind": 18, "Solar": 10, "Biomasse": 6, "Sonstige": 2},
+    "dk": {"Wind": 58, "Solar": 11, "Biomasse": 22, "Steinkohle": 4, "Gas": 4, "Sonstige": 1},
+    "se": {"Wasser": 41, "Kernkraft": 29, "Wind": 25, "Biomasse": 4, "Solar": 1},
+    "no": {"Wasser": 88, "Wind": 11, "Sonstige": 1},
+    "lu": {"Wind": 30, "Solar": 25, "Biomasse": 30, "Gas": 15},
+}
+_CACHE = {}
+
+
+def _day_ts(d: date):
+    return datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp()
+
+
+def day_flows(a: date, b: date):
+    """{(land, "JJJJ-MM-TT"): [Import MWh, Export MWh]} fuer [a, b]; VictoriaMetrics hat Vorrang vor dem Archiv."""
+    out = {}
+    r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
+        "match[]": '{__name__=~"cbpf_flow_.*"}', "start": int(_day_ts(a)), "end": int(_day_ts(b) + 86400 - 1)})
+    r.raise_for_status()
+    for line in r.text.splitlines():
+        if not line.strip():
+            continue
+        ser = json.loads(line)
+        cc = ser["metric"]["__name__"][len("cbpf_flow_"):]
+        if cc not in NEIGH:
+            continue
+        seen = set()
+        for ts, v in zip(ser["timestamps"], ser["values"]):
+            if ts in seen:      # doppelt geschriebene Zeitpunkte nur einmal zaehlen
+                continue
+            seen.add(ts)
+            d = datetime.fromtimestamp(ts / 1000, TZ).date().isoformat()
+            x = out.setdefault((cc, d), [0.0, 0.0])
+            x[0 if v > 0 else 1] += abs(v) * 0.25      # 15-min-Werte, MW -> MWh
+    try:
+        rows = archive_rows("SELECT cc, day, imp, exp FROM flow WHERE day BETWEEN ? AND ?", (a.isoformat(), b.isoformat()))
+    except Exception:       # aelteres Archiv ohne Tabelle flow
+        rows = []
+    for cc, d, imp, exp in rows:
+        if cc in NEIGH and (cc, d) not in out:
+            out[(cc, d)] = [imp or 0.0, exp or 0.0]
+    return out
+
+
+def _mix_for(mixes, cc, d: date):
+    """Strommix eines Landes fuer einen Tag -> ({kategorie: Anteil 0..1}, Art "tag" | "vortag" | "richtwert")."""
+    for back in range(8):
+        cats = mixes.get((cc, (d - timedelta(days=back)).isoformat()))
+        tot = sum(cats.values()) if cats else 0
+        if tot > 0:
+            return {k: v / tot for k, v in cats.items()}, "tag" if back == 0 else "vortag"
+    ref = REF.get(cc, {"Sonstige": 100})
+    return {k: v / 100 for k, v in ref.items()}, "richtwert"
+
+
+def _now():
+    """Juengster Grenzfluss je Land (MW) und dessen Zeitpunkt."""
+    res = vm_instant('last_over_time({__name__=~"cbpf_flow_.*"}[3h])')
+    flows, t = {}, None
+    ts = vm_instant('tlast_over_time({__name__="cbpf_flow_sum"}[3h])')
+    if ts:
+        t = float(ts[0]["value"][1])
+    for s in res:
+        cc = s["metric"]["__name__"][len("cbpf_flow_"):]
+        flows[cc] = round(float(s["value"][1]))
+    return {"t": t, "flows": flows, "sum": flows.pop("sum", None)}
+
+
+@router.get("/flows")
+def flows(start: str | None = None, end: str | None = None):
+    """Import/Export je Nachbarland im Zeitraum [start, end] (Tage, beide inklusive; Standard heute) mit
+    Kernkraft-, Kohle- und CO2-Anteil des importierten Stroms."""
+    today = datetime.now(TZ).date()
+    try:
+        a = date.fromisoformat(start) if start else today
+        b = date.fromisoformat(end) if end else a
+    except ValueError:
+        raise HTTPException(400, "Datum als JJJJ-MM-TT")
+    if b < a or (b - a).days > 4000:
+        raise HTTPException(400, "ungültiger Zeitraum")
+    key = (a, b)
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < (600 if b >= today - timedelta(days=1) else 86400):
+        return hit[1]
+    fl = day_flows(a, b)
+    mixes = eu_days(a - timedelta(days=7), b)
+    per = {}
+    days_with = set()
+    for (cc, d), (imp, exp) in fl.items():
+        days_with.add(d)
+        shares, kind = _mix_for(mixes, cc, date.fromisoformat(d))
+        x = per.setdefault(cc, {"imp": 0.0, "exp": 0.0, "cats": {}, "kinds": set()})
+        x["imp"] += imp
+        x["exp"] += exp
+        if imp > 0:
+            x["kinds"].add(kind)
+            for k, s in shares.items():
+                x["cats"][k] = x["cats"].get(k, 0) + imp * s
+    rows, tot = [], {"imp": 0.0, "exp": 0.0, "cats": {}}
+    for cc in NEIGH:            # Laender ohne Fluss im Zeitraum trotzdem zeigen (Karte braucht ihren Mix)
+        per.setdefault(cc, {"imp": 0.0, "exp": 0.0, "cats": {}, "kinds": set()})
+    for cc, x in per.items():
+        own, own_kind = _mix_for(mixes, cc, b)
+        top = max(own, key=own.get)
+        g = co2_g_kwh(x["cats"]) if x["cats"] else None
+        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()),
+                     "imp": round(x["imp"]), "exp": round(x["exp"]), "net": round(x["imp"] - x["exp"]),
+                     "nuclear": round(x["cats"].get("Kernkraft", 0)), "coal": round(sum(x["cats"].get(c, 0) for c in COAL)),
+                     "fossil": round(sum(x["cats"].get(c, 0) for c in FOSSIL)),
+                     "ws": round(x["cats"].get("Wind", 0) + x["cats"].get("Solar", 0)),
+                     "g_kwh": round(g) if g is not None else None,
+                     "co2_t": round(x["imp"] * g / 1000) if g is not None else 0,
+                     "mix": "richtwert" if "richtwert" in x["kinds"] else "vortag" if "vortag" in x["kinds"] else "tag",
+                     "own": {"top": top, "nuclear": round(100 * own.get("Kernkraft", 0)),
+                             "coal": round(100 * sum(own.get(c, 0) for c in COAL)),
+                             "ws": round(100 * (own.get("Wind", 0) + own.get("Solar", 0))),
+                             "g_kwh": round(co2_g_kwh(own) or 0), "kind": own_kind}})
+        tot["imp"] += x["imp"]
+        tot["exp"] += x["exp"]
+        for k, v in x["cats"].items():
+            tot["cats"][k] = tot["cats"].get(k, 0) + v
+    rows.sort(key=lambda r: -r["net"])
+    c = tot["cats"]
+    g = co2_g_kwh(c) if c else None
+    res = {"start": a.isoformat(), "end": b.isoformat(), "days": (b - a).days + 1, "days_with_data": len(days_with),
+           "countries": rows,
+           "total": {"imp": round(tot["imp"]), "exp": round(tot["exp"]), "net": round(tot["imp"] - tot["exp"]),
+                     "nuclear": round(c.get("Kernkraft", 0)), "coal": round(sum(c.get(k, 0) for k in COAL)),
+                     "gas": round(c.get("Gas", 0)), "ws": round(c.get("Wind", 0) + c.get("Solar", 0)),
+                     "fossil": round(sum(c.get(k, 0) for k in FOSSIL)),
+                     "g_kwh": round(g) if g is not None else None,
+                     "co2_t": round(sum(r["co2_t"] for r in rows))},
+           "cats": [{"name": m[0], "color": m[1]} for m in MIX],
+           "mix_imp": {k: round(v) for k, v in sorted(c.items(), key=lambda kv: -kv[1])}}
+    if a == b:      # Tagesverlauf: Saldo je Stunde und Land (MW)
+        s0 = _day_ts(a)
+        sr = vm_range('avg_over_time({__name__=~"cbpf_flow_.*"}[1h])', s0 + 3600, min(s0 + 86400, time.time() + 3600), 3600)
+        hours = {}
+        for ser in sr:
+            cc = ser["metric"]["__name__"][len("cbpf_flow_"):]
+            for t, v in ser["values"]:
+                hours.setdefault(int(float(t)) - 3600, {})[cc] = round(float(v))
+        res["hours"] = [{"t": t, **v} for t, v in sorted(hours.items())]
+    try:
+        res["now"] = _now()
+    except Exception:
+        res["now"] = None
+    _CACHE.clear() if len(_CACHE) > 50 else None
+    _CACHE[key] = (time.time(), res)
+    return res

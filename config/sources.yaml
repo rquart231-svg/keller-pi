@@ -45,6 +45,13 @@ sources:
     enabled: true
     interval: 3600               # prüft stündlich, lädt aber nur 1x am Tag (nach 4 Uhr) die letzten 3 Tage
 
+  # Physikalische Grenzflüsse je Nachbarland (Energy-Charts/ENTSO-E), + = Import, für Reiter „Stromnetz“
+  cbpf:
+    type: cbpf
+    enabled: true
+    interval: 900                # alle 15 min, 1 Abruf (heute + gestern)
+    days_back: 7                 # beim Start eine Woche nachholen
+
   shelly_carport:
     type: shelly_http
     enabled: false          # spaeter: IP eintragen

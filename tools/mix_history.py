@@ -10,6 +10,7 @@ Aufruf am PC (im Repo-Ordner, Python 3 mit requests):
     python tools/mix_history.py --out mix_history.sqlite --since 2015-01-01            # alles, EU dauert 2-3 h (Fair Use)
     python tools/mix_history.py --out mix_history.sqlite --import-lines datei.txt      # fruehere Ausgabe (Line-Protokoll) uebernehmen
     python tools/mix_history.py --out mix_history.sqlite --capacity                    # installierte Leistung (Auslastung)
+    python tools/mix_history.py --out mix_history.sqlite --flows --since 2015-01-01    # Grenzfluesse je Land (~45 min)
 Abbrechen und neu starten geht: schon vorhandene Halbjahre je Land werden uebersprungen.
 Danach:  scp mix_history.sqlite pi@192.168.178.63:keller-pi/data/web/
 """
@@ -24,7 +25,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "collector"))
 import requests  # noqa: E402
 
-from sources import eu_mix, smard  # noqa: E402
+from sources import cbpf, eu_mix, smard  # noqa: E402
 
 TZ = ZoneInfo("Europe/Berlin")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -34,6 +35,7 @@ log = logging.getLogger("mix_history")
 def open_db(path):
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE IF NOT EXISTS day (cc TEXT, day TEXT, key TEXT, mwh REAL, PRIMARY KEY (cc, day, key))")
+    con.execute("CREATE TABLE IF NOT EXISTS flow (cc TEXT, day TEXT, imp REAL, exp REAL, PRIMARY KEY (cc, day))")
     con.execute("CREATE TABLE IF NOT EXISTS cap (cc TEXT, year INTEGER, key TEXT, mw REAL, PRIMARY KEY (cc, year, key))")
     return con
 
@@ -87,6 +89,40 @@ def capacity(con, ses, country="de"):
               for y in sorted(set(years))})
 
 
+def flows(con, ses, since):
+    """Physikalische Grenzfluesse je Nachbarland -> Tabelle flow (MWh je Tag: imp = nach DE, exp = aus DE)."""
+    d, end = since, date.today()
+    while d < end:
+        nxt = min(date(d.year + (d.month > 9), (d.month - 1) // 3 * 3 % 12 + 4 if d.month <= 9 else 1, 1), end)
+        have = con.execute("SELECT COUNT(DISTINCT day) FROM flow WHERE day>=? AND day<?",
+                           (d.isoformat(), nxt.isoformat())).fetchone()[0]
+        if have >= (nxt - d).days - 1:
+            d = nxt
+            continue
+        try:
+            ts, by = cbpf.fetch(ses, d, nxt)
+        except Exception as e:
+            log.warning("Grenzfluesse ab %s: %s", d, e)
+            d = nxt
+            continue
+        rows = {}
+        for cc, vals in by.items():
+            for i, (t, v) in enumerate(zip(ts, vals)):
+                if v is None:
+                    continue
+                dt = (ts[i + 1] - t) if i + 1 < len(ts) else (t - ts[i - 1] if i else 3600)
+                day = datetime.fromtimestamp(t, TZ).date()
+                if not (d <= day < nxt):
+                    continue
+                x = rows.setdefault((cc, day.isoformat()), [0.0, 0.0])
+                x[0 if v > 0 else 1] += abs(v) * dt / 3600
+        con.executemany("INSERT OR REPLACE INTO flow VALUES (?,?,?,?)",
+                        [(cc, day, round(a, 1), round(b, 1)) for (cc, day), (a, b) in rows.items()])
+        con.commit()
+        log.info("Grenzfluesse ab %s: %d Tageswerte", d, len(rows))
+        d = nxt
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="mix_history.sqlite")
@@ -95,6 +131,7 @@ def main():
     ap.add_argument("--no-smard", action="store_true")
     ap.add_argument("--no-eu", action="store_true")
     ap.add_argument("--capacity", action="store_true", help="nur installierte Leistung (Jahreswerte) laden")
+    ap.add_argument("--flows", action="store_true", help="nur Grenzfluesse je Land (Tageswerte) laden")
     a = ap.parse_args()
     con = open_db(a.out)
     for f in a.import_lines:
@@ -107,6 +144,11 @@ def main():
         capacity(con, ses)
         return
     since = date.fromisoformat(a.since)
+    if a.flows:
+        ses = requests.Session()
+        ses.headers["User-Agent"] = "keller-pi/1.0"
+        flows(con, ses, since)
+        return
     if not a.no_smard:
         pts = smard.Source("smard", {}).daily_series(since=datetime(since.year, since.month, since.day, tzinfo=TZ).timestamp())
         put(con, [("de", dstr(t), m[4:], v) for m, t, v, u in pts])

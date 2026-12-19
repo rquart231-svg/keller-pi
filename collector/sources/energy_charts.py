@@ -7,10 +7,11 @@ Liefert Zeitreihen mit eigenen Zeitstempeln (Methode series()), die direkt in de
 """
 import logging
 import re
-import time
 from datetime import date, timedelta
 
 import requests
+
+from . import ec_limit
 
 log = logging.getLogger("energy_charts")
 API = "https://api.energy-charts.info"
@@ -33,9 +34,9 @@ class Source:
         self.session.headers["User-Agent"] = "keller-pi/1.0"
 
     def _get(self, path, **params):
+        ec_limit.wait()   # Fair Use: max. 2 Abrufe pro Minute (gemeinsam mit eu_mix/cbpf)
         r = self.session.get(f"{API}/{path}", params=params, timeout=30)
         r.raise_for_status()
-        time.sleep(31)   # Fair Use: max. 2 Abrufe pro Minute
         return r.json()
 
     def series(self):
