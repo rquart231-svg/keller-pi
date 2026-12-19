@@ -8,6 +8,8 @@ warn:
   temp_inverter_c: 65     # ab hier Warnung Wechselrichter-Temperatur
   temp_battery_c: 45
   temp_battery_min_c: 5
+  pi_temp_warm_c: 70      # Raspberry Pi: ab hier gelb auf der Startseite
+  pi_temp_hot_c: 80       # ab hier rot (Pi 5 bremst ab 85 °C)
   cell_imbalance_v: 0.05  # Zellspannungsdifferenz je Modul
   grid_voltage_min: 207
   grid_voltage_max: 253

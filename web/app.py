@@ -18,6 +18,7 @@ import control
 import energy
 import heat
 import pistatus
+import ereignisse
 import plan
 import waste
 
@@ -136,7 +137,8 @@ def summary():
         out["money_outlook"] = None
     # Meldungen in drei Stufen: rot = Handeln nötig, gelb = beobachten, info = Hinweis. Jede mit "todo".
     w, warn = [], cfg["warn"]
-    for e in open_events():
+    oev = open_events()
+    for e in oev:
         x = {"level": e["level"], "text": e["text"], "todo": e["todo"], "since": e["started"].isoformat(), "key": None,
              "source": e["source"], "code": e["code"]}
         if e["code"] == "grid:down":   # Stromausfall: Restlaufzeit live statt Stand beim Beginn
@@ -185,6 +187,17 @@ def summary():
         if age > 120:
             w.append({"level": "rot", "text": f"Keine neuen Daten seit {int(age // 60)} Minuten", "key": None,
                       "todo": "RS485-Kabel am Wechselrichter und Pi prüfen, ggf. Pi neu starten."})
+    # Besondere Ereignisse: Pi-Zustand und Keller (Lüfter, Pumpe, Wasser); siehe web/ereignisse.py
+    try:
+        w += ereignisse.pi_warnings(warn)
+    except Exception:
+        pass
+    try:
+        with db() as c, c.cursor() as cur:
+            kw, out["states"] = ereignisse.keller(cur, oev)
+        w += kw
+    except Exception:
+        out["states"] = []
     order = {"rot": 0, "gelb": 1, "info": 2}
     w.sort(key=lambda x: order.get(x["level"], 3))
     out["warnings"] = w

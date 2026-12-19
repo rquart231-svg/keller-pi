@@ -54,6 +54,17 @@ h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.02em}
 .warn.rot .b{background:var(--red)} .warn.gelb .b{background:var(--yellow)} .warn.info .b{background:var(--load)}
 .warn .todo{display:block;color:var(--dim);font-size:13.5px;margin-top:2px}
 .warn .since{display:block;color:var(--dim);font-size:12px}
+.warn.tapv{cursor:pointer}.warn.tapv .go{color:var(--dim);font-weight:600}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin:0 4px 10px}
+.st{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13.5px;line-height:1.2}
+.st .i{font-size:18px}.st small{display:block;color:var(--dim);font-size:12px;font-weight:400}
+.st.an{border-color:color-mix(in srgb,var(--load) 55%,transparent);background:color-mix(in srgb,var(--load) 12%,var(--card))}
+.st.an .i{animation:stspin 2.4s linear infinite;display:inline-block}
+.st.warn{border-color:color-mix(in srgb,var(--yellow) 60%,transparent);background:color-mix(in srgb,var(--yellow) 14%,var(--card))}
+.st.bad{border-color:color-mix(in srgb,var(--red) 60%,transparent);background:color-mix(in srgb,var(--red) 14%,var(--card))}
+.st[data-k=pump] .i,.st[data-k=dehum] .i{animation:none}
+@keyframes stspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.st.an .i{animation:none}}
 .status{font-weight:700;font-size:17px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .status.rot{color:var(--red)} .status.gelb{color:var(--yellow)}
 .lvl{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);margin:10px 0 2px}
@@ -1108,12 +1119,15 @@ function moonIcon(cx,cy,r,f){ // Mondphase als zwei Halbkreise
 function hours(h){if(h==null)return"–";if(h>=48)return fmt(h/24,0)+" Tage";const H=Math.floor(h),M=Math.round((h-H)*60);return H+" h "+String(M).padStart(2,"0")+" min"}
 function warnBlock(W){
   const red=W.filter(w=>w.level=="rot"),yel=W.filter(w=>w.level=="gelb"),inf=W.filter(w=>w.level=="info");
-  const wl=w=>`<div class="warn ${w.level}"><span class="b"></span><span>${esc(w.text)}${w.todo?`<span class="todo">→ ${esc(w.todo)}</span>`:""}${w.outage?`<span class="todo">🔋 Bei jetzt ${fmt(w.outage.load_w)} W reicht der Akku ca. <b>${hours(w.outage.hours)}</b> · nur Kühlschrank, Heizung, Router (~300 W): ca. <b>${hours(w.outage.hours_at_300)}</b></span>`:""}${w.since?`<span class="since">seit ${new Date(w.since).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</span></div>`;
+  const wl=w=>`<div class="warn ${w.level}${w.view?" tapv":""}"${w.view?` data-view="${esc(w.view)}" title="Antippen: Details"`:""}><span class="b"></span><span>${esc(w.text)}${w.view?' <span class="go">›</span>':""}${w.todo?`<span class="todo">→ ${esc(w.todo)}</span>`:""}${w.outage?`<span class="todo">🔋 Bei jetzt ${fmt(w.outage.load_w)} W reicht der Akku ca. <b>${hours(w.outage.hours)}</b> · nur Kühlschrank, Heizung, Router (~300 W): ca. <b>${hours(w.outage.hours_at_300)}</b></span>`:""}${w.since?`<span class="since">seit ${new Date(w.since).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span>`:""}</span></div>`;
   const block=(t,a)=>a.length?`<div class="lvl">${t}</div>${a.map(wl).join("")}`:"";
   if(red.length)return`<div class="card"><div class="status rot">⛔ Handeln nötig</div>${block("Jetzt erledigen",red)}${block("Im Auge behalten",yel)}${block("Hinweise",inf)}</div>`;
   if(yel.length)return`<div class="card"><div class="status gelb">⚠️ Im Auge behalten</div>${block("Beobachten",yel)}${block("Hinweise",inf)}</div>`;
   return`<div class="okline">✓ Alles in Ordnung${inf.length?` · <span class="muted">${esc(inf[0].text)}</span>`:""}</div>`;
 }
+// Besondere Zustände (Kellerlüftung läuft, Pumpe gesperrt …) als Chips unter den Meldungen
+function statesRow(S){if(!S||!S.length)return"";
+  return`<div class="states">${S.map(x=>`<span class="st ${esc(x.tone||"an")}" data-k="${esc(x.key)}"><span class="i">${esc(x.icon)}</span><span><b>${esc(x.text)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:""}</span></span>`).join("")}</div>`}
 function priceMini(p){ // 96 Balken: dynamischer Endpreis, Linie = Festpreis, Markierung = jetzt
   const sl=p.slots.filter(x=>x.dyn!=null);if(!sl.length)return`<p class="muted">Noch keine Börsenpreise für heute gespeichert.</p>`;
   const W=680,H=110,B=16,fx=p.fixed;
@@ -1199,12 +1213,12 @@ function renderHome(){
     <div class="small" style="margin-top:6px">Haus ${fmt(t.load_energy_today,1)} kWh · in den Akku ${fmt(t.bat_charge_today,1)} kWh · eingespeist ${fmt(t.export_today,1)} kWh · Temperaturen WR ${fmt(f.temp_dc)} °C, Akku ${fmt(f.temp_bat)} °C</div></div>
   <div id="yearbox" style="order:12">${yearCard()}</div></div>
   <div class="right" id="col-right"><div class="col" id="col-a">
-  <div id="home-notes" style="order:1"><div id="home-warn">${warnBlock(s.warnings)}</div><div id="box-hint" data-ext hidden></div><div id="home-fx">${fxRecord(t)}</div></div>
+  <div id="home-notes" style="order:1"><div id="home-warn">${warnBlock(s.warnings)}${statesRow(s.states)}</div><div id="box-hint" data-ext hidden></div><div id="home-fx">${fxRecord(t)}</div></div>
   <div id="box-reserve" data-ext style="order:1"></div>
   <div id="box-cam" class="card" data-ext style="order:2">${ph0("📷 Carport")}</div><div id="wxbox" style="order:3">${wxCard()||ph("Wetter")}</div><div id="flowbox" style="order:4">${flowCard(f)}</div><div id="wrbox" style="order:4">${wrCard(f)}</div><div id="wastebox" style="order:5">${wasteCard()||ph("Müllabfuhr",WASTE?"Keine Termine.":null)}</div></div>
   <div class="col" id="col-b"><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div>
   <div class="duo" id="duo" style="order:10"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div></div></div></div>`);
-  bindGo($("#v-home"));bindScene();holdHeights();
+  bindGo($("#v-home"));$("#v-home").querySelectorAll("[data-view]").forEach(el=>el.onclick=e=>{e.stopPropagation();show(el.dataset.view)});bindScene();holdHeights();
 }
 // Ruhiges Laden: jede Kachel rechts und unter dem Bild bekommt in den ersten Sekunden nach dem Öffnen die Höhe,
 // die sie beim letzten Mal hatte. Was nachgeladen wird, füllt nur den reservierten Platz, statt alles darunter zu verschieben.
