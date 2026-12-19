@@ -732,16 +732,43 @@ def weather():
 _rec = {"t": 0, "data": None}
 
 
+REC_KEYS = (("pv", "Solar erzeugt"), ("self", "Solar selbst genutzt"), ("load", "Verbrauch"))
+
+
+def _rec_vals(t):
+    load, imp = t.get("load_energy_today", 0) or 0, t.get("import_today", 0) or 0
+    return {"pv": t.get("pv_energy_today", 0) or 0, "self": max(0.0, load - imp), "load": load}
+
+
+def _rec_best(rows):
+    """Bester Tag je Wert in einem Zeitraum -> {key: {"kwh", "day"}}; leere Tage (WR aus) zaehlen nicht."""
+    best = {}
+    for d, t in rows.items():
+        v = _rec_vals(t)
+        for k, _ in REC_KEYS:
+            if v[k] > 0 and (k not in best or v[k] > best[k]["kwh"]):
+                best[k] = {"kwh": round(v[k], 2), "day": d.isoformat()}
+    return best
+
+
 @router.get("/records")
 def records():
-    """Bisherige Bestwerte je Tag (ohne heute): Solar-kWh und selbst genutzte kWh. Cache 1 h."""
-    if _rec["data"] is None or time.time() - _rec["t"] > 3600:
-        today = datetime.now(TZ).date()
-        rows = day_range(today - timedelta(days=365), today - timedelta(days=1))
-        pv = [t.get("pv_energy_today", 0) or 0 for t in rows.values()]
-        self_kwh = [max(0.0, (t.get("load_energy_today", 0) or 0) - (t.get("import_today", 0) or 0)) for t in rows.values()]
-        _rec["data"] = {"days": len(pv), "pv_kwh": round(max(pv), 2) if pv else None,
-                        "self_kwh": round(max(self_kwh), 2) if self_kwh else None}
+    """Bestwerte je Tag OHNE heute: laufender Monat, laufendes Jahr und letzte 365 Tage.
+    Werte: Solar erzeugt, Solar selbst genutzt (Verbrauch - Netzbezug), Verbrauch. Cache 1 h, neu ab Mitternacht."""
+    today = datetime.now(TZ).date()
+    if _rec["data"] is None or time.time() - _rec["t"] > 3600 or _rec["data"].get("today") != today.isoformat():
+        rows = {d: t for d, t in day_range(today - timedelta(days=365), today - timedelta(days=1)).items() if d < today}
+        y_rows = {d: t for d, t in rows.items() if d.year == today.year}
+        m_rows = {d: t for d, t in y_rows.items() if d.month == today.month}
+        b365 = _rec_best(rows)
+        _rec["data"] = {
+            "today": today.isoformat(), "labels": dict(REC_KEYS),
+            "month": {"days": len(m_rows), "best": _rec_best(m_rows)},
+            "year": {"days": len(y_rows), "best": _rec_best(y_rows)},
+            "all": {"days": len(rows), "best": b365},
+            # alte Felder, falls noch ein alter Browser-Stand laeuft
+            "days": len(rows), "pv_kwh": b365.get("pv", {}).get("kwh"), "self_kwh": b365.get("self", {}).get("kwh"),
+        }
         _rec["t"] = time.time()
     return _rec["data"]
 
