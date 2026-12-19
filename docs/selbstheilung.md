@@ -30,3 +30,12 @@ RS485-Adapter wird ueber `/dev/serial/by-id/...` eingebunden (bleibt nach USB-Re
 
 Alles liegt auf der SSD (Repo, systemd-Units unter /etc, Zustand unter /var/lib). Nach dem
 Umstecken pruefen: `systemctl status keller-watchdog.timer`, `docker ps` (alle healthy).
+
+## Reiter "Pi" im Dashboard
+
+Der Watchdog schreibt jede Minute zusaetzlich den Zustand des Pi nach `/run/keller-pi/status.json`
+(`ops/pi-status.py`, nur Arbeitsspeicher/tmpfs, keine SSD, keine Datenbank): Temperatur, CPU, RAM,
+Platten, Drosselung/Unterspannung (`vcgencmd`), Netzteilspannung, Luefter; alle 5 min Container,
+Fehler aus dem Journal (24 h) und Eingriffe des Watchdogs (7 Tage). Min/Max/Mittel fuer heute und
+gestern sowie Stundenmittel 24 h entstehen aus den Minutenwerten und beginnen nach einem Neustart neu.
+Das Dashboard liest die Datei ueber `/api/pi` (Mount `/run/keller-pi:/app/pistatus:ro`).

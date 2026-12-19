@@ -209,6 +209,12 @@ nav button .i{display:block;font-size:21px;line-height:1.1;margin-bottom:2px;fil
 nav button.act{color:var(--text);font-weight:650}
 nav button.act .i{filter:none;opacity:1}
 nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;border-radius:10px}
+.pigrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-top:10px}.pit.lok b{color:var(--green)}.pit.lwarn b{color:var(--yellow)}.pit.lbad b{color:var(--red)}
+.pitab{overflow-x:auto}.pitab table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}.pitab th,.pitab td{text-align:left;padding:6px 8px 6px 0;border-top:1px solid var(--line);white-space:nowrap}
+.pitab thead th{border-top:0;color:var(--dim);font-size:12px;font-weight:650}.pitab td small{color:var(--dim)}.pit2{display:block;font-size:11px;line-height:1.1}.pitab th.pid{color:var(--dim);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding-top:12px}
+.pitab td.lok{color:var(--green)}.pitab td.lwarn{color:var(--yellow);font-weight:650}.pitab td.lbad{color:var(--red);font-weight:650}
+.pisg{display:grid;gap:10px}@media (min-width:800px){.pisg{grid-template-columns:repeat(3,1fr)}}.pisp{display:block;width:100%;height:60px}.pisx{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)}
+.pimsg{word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .dev{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;border-top:1px solid var(--line)}
 .dev:first-child{border-top:0}
 .toggle{all:unset;width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;cursor:pointer}
@@ -228,18 +234,21 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
   <section id="v-page" hidden></section>
   <section id="v-details" hidden></section>
   <section id="v-switch" hidden></section>
+  <section id="v-pi" hidden></section>
 </main>
 <nav>
   <button data-v="home" class="act"><span class="i">🏡</span>Zuhause</button>
   <button data-v="stats"><span class="i">📈</span>Auswertung</button>
   <button data-v="details"><span class="i">📋</span>Details</button>
   <button data-v="switch"><span class="i">💡</span>Schalten</button>
+  <button data-v="pi"><span class="i">⚙️</span>Pi</button>
 </nav>
 <script src="sky.js"></script>
 <script src="plan.js?v=5" defer></script>
 <script src="control.js?v=5" defer></script>
 <script src="heat.js?v=5" defer></script>
 <script src="cam.js?v=4" defer></script>
+<script src="pi.js?v=1" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1637,7 +1646,7 @@ async function renderSwitch(){
 }
 
 /* ---------- Steuerung ---------- */
-const TITLES={home:"Zuhause",stats:"Auswertung",page:"",details:"Details",switch:"Schalten"};
+const TITLES={home:"Zuhause",stats:"Auswertung",page:"",details:"Details",switch:"Schalten",pi:"Pi im Keller"};
 function show(v,push=true){view=v;for(const k in TITLES)$("#v-"+k).hidden=k!=v;if(TITLES[v])$("#title").textContent=TITLES[v];
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("act",b.dataset.v==v||(v=="page"&&b.dataset.v=="stats")));
   const h=v=="page"?"#p/"+PG.id:v=="home"?"#":"#"+v;if(push&&location.hash!=h)history.pushState(null,"",h);
@@ -1661,7 +1670,7 @@ async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 
   api("records").then(x=>REC=x).catch(()=>{});api("waste").then(x=>WASTE=x).catch(()=>{});if(!ISS||Date.now()-ISS._t>6*3600e3)api("iss").then(x=>{ISS=x;ISS._t=Date.now()}).catch(()=>{});
   if(p.status=="fulfilled")PRICE=p.value;if(m.status=="fulfilled")MIX=m.value;if(c.status=="fulfilled")CMP=c.value;if(y.status=="fulfilled")YEAR=y.value;if(w.status=="fulfilled")WX=w.value;
 }
-function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else renderSwitch();
+function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else if(view=="pi"){if(window.renderPi)renderPi()}else renderSwitch();
   document.dispatchEvent(new CustomEvent("kp:render",{detail:{view}}))}   // Module (z. B. static/plan.js) hängen sich hier ein
 (async()=>{const h=location.hash.slice(1);
   if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
@@ -1671,6 +1680,7 @@ function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view==
   refreshMarket(true).then(()=>{saveCache();if(view=="home")renderHome()});
   setInterval(async()=>{await refresh();await refreshMarket();saveCache();
     if(view=="home")renderHome();
+    else if(view=="pi"&&window.renderPi)renderPi();
     else if(view=="details"&&!(document.querySelector(".item.open")||document.activeElement?.classList.contains("search")))renderDetails()},10000)})();
 </script>
 </body>

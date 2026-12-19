@@ -245,8 +245,21 @@ def check_disk(st):
         push(st, "disk", "⚠️ Keller-Pi: SSD fast voll", f"Belegt: {pct:.0f} %. Bitte aufraeumen lassen.")
 
 
+def pi_status():
+    """Zustand fuer den Dashboard-Reiter "Pi" in den Arbeitsspeicher schreiben (ops/pi-status.py)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pi_status", os.path.join(REPO, "ops", "pi-status.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.collect(now)
+    except Exception as e:   # darf die Selbstheilung nie stoeren
+        log(f"pi_status: {e}")
+
+
 def main():
     os.makedirs(STATE_DIR, exist_ok=True)
+    pi_status()
     if os.path.exists(PAUSE_FILE):
         log(f"Pausiert ({PAUSE_FILE} vorhanden), keine Eingriffe")
         return
