@@ -20,7 +20,7 @@ services:
       interval: 1m
       timeout: 15s
       retries: 5
-      start_period: 10m         # HA braucht auf dem Pi 3 lange zum Start
+      start_period: 3m          # Pi 5 startet HA deutlich schneller
     logging: *logging
     restart: unless-stopped
 
@@ -64,15 +64,15 @@ services:
     command:
       - -storageDataPath=/storage
       - -retentionPeriod=100y            # praktisch unbegrenzt
-      - -memory.allowedBytes=96MiB       # Pi 3 mit 1 GB RAM schonen
-      - -search.maxConcurrentRequests=2
+      - -memory.allowedBytes=1GiB        # Pi 5 (8 GB), 16.12.2026
+      - -search.maxConcurrentRequests=4
       - -dedup.minScrapeInterval=1ms     # gleiche Zeitstempel (erneut geladene Preise) nur einmal speichern
       - -loggerLevel=WARN
     volumes:
       - ./data/victoriametrics:/storage
     ports:
       - "127.0.0.1:8428:8428"            # nur lokal
-    mem_limit: 200m
+    mem_limit: 1536m
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
       interval: 30s
@@ -147,7 +147,7 @@ services:
       REOLINK_HOST: ${REOLINK_HOST:-192.168.178.172}
     volumes:
       - ./config/go2rtc.yaml:/config/go2rtc.yaml:ro
-    mem_limit: 96m
+    mem_limit: 256m
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:1984/cam/video-rtc.js"]
       interval: 1m
