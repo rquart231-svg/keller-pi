@@ -167,4 +167,9 @@ class Source:
         if s["entity_id"].startswith("binary_sensor."):
             return st == "on"
         ok = [str(x).lower() for x in c.get("error_ok_states", ["0", "ok", "kein fehler", "no error", "normal"])]
+        try:        # Zahlencodes als Zahl vergleichen: HA liefert den Brennercode auch als "0.0" (19.12. Fehlalarm)
+            if float(st) == 0:
+                return False
+        except ValueError:
+            pass
         return st not in ok
