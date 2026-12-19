@@ -38,6 +38,22 @@ if [ -n "$SNAP" ]; then
 else
   push "Backup: Snapshot der Langzeitmesswerte fehlgeschlagen, Rest ist gesichert."
 fi
+# Boersen-Tool (Finanz-App, ~/boersen-tool): SQLite-Datenbanken per Online-Backup-API konsistent kopieren
+# (laeuft weiter, kein Stoppen noetig), dazu die uebrigen Dateien aus data/. Auf OneDrive nur 7 Tage (ca. 90 MB/Tag).
+BT=/home/pi/boersen-tool
+if [ -d "$BT/data" ]; then
+  BTTMP=$(mktemp -d)
+  mkdir -p "$BTTMP/data"
+  for db in "$BT"/data/*.db; do
+    [ -e "$db" ] || continue
+    python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' "$db" "$BTTMP/data/$(basename "$db")"
+  done
+  tar cf - -C "$BT" --exclude='data/*.db' --exclude='data/*.db-wal' --exclude='data/*.db-shm' data docker-compose.yml | tar xf - -C "$BTTMP"
+  tar czf "$DEST/boersen-tool.tgz" -C "$BTTMP" .
+  rm -rf "$BTTMP"
+else
+  push "Backup: Ordner $BT/data fehlt, Boersen-Tool nicht gesichert."
+fi
 find backups -maxdepth 1 -type d -name '20*' -mtime +14 -exec rm -rf {} +   # 14 Tage lokal behalten
 echo "lokal ok: $(du -sh "$DEST" | cut -f1)"
 
@@ -52,6 +68,7 @@ mkdir -p "$(dirname "$OFFSITE_OK")"
 t0=$(date +%s)
 if "${RCLONE[@]}" copy "$DEST" "keller-crypt:$(basename "$DEST")" --retries 5 --low-level-retries 20 --stats-one-line -v; then
   "${RCLONE[@]}" delete keller-crypt: --min-age "$OFFSITE_KEEP" -v || echo "WARNUNG: Alt-Loeschen auf OneDrive fehlgeschlagen"
+  "${RCLONE[@]}" delete keller-crypt: --include "boersen-tool.tgz" --min-age 7d -v || echo "WARNUNG: Alt-Loeschen Boersen-Tool fehlgeschlagen"
   "${RCLONE[@]}" rmdirs keller-crypt: --leave-root || echo "WARNUNG: rmdirs auf OneDrive fehlgeschlagen"
   date +%s > "$OFFSITE_OK"
   echo "OneDrive ok: $(du -sh "$DEST" | cut -f1) in $(( $(date +%s) - t0 )) s"
