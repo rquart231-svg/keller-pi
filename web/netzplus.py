@@ -65,9 +65,11 @@ def hourjump():
     for h in range(h_last - 23 * 3600, h_last + 1, 3600):
         if h not in _JUMP:
             try:
-                _JUMP[h] = _jump(h)
+                r = _jump(h)
             except Exception:
                 continue          # VM kurz weg: naechstes Mal
+            if r is not None or now - h > 3 * 3600:
+                _JUMP[h] = r      # Luecke frischer Stunden nicht dauerhaft merken
         if _JUMP.get(h):
             out.append(_JUMP[h])
     for k in [k for k in _JUMP if k < h_last - 30 * 3600]:
@@ -124,6 +126,8 @@ def _fc_day(day, d0, fc):
         act = {int(float(t)) - 3600: float(v) for t, v in (r[0]["values"] if r else [])}
         hrs = {}
         for t, v in fc.get(pt, []):
+            if not d0 <= t < d0 + 86400:
+                continue
             hrs.setdefault(t // 3600 * 3600, []).append(v)
         rows = [[h, round(_mean(v)), round(act[h]) if h in act else None] for h, v in sorted(hrs.items())]
         done = [x for x in rows if x[2] is not None]
@@ -142,6 +146,16 @@ def forecast():
 def _forecast():
     if _FC["res"] and time.time() - _FC["t"] < _FC["ttl"]:
         return _FC["res"]
+    if time.time() - _FC.get("fail_t", 0) < 900:      # nach Fehler (z. B. 429) 15 min Ruhe, auch ohne alten Stand
+        raise RuntimeError("Pause nach Fehler")
+    try:
+        return _forecast_load()
+    except Exception:
+        _FC["fail_t"] = time.time()
+        raise
+
+
+def _forecast_load():
     today = datetime.now(TZ).date()
     d0 = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
     res = {"today": _fc_day(today.isoformat(), d0, _fc_load(today.isoformat())), "source": "Energy-Charts (Fraunhofer ISE): Day-Ahead-Prognose der Netzbetreiber, Messwerte"}
@@ -161,7 +175,7 @@ def pump():
     """Pumpspeicher letzte 24 h (15 min): Turbinen- und Pumpleistung, daraus geschaetzte Aenderung des Inhalts."""
     if _PUMP["res"] and time.time() - _PUMP["t"] < 600:
         return _PUMP["res"]
-    now = time.time()
+    now = time.time() // 900 * 900
     tu = vm_range("avg_over_time(energy_charts_power_hydro_pumped_storage[15m])", now - 86400, now, 900)
     pu = vm_range("avg_over_time(energy_charts_power_hydro_pumped_storage_consumption[15m])", now - 86400, now, 900)
     T = {int(float(t)): float(v) for t, v in (tu[0]["values"] if tu else [])}
@@ -203,6 +217,9 @@ def _lng():
     """Deutsche LNG-Terminals (GIE ALSI): Ausspeisung ins Netz GWh/Tag, Fuellstand der Tanks, 90 Tage Verlauf."""
     if _LNG["res"] and time.time() - _LNG["t"] < _LNG["ttl"]:
         return _LNG["res"]
+    if time.time() - _LNG.get("fail_t", 0) < 900:
+        raise RuntimeError("Pause nach Fehler")
+    _LNG["fail_t"] = time.time()          # wird bei Erfolg unten zurueckgesetzt
     key = os.environ.get("GIE_API_KEY", "")
     frm = (datetime.now(TZ).date() - timedelta(days=95)).isoformat()
     r = requests.get(ALSI, timeout=30, headers={"x-key": key} if key else {},
@@ -222,7 +239,7 @@ def _lng():
                       "max_sendout_gwh": round(dtrs) if dtrs else None},
            "avg30_gwh": round(_mean([p[1] for p in pts[-30:]])), "series": [[p[0], round(p[1])] for p in pts[-90:]],
            "source": "GIE ALSI (Gas Infrastructure Europe), Terminals in Deutschland"}
-    _LNG.update(t=time.time(), res=res)
+    _LNG.update(t=time.time(), res=res, fail_t=0)
     return res
 
 
@@ -241,7 +258,7 @@ def events():
     try:
         for j in hourjump()["hours"]:
             if abs(j["dev50_mhz"]) >= 40:
-                ev.append({"t": j["peak_t"], "kind": "freq", "text": f"Frequenz-Sprung {'+' if j['dev50_mhz'] > 0 else '−'}{abs(j['dev50_mhz'])} mHz zum Stundenwechsel"})
+                ev.append({"t": j["hour"], "kind": "freq", "text": f"Frequenz-Sprung {'+' if j['dev50_mhz'] > 0 else '−'}{abs(j['dev50_mhz'])} mHz zum Stundenwechsel"})
     except Exception:
         pass
     try:

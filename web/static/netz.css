@@ -149,7 +149,7 @@ html.lt-on header h1{color:#e9eef4}
 .ltchart{display:block;width:100%;height:auto;margin-bottom:6px}
 .lax{font-size:.85em;fill:#8b99a9}.lax2{fill:#c9d6e3;font-weight:700}
 .ltu{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:4px 0;font-size:.9em}
-.ltu span{white-space:nowrap}.ltu span i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.ltu span{white-space:normal;line-height:1.2;min-width:0}.ltu span i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .ltut{height:10px;background:#16212d;border-radius:5px;overflow:hidden}.ltut i{display:block;height:100%;border-radius:5px}
 .ltu b{text-align:right;white-space:nowrap}.ltu em{grid-column:2/4;font-style:normal;font-size:.85em;color:var(--d);margin-top:-4px}
 .lthome{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
@@ -180,7 +180,7 @@ html.lt-on header h1{color:#e9eef4}
   html.lt-on main{padding-top:6px}
   .ltstb{height:calc(100vh - 372px);min-height:330px}
   .ltstrip{display:none}
-  .ltgauge{max-width:150px}.ltfv b{font-size:1.5em}.ltfline,.ltfx{display:none}.ltinfo .ltinb{font-size:.84em}.ltinfo .ltfoot{font-size:.8em;margin-top:4px}.ltinfo .ltexp{margin:4px 0}.ltinfo .ltwx b{font-size:1.6em}
+  .ltgauge{max-width:150px}.ltfv b{font-size:1.5em}.ltfline,.ltfx{display:none}.ltinfo .ltinb{font-size:.9em}.ltinfo .ltexp{display:none}.ltinfo .ltfoot{font-size:.8em;margin-top:4px}.ltinfo .ltexp{margin:4px 0}.ltinfo .ltwx b{font-size:1.6em}
   .ltinb{min-height:0}.ltgsegs{height:40px}.ltp{padding:10px 12px}.lt{gap:10px}.ltmain,.ltright,.ltrow2{gap:10px}
 }
 /* Handy und Tablet: Kopf der App ist sichtbar, daher kein zweiter Titel */
