@@ -20,7 +20,6 @@
 #box-keller .kb{all:unset;cursor:pointer;padding:9px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:650;font-size:14px}
 #box-keller .kb:active{opacity:.7}
 #box-keller .kb.red{border-color:var(--red);color:var(--red)}
-.kfan.on .bl{animation:stspin 1.2s linear infinite;transform-box:fill-box;transform-origin:center}
 .kpud{animation:kpud 2s ease-in-out infinite}@keyframes kpud{50%{opacity:.45}}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const f1 = (v, d = 1) => v == null ? "–" : (+v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
