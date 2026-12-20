@@ -14,14 +14,54 @@ const tons=t=>t>=1e6?f(t/1e6,2)+" Mio. t":t>=1e4?f(t/1000)+" Tsd. t":f(t)+" t";
 const pct=(a,b)=>b?Math.round(100*a/b):0;
 const isoD=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const FLAG={fr:"🇫🇷",pl:"🇵🇱",cz:"🇨🇿",at:"🇦🇹",ch:"🇨🇭",nl:"🇳🇱",be:"🇧🇪",dk:"🇩🇰",se:"🇸🇪",no:"🇳🇴",lu:"🇱🇺"};
-// Karte: Länge/Breite -> SVG. Deutschland stark vereinfacht, Nachbarn als Punkte, Pfeil bis zur Grenze.
-const DE=[[7.0,53.6],[8.6,53.9],[8.9,54.9],[9.9,54.8],[11.0,54.4],[12.4,54.4],[13.8,54.6],[14.2,53.9],[14.4,53.3],[14.6,52.6],[14.7,51.6],[15.0,51.1],
-  [14.3,50.9],[13.0,50.4],[12.1,50.3],[12.5,49.7],[13.8,48.8],[13.0,48.3],[12.9,47.6],[11.0,47.4],[10.2,47.3],[9.6,47.6],[8.6,47.6],[7.6,47.6],
-  [7.5,48.1],[8.2,49.0],[6.4,49.5],[6.4,50.3],[6.0,50.8],[6.1,51.4],[6.0,51.9],[6.8,52.1],[7.1,52.6],[7.0,53.3]];
-const PT={dk:[[9.6,56.1],[9.4,54.85]],se:[[14.2,56.0],[13.3,54.55]],no:[[7.6,56.9],[8.7,54.2]],nl:[[5.0,52.5],[6.75,52.3]],be:[[4.5,50.6],[6.15,50.6]],
-  lu:[[5.3,49.6],[6.35,49.8]],fr:[[4.9,48.4],[7.5,48.6]],ch:[[8.2,46.6],[8.4,47.65]],at:[[13.9,47.0],[12.4,47.7]],cz:[[15.4,49.6],[13.1,50.25]],pl:[[16.6,52.3],[14.65,52.4]]};
-const X=lo=>((lo-3.6)*0.63*60).toFixed(1),Y=la=>((57.6-la)*60).toFixed(1);
-const W=Math.round((17.4-3.6)*0.63*60),H=Math.round((57.6-45.9)*60);
+// Karte: Bundesländer und Nachbarländer aus netz-geo.js (NETZGEO), Nachbarn als Kreise, Fluss als wandernde Punkte.
+const GP=()=>window.NETZPROJ||{lo0:2.6,la1:57.9,k:60,cx:.62479};
+const X=lo=>+((lo-GP().lo0)*GP().cx*GP().k).toFixed(1),Y=la=>+((GP().la1-la)*GP().k).toFixed(1);
+// Nachbar: [Kreis lon,lat], [Grenzpunkt lon,lat]
+const PT={dk:[[9.3,56.05],[9.4,54.85]],se:[[14.2,56.45],[13.3,54.55]],no:[[6.4,57.25],[8.7,54.2]],nl:[[5.5,52.45],[6.9,52.3]],be:[[4.35,50.75],[6.2,50.55]],
+  lu:[[5.25,49.45],[6.4,49.75]],fr:[[4.4,48.45],[7.6,48.6]],ch:[[7.7,46.75],[8.4,47.65]],at:[[14.4,47.35],[12.9,47.75]],cz:[[15.3,49.75],[13.2,50.3]],pl:[[17.1,52.2],[14.65,52.4]]};
+// Bundesland: Hauptstadt [lon,lat], Name; Beschriftung Land [lon,lat]
+const CAP={SH:["Kiel",10.14,54.32,9.55,54.05],HH:["Hamburg",10.0,53.55],MV:["Schwerin",11.41,53.63,12.8,54.0],HB:["Bremen",8.8,53.08],NI:["Hannover",9.73,52.37,8.9,52.85],
+  BE:["Berlin",13.40,52.52],BB:["Potsdam",13.06,52.39,13.85,51.85],ST:["Magdeburg",11.63,52.13,11.55,51.65],NW:["Düsseldorf",6.77,51.23,7.55,51.65],HE:["Wiesbaden",8.24,50.08,9.05,50.65],
+  TH:["Erfurt",11.03,50.98,10.95,50.55],SN:["Dresden",13.74,51.05,12.85,50.75],RP:["Mainz",8.27,50.0,7.25,49.85],SL:["Saarbrücken",7.0,49.24,6.75,49.5],BW:["Stuttgart",9.18,48.78,9.0,48.3],BY:["München",11.58,48.14,11.6,49.15]};
+const CITYSTATE={HH:1,HB:1,BE:1};
+const ABBR={NI:"NDS",NW:"NRW",RP:"RLP"};   // gebräuchliche Kürzel, sonst ISO (BY, BW, SH …)
+// Lage der Stadtnamen: [1 = rechts / -1 = links vom Punkt, Versatz y]
+const LBL={BE:[-1,-9],BB:[1,15],HH:[-1,-7],HB:[-1,-7],SL:[1,15],RP:[-1,-6],HE:[1,10],ST:[-1,-7],BW:[1,15]};
+const HOME=[13.59,52.68];
+const W=()=>window.NETZGEO?NETZGEO.W:593,H=()=>window.NETZGEO?NETZGEO.H:750;
+const DEC=[10.4,51.2];
+
+function nowLine(){const m=typeof MIX!="undefined"&&MIX&&MIX.now,p=typeof PRICE!="undefined"&&PRICE&&PRICE.now,s=N.data&&N.data.now&&N.data.now.sum;
+  const gen=m?Object.values(m.mw||{}).reduce((a,b)=>a+b,0):null,it=[];
+  if(gen)it.push(["⚡",f(gen/1000,1)+" GW","Erzeugung"]);if(m)it.push(["🌬️",f(m.ren)+" %","Wind + Solar"]);if(m)it.push(["🏭",f(m.co2)+" g","CO₂ je kWh"]);
+  if(p&&p.spot!=null)it.push(["💶",f(p.spot,1)+" ct","Börsenpreis"]);if(s!=null)it.push([s>0?"⬅️":"➡️",f(Math.abs(s)/1000,1)+" GW",s>0?"Import":"Export"]);
+  return it.length?`<div class="nnow">${it.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b><small>${x[2]}</small></div>`).join("")}</div>`:""}
+
+function map(d){const now=d.now||{},fl=now.flows||{};const rows=Object.fromEntries(d.countries.map(r=>[r.cc,r]));
+  const G=window.NETZGEO,mx=Math.max(500,...Object.values(fl).map(Math.abs));
+  let s=`<svg viewBox="0 0 ${W()} ${H()}" class="nmap" role="img" aria-label="Karte Deutschland mit Bundesländern und Stromflüssen zu den Nachbarländern">`;
+  if(G){for(const cc in G.countries)s+=`<path d="${G.countries[cc]}" class="ncty"/>`;
+    for(const k in G.states)s+=`<path d="${G.states[k].d}" class="nstate"/>`}
+  for(const k in CAP){const c=CAP[k],n=G&&G.states[k]?G.states[k].n:k;
+    if(c[3]&&!CITYSTATE[k])s+=`<text x="${X(c[3])}" y="${Y(c[4])}" class="nstn"><title>${e(n)}</title>${ABBR[k]||k}</text>`}
+  for(const k in CAP){const c=CAP[k],l=LBL[k]||[1,-7];
+    s+=`<circle cx="${X(c[1])}" cy="${Y(c[2])}" r="${CITYSTATE[k]?4:3}" class="ncap${CITYSTATE[k]?" ncs":""}"/><text x="${X(c[1])+(l[0]>0?6:-6)}" y="${Y(c[2])+l[1]}" class="ncapn" text-anchor="${l[0]>0?"start":"end"}">${c[0]}</text>`}
+  s+=`<text x="${X(HOME[0])+7}" y="${Y(HOME[1])-3}" class="nhome">🏠</text>`;
+  for(const cc in PT){const [[lo,la],[blo,bla]]=PT[cc],v=fl[cc],r=rows[cc]||{},own=r.own||{};
+    if(v!=null&&Math.abs(v)>=20){
+      const ox=X(lo),oy=Y(la),bx=X(blo+(DEC[0]-blo)*.12),by=Y(bla+(DEC[1]-bla)*.12),
+        [ax,ay,zx,zy]=v>0?[ox,oy,bx,by]:[bx,by,ox,oy],cx=(ax+zx)/2-(zy-ay)*.15,cy=(ay+zy)/2+(zx-ax)*.15,
+        w=2+8*Math.abs(v)/mx,col=v>0?catColor(own.top):"var(--dim)",dur=Math.max(.7,3.2-2.4*Math.abs(v)/mx).toFixed(2),dp=`M${ax},${ay} Q${cx.toFixed(1)},${cy.toFixed(1)} ${zx},${zy}`;
+      s+=`<path d="${dp}" class="nline" stroke="${col}" stroke-width="${w.toFixed(1)}"/><path d="${dp}" class="ndots" stroke="${col}" stroke-width="${(w*.75+2.5).toFixed(1)}" style="animation-duration:${dur}s"/>`}
+    s+=`<g><circle cx="${X(lo)}" cy="${Y(la)}" r="20" fill="${catColor(own.top)}" class="ncirc"/><text x="${X(lo)}" y="${Y(la)+5}" class="ncc">${cc.toUpperCase()}</text>
+      <text x="${X(lo)}" y="${Y(la)+37}" class="nval">${v==null?"–":(v>0?"+":"−")+f(Math.abs(v)/1000,1)+" GW"}</text></g>`}
+  s+=`</svg>`;
+  const used=[...new Set(d.countries.map(r=>r.own&&r.own.top).filter(Boolean))];
+  s+=`<div class="nleg">${used.map(c=>`<span><i style="background:${catColor(c)}"></i>${e(c)}</span>`).join("")}<span><i class="nexp"></i>Export</span><span>🏠 Zuhause</span></div>
+    <p class="small" style="margin:4px 0 0">Kreisfarbe = größte Stromquelle des Landes. Punkte wandern in Flussrichtung, Dicke und Tempo = Leistung.${now.t?` Grenzflüsse Stand ${hm(now.t)} Uhr (ENTSO-E meldet mit rund einer Stunde Verzug).`:""}</p>`;
+  return s}
+
 let N={per:"today",data:null,key:null,t:0};
 const PERS=[["today","Heute"],["yday","Gestern"],["d7","7 Tage"],["d30","30 Tage"]];
 
@@ -29,27 +69,6 @@ function range(p){const t=new Date(),y=new Date(t-864e5);
   if(p=="yday")return[isoD(y),isoD(y)];if(p=="d7")return[isoD(new Date(t-6*864e5)),isoD(t)];if(p=="d30")return[isoD(new Date(t-29*864e5)),isoD(t)];return[isoD(t),isoD(t)]}
 
 function catColor(name){const c=(N.data&&N.data.cats||[]).find(x=>x.name==name);return c?c.color:"#999"}
-
-function map(d){const now=d.now||{},fl=now.flows||{};const rows=Object.fromEntries(d.countries.map(r=>[r.cc,r]));
-  const mx=Math.max(500,...Object.values(fl).map(Math.abs));
-  let s=`<svg viewBox="0 0 ${W} ${H}" class="nmap" role="img" aria-label="Karte der Stromflüsse an Deutschlands Grenzen">
-    <defs><marker id="nah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
-    <polygon points="${DE.map(p=>X(p[0])+","+Y(p[1])).join(" ")}" class="nde"/>
-    <text x="${X(10.3)}" y="${Y(51.2)}" class="ndel">Deutschland</text>`;
-  if(now.sum!=null)s+=`<text x="${X(10.3)}" y="${+Y(51.2)+22}" class="ndes">${now.sum>0?"Import":"Export"} ${f(Math.abs(now.sum)/1000,1)} GW</text>`;
-  for(const cc in PT){const [[lo,la],[blo,bla]]=PT[cc],v=fl[cc],r=rows[cc]||{},own=r.own||{};
-    const col=v>0?catColor(own.top):"var(--dim)",w=v==null?0:1.5+9*Math.abs(v)/mx;
-    if(v!=null&&Math.abs(v)>=20){const a=v>0?[lo,la,blo,bla]:[blo,bla,lo,la];
-      // Pfeil etwas vor dem Ziel enden lassen, damit die Spitze sichtbar bleibt
-      const ax=+X(a[0]),ay=+Y(a[1]),bx=+X(a[2]),by=+Y(a[3]),k=v>0?.86:.78,ex=ax+(bx-ax)*k,ey=ay+(by-ay)*k,sx=ax+(bx-ax)*(v>0?.18:.04),sy=ay+(by-ay)*(v>0?.18:.04);
-      s+=`<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="${w.toFixed(1)}" stroke-linecap="round" marker-end="url(#nah)" ${v>0?"":'stroke-dasharray="1 0" opacity=".55"'}/>`}
-    s+=`<g class="npt"><circle cx="${X(lo)}" cy="${Y(la)}" r="19" fill="${catColor(own.top)}" opacity=".9"/><text x="${X(lo)}" y="${+Y(la)+5}" class="ncc">${cc.toUpperCase()}</text>
-      <text x="${X(lo)}" y="${+Y(la)+37}" class="nval">${v==null?"–":(v>0?"+":"−")+f(Math.abs(v)/1000,1)+" GW"}</text></g>`}
-  s+=`</svg>`;
-  const used=[...new Set(d.countries.map(r=>r.own&&r.own.top).filter(Boolean))];
-  s+=`<div class="nleg">${used.map(c=>`<span><i style="background:${catColor(c)}"></i>${e(c)}</span>`).join("")}<span><i class="nexp"></i>Export</span></div>
-    <p class="small" style="margin:4px 0 0">Kreisfarbe = größte Stromquelle des Landes. Pfeil nach Deutschland = Import, Dicke = Leistung.${now.t?` Stand ${hm(now.t)} Uhr (ENTSO-E meldet mit rund einer Stunde Verzug).`:""}</p>`;
-  return s}
 
 function summary(d){const t=d.total,imp=t.imp||0;
   const bar=Object.entries(d.mix_imp||{}).filter(([,v])=>v>0).map(([k,v])=>`<i style="width:${100*v/imp}%;background:${catColor(k)}" title="${e(k)} ${pct(v,imp)} %"></i>`).join("");
@@ -87,7 +106,7 @@ window.renderNetz=async function(force){const v=q("#v-netz");if(!v)return;
   try{if(force)N.t=0;await load()}catch(err){v.innerHTML=`<div class="card"><p class="muted">Grenzflüsse nicht verfügbar (${e(err.message)}).</p></div>`;return}
   const d=N.data;if(view!="netz")return;
   const none=!d.days_with_data;
-  v.innerHTML=`<div class="ncol"><div class="card"><h2>Stromflüsse an den Grenzen · jetzt</h2>${map(d)}</div>
+  v.innerHTML=`<div class="ncol"><div class="card"><h2>Deutschland und Nachbarn · jetzt</h2>${nowLine()}${map(d)}</div>
    <div class="card tap nlink" data-nmix><h2>🌍 Strommix und Dunkelflauten <span class="go">›</span></h2><p class="muted" style="margin:0">Deutschland je Stunde, CO₂, alle Dunkelflauten seit 2015 mit Import in dieser Zeit.</p></div></div>
    <div class="ncol"><div class="chips nper">${PERS.map(([k,l])=>`<button class="chip ${k==N.per?"act":""}" data-np="${k}">${l}</button>`).join("")}</div>
    <div class="card"><h2>Import und Export · ${d.start==d.end?new Date(d.start+"T12:00").toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}):`${new Date(d.start+"T12:00").toLocaleDateString("de-DE")} bis ${new Date(d.end+"T12:00").toLocaleDateString("de-DE")}`}</h2>
