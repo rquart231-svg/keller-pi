@@ -17,6 +17,7 @@ import camera
 import control
 import energy
 import factsx
+import netzplus
 import heat
 import keller
 import pistatus
@@ -35,6 +36,7 @@ app.include_router(camera.router)
 app.include_router(pistatus.router)
 app.include_router(grid.router)
 app.include_router(factsx.router)
+app.include_router(netzplus.router)
 app.include_router(keller.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}

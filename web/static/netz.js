@@ -53,11 +53,12 @@ const STAGE=[
   {t:"Brandenburg · Zuhause",z:[14.25,52.4,3.2],hl:["BB","BE"],home:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
-const INFO=[["haus","Heute bei dir"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
-  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["stor","Batteriespeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
+const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
+  ["rek","Deine Rekorde"],["t24","Die letzten 24 Stunden"],["jump","Sprung zur vollen Stunde"],["gas","Gasspeicher"],["lng","LNG-Terminals"],["stor","Batteriespeicher"],["pump","Pumpspeicher"],
+  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
-let D={stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
+let D={xT:0,fc:null,lng:null,jump:null,ev:null,pump:null,stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
 let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
@@ -317,10 +318,96 @@ function storInfo(){const S0=D.stor,Y=S0&&S0.years;if(!Y||!Y.length)return stale
     ${L?`<div class="ltr"><span>Längste Dunkelflaute (${L.days} Tage)</span><b>${f(L.fossil_gwh)} GWh</b><em>= ${f(L.fossil_gwh/z.gwh)}× alle Batterien</em></div>`:""}
     ${staleNote(S0)}<p class="ltfoot">Batterien wachsen schnell und glätten Tagesspitzen. Für Wochen ohne Wind und Sonne reichen sie bei weitem nicht. Pumpspeicher sind nicht mitgezählt. Quelle: ${e(S0.source)}.</p>`}
 
+/* ---------- Ausbau 21.12.: Stundensprung, Prognose, 24 h, Pumpspeicher, LNG, für dich, Netzbelastung ---------- */
+const sg=v=>(v>0?"+":v<0?"−":"")+f(Math.abs(v));
+function jumpInfo(){const J=D.jump,H=J&&J.hours;if(!H||!H.length)return staleNote(J)||`<p class="ltmuted">Frequenzmessung der letzten Stunden fehlt noch.</p>`;
+  const z=H[H.length-1],B=J.biggest,[w,h]=chartWH(120),bw=(w-8)/24,mx=Math.max(60,...H.map(x=>Math.abs(x.dev50_mhz))),y0=(h-18)/2,sc=(y0-8)/mx;
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Frequenzausschlag zu jeder vollen Stunde"><line x1="0" x2="${w}" y1="${y0}" y2="${y0}" style="stroke:${K.line}"/>`;
+  H.forEach((x,i)=>{const v=x.dev50_mhz,hh=Math.abs(v)*sc,x0=4+(24-H.length+i)*bw;
+    s+=`<rect x="${(x0+1).toFixed(1)}" y="${(v>0?y0-hh:y0).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(1,hh).toFixed(1)}" rx="1" style="fill:${Math.abs(v)>=40?K.yellow:v>0?K.cyan:"#b59cf0"}"/>`;
+    const hr=new Date(x.hour*1000).getHours(),cx=x0+bw/2;if(hr%6==0&&cx>20&&cx<w-30)s+=`<text x="${cx.toFixed(1)}" y="${h-4}" class="lax" text-anchor="middle">${hr} Uhr</text>`});
+  s+=`<text x="2" y="12" class="lax">+${f(mx)} mHz</text><text x="2" y="${h-22}" class="lax">−${f(mx)} mHz</text></svg>`;
+  return `<div class="ltwhy" style="border-color:${K.yellow}"><small>Stundenwechsel ${hm(z.hour)} Uhr, gemessen an deinem Hausanschluss</small><b style="color:${K.yellow}">${sg(z.dev50_mhz)} mHz${z.recovery_s!=null?`, nach ${f(z.recovery_s)} s wieder ruhig`:""}</b></div>${s}
+    <div class="ltr"><span>Größter Sprung in 24 h</span><b>${sg(B.dev50_mhz)} mHz</b><em>${hm(B.hour)} Uhr</em></div>
+    <div class="ltr"><span>Dafür nötige Regelleistung (Europa)</span><b>≈ ${f(B.fcr_mw)} MW</b><em>Richtwert</em></div>
+    <p class="ltexp">Zur vollen Stunde ändern Kraftwerke und Stromhändler gleichzeitig ihren Fahrplan. Die Erzeugung springt schneller als der Verbrauch, die Frequenz zuckt. Schnelle Reserve in ganz Europa fängt das in Sekunden ab.</p>
+    <p class="ltfoot">Balken = Abweichung von 50 Hz je volle Stunde, gelb ab 40 mHz. ${e(J.fcr_note)}.</p>`}
+
+function progInfo(){const P=D.fc,T=P&&P.today;if(!T||!T.solar)return staleNote(P)||`<p class="ltmuted">Prognosen werden geladen.</p>`;
+  const W=["wind_onshore","wind_offshore"],hrs=T.wind_onshore.hours.map((x,i)=>[x[0],x[1]+((T.wind_offshore.hours[i]||[])[1]||0),x[2]==null?null:x[2]+(((T.wind_offshore.hours[i]||[])[2])||0)]);
+  const [w,h]=chartWH(110),mx=Math.max(1000,...hrs.map(x=>Math.max(x[1],x[2]||0)))*1.1,xx=i=>4+i*(w-8)/23,yy=v=>h-18-(h-30)*v/mx;
+  const ln=(k,st)=>{const p=hrs.map((x,i)=>x[k]==null?null:`${xx(i).toFixed(1)},${yy(x[k]).toFixed(1)}`).filter(Boolean);return p.length>1?`<polyline points="${p.join(" ")}" style="fill:none;${st}"/>`:""};
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Wind heute: Prognose und Messung">${ln(1,`stroke:#9aa6b4;stroke-width:2;stroke-dasharray:6 5`)}${ln(2,`stroke:${K.cyan};stroke-width:2.6`)}`;
+  [0,6,12,18].forEach(i=>s+=`<text x="${xx(i).toFixed(1)}" y="${h-4}" class="lax" text-anchor="${i?"middle":"start"}">${i} Uhr</text>`);
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx/1100)} GW</text></svg>`;
+  const row=x=>{const d=x.act_gwh-x.fc_gwh,p=x.fc_gwh?100*d/x.fc_gwh:0;return `<div class="ltr"><span>${e(x.name)}</span><b>${f(x.act_gwh,1)} GWh</b><em style="color:${Math.abs(p)>=15?K.yellow:"inherit"}">${sg(p)} % zur Prognose</em></div>`};
+  const Y=P.yesterday,yw=Y&&Y.wind_onshore?(Y.wind_onshore.act_gwh+Y.wind_offshore.act_gwh)/(Y.wind_onshore.fc_gwh+Y.wind_offshore.fc_gwh||1)*100-100:null;
+  return `<div class="ltleg"><span><i style="background:#9aa6b4"></i>Wind: Prognose vom Vortag</span><span><i style="background:${K.cyan}"></i>Wind: gemessen</span></div>${s}
+    ${["wind_onshore","wind_offshore","solar","load"].map(k=>row(T[k])).join("")}
+    ${yw!=null?`<div class="ltr"><span>Gestern Wind gesamt</span><b>${sg(yw)} %</b><em>zur Prognose</em></div>`:""}${staleNote(P)}
+    <p class="ltfoot">Heute bis jetzt. Weicht Wind stark ab, springen Gaskraftwerke, Speicher oder Import ein. Quelle: Energy-Charts (Fraunhofer ISE).</p>`}
+
+function t24Info(){const E=D.ev,L=E&&E.events;if(!L)return`<p class="ltmuted">Ereignisse werden gesammelt.</p>`;if(!L.length)return`<p class="ltmuted">Keine auffälligen Ereignisse in den letzten 24 Stunden.</p>`;
+  const col={freq:K.yellow,fc:K.cyan,price:"#b59cf0",neg:K.green},[w]=chartWH(60),h=52,xx=t=>8+(w-16)*(t-E.from)/(E.to-E.from);
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" style="height:auto" role="img" aria-label="Zeitstrahl der letzten 24 Stunden"><line x1="8" x2="${w-8}" y1="22" y2="22" style="stroke:#3a4757;stroke-width:3;stroke-linecap:round"/>`;
+  for(let t=Math.ceil(E.from/21600)*21600;t<E.to;t+=21600){const X=xx(t);s+=`<line x1="${X.toFixed(1)}" x2="${X.toFixed(1)}" y1="16" y2="28" style="stroke:#3a4757"/>`+(X>24&&X<w-40?`<text x="${X.toFixed(1)}" y="${h-4}" class="lax" text-anchor="middle">${hm(t)}</text>`:"")}
+  L.forEach(x=>s+=`<circle cx="${xx(x.t).toFixed(1)}" cy="22" r="6" style="fill:${col[x.kind]||K.dim};stroke:#0d141c;stroke-width:2"/>`);
+  s+=`<text x="${w-8}" y="10" class="lax" text-anchor="end">jetzt</text></svg>`;
+  return s+L.slice(-7).reverse().map(x=>`<div class="ltr"><span><i class="ltsq" style="background:${col[x.kind]||K.dim}"></i>${e(x.text)}</span><b>${hm(x.t)}</b><em></em></div>`).join("")+
+    `<p class="ltfoot">Gelb = Frequenz, blau = Wind/Sonne anders als vorhergesagt, lila = Börsenpreis, grün = negative Preise. Aus den Messwerten des Pi.</p>`}
+
+function pumpInfo(){const P=D.pump,S=P&&P.series;if(!S||!S.length)return`<p class="ltmuted">Pumpspeicher-Werte fehlen gerade.</p>`;
+  const [w,h]=chartWH(110),mx=Math.max(1000,...S.map(x=>Math.max(x[1],x[2]))),y0=(h-18)/2,sc=(y0-6)/mx,bw=(w-8)/S.length;
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Pumpspeicher 24 Stunden"><line x1="0" x2="${w}" y1="${y0}" y2="${y0}" style="stroke:${K.line}"/>`;
+  S.forEach((x,i)=>{const x0=4+i*bw;if(x[1]>0)s+=`<rect x="${x0.toFixed(1)}" y="${(y0-x[1]*sc).toFixed(1)}" width="${Math.max(1,bw-.6).toFixed(1)}" height="${(x[1]*sc).toFixed(1)}" style="fill:${K.green}"/>`;
+    if(x[2]>0)s+=`<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1,bw-.6).toFixed(1)}" height="${(x[2]*sc).toFixed(1)}" style="fill:#b59cf0"/>`;
+    if(i%24==0)s+=`<text x="${x0.toFixed(1)}" y="${h-4}" class="lax">${hm(x[0])}</text>`});
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx/1000,1)} GW</text></svg>`;
+  const now=P.now_mw,st=now>100?`erzeugt gerade ${gw(now)}`:now<-100?`pumpt gerade ${gw(-now)}`:"steht gerade still";
+  return `<div class="ltwx"><b style="color:${P.delta_gwh>=0?K.green:K.yellow}">${sg(P.delta_gwh)} GWh</b><span>Inhalt in 24 h (geschätzt) · ${st}</span></div>
+    <div class="ltleg"><span><i style="background:${K.green}"></i>Strom erzeugt</span><span><i style="background:#b59cf0"></i>Wasser hochgepumpt</span></div>${s}
+    <div class="ltr"><span>Erzeugt / gepumpt in 24 h</span><b>${f(P.turb_gwh,1)} / ${f(P.pump_gwh,1)} GWh</b><em></em></div>
+    <div class="ltr"><span>Alle Pumpspeicher zusammen</span><b>≈ ${f(P.cap_gwh)} GWh</b><em>≈ ${f(P.cap_gwh/((D.live&&D.live.load||55000)/1000)*60)} min Deutschland</em></div>
+    <p class="ltfoot">Pumpspeicher pumpen Wasser bergauf, wenn Strom übrig ist, und machen später wieder Strom daraus (etwa 75 % kommen zurück). Füllstand wird nicht veröffentlicht, nur geschätzt. Quelle: ${e(P.source)}.</p>`}
+
+function lngInfo(){const G=D.lng,L=G&&G.latest;if(!L)return staleNote(G)||`<p class="ltmuted">LNG-Daten werden geladen.</p>`;
+  const S=G.series||[],[w,h]=chartWH(100),mx=Math.max(100,...S.map(x=>x[1]))*1.1,xx=i=>4+i*(w-8)/Math.max(1,S.length-1),yy=v=>h-18-(h-30)*v/mx;
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="LNG-Einspeisung 90 Tage"><polyline points="${S.map((x,i)=>`${xx(i).toFixed(1)},${yy(x[1]).toFixed(1)}`).join(" ")}" style="fill:none;stroke:${K.gas};stroke-width:2.4"/>`;
+  [0,Math.floor(S.length/2),S.length-1].forEach(i=>S[i]&&(s+=`<text x="${xx(i).toFixed(1)}" y="${h-4}" class="lax" text-anchor="${i?i==S.length-1?"end":"middle":"start"}">${new Date(S[i][0]).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>`));
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx/1.1)} GWh/Tag</text></svg>`;
+  return `<div class="ltwx"><b style="color:${K.gas}">${f(L.sendout_gwh)} GWh</b><span>Gas aus LNG-Terminals am ${new Date(L.day).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})} · Ø 30 Tage ${f(G.avg30_gwh)} GWh</span></div>${s}
+    ${L.full_pct!=null?`<div class="ltr"><span>Tanks an den Terminals</span><b>${f(L.full_pct)} % voll</b><em></em></div>`:""}
+    <div class="ltr"><span>Zum Vergleich: Gasverbrauch Deutschland</span><b>≈ 2.300 GWh</b><em>am Tag im Jahresmittel</em></div>${staleNote(G)}
+    <p class="ltfoot">Flüssiggas kommt per Schiff (vor allem aus den USA) und wird an der Küste ins Netz gespeist. Seit 2022 ersetzt es einen Teil des russischen Pipeline-Gases. Quelle: ${e(G.source)}.</p>`}
+
+function dichInfo(){const S0=sumNow(),c=typeof CFG!="undefined"&&CFG;if(!S0||!c||!c.tariff)return`<p class="ltmuted">Hausdaten fehlen gerade.</p>`;
+  const hf=houseFlows(S0.flow),L=Math.max(1,hf.s2h+hf.b2h+hf.g2h),net=hf.g2h/L,fix=c.tariff.fixed.ct_kwh,feed=(c.feed_in&&c.feed_in.ct_kwh)||0,now=net*fix+(1-net)*feed;
+  const d=c.tariff.dynamic,sp=priceNow(),dyn=d&&sp!=null?(sp+d.netzentgelt+d.umlagen+d.konzessionsabgabe+d.stromsteuer+(d.marge||0))*(1+d.mwst/100):null;
+  const dev=[["🧺","Wäsche waschen",0.9],["🍽️","Geschirrspüler",1.0],["🍰","Backofen 1 Stunde",1.2]];
+  const pl=D.plan&&D.plan.series||[],t0=Date.now()/1000,fut=pl.filter(x=>x.t>=t0&&x.t<t0+86400);let best=null;
+  for(let i=0;i+12<=fut.length;i++){const sm=fut.slice(i,i+12).reduce((a,x)=>a+(x.pv||0),0);if(!best||sm>best.s)best={s:sm,t:fut[i].t}}
+  return `<div class="ltwhy" style="border-color:${net<.3?K.green:K.yellow}"><small>Deine Kilowattstunde kostet gerade</small><b style="color:${net<.3?K.green:K.yellow}">${f(now,1)} ct · ${pct(1-net,1)} % aus Sonne und Akku</b></div>
+    ${dev.map(x=>`<div class="ltr"><span>${x[0]} ${x[1]} (${f(x[2],1)} kWh)</span><b>${f(x[2]*now,0)} ct</b><em>nur Netz: ${f(x[2]*fix,0)} ct</em></div>`).join("")}
+    ${dyn!=null?`<div class="ltr"><span>Mit dynamischem Tarif jetzt</span><b>${f(dyn,1)} ct/kWh</b><em>dein Tarif: ${f(fix,2)} ct</em></div>`:""}
+    ${best&&best.s>=1?`<div class="ltr"><span>Beste Zeit für Geräte</span><b>ab ${hm(best.t)} Uhr</b><em>≈ ${f(best.s,1)} kWh Sonne in 3 h</em></div>`:`<p class="ltexp">In den nächsten 24 Stunden kommt kaum Sonne. Große Geräte laufen dann aus Akku oder Netz.</p>`}
+    <p class="ltfoot">Sonnen- und Akkustrom rechnen wir mit der entgangenen Einspeisevergütung (${f(feed,2)} ct). Netzstrom mit deinem Festpreis ${e(c.tariff.fixed.name)}.</p>`}
+
+function lastInfo(){const ld=D.live&&D.live.load,n=D.mix&&D.mix.now,fr=D.live&&D.live.freq;if(!ld||!n)return`<p class="ltmuted">Daten fehlen gerade.</p>`;
+  const wind=n.mw.Wind||0,hz=fr&&fr.length?fr[fr.length-1][1]:50,imp=saldoNow()||0,cl=v=>Math.max(0,Math.min(1,v));
+  const F=[["Verbrauch",cl(ld/75000),30,`${gw(ld)} von rund 75 GW Winter-Höchstlast`],["Windstrom von Nord nach Süd",cl(wind/ld/0.6),30,`${gw(wind)} Wind = ${pct(wind,ld)} % des Verbrauchs`],
+    ["Frequenz-Abweichung",cl(Math.abs(hz-50)*1000/50),20,`${f(hz,3)} Hz`],["Grenzflüsse",cl(Math.abs(imp)/15000),20,`${imp>=0?"Import":"Export"} ${gw(Math.abs(imp))}`]];
+  const sc=Math.round(F.reduce((a,x)=>a+x[1]*x[2],0)),lv=sc<35?["ruhig",K.green]:sc<60?["normal",K.cyan]:sc<80?["angespannt",K.yellow]:["hoch",K.red];
+  return `<div class="ltwhy" style="border-color:${lv[1]}"><small>Netzbelastung Deutschland, eigene Schätzung</small><b style="color:${lv[1]}">${sc} % · ${lv[0]}</b></div>
+    ${F.map(x=>`<div class="ltu"><span>${x[0]}</span><div class="ltut"><i style="width:${100*x[1]}%;background:${lv[1]}"></i></div><b>${Math.round(x[1]*x[2])} von ${x[2]}</b><em>${e(x[3])}</em></div>`).join("")}
+    <p class="ltfoot">Kein offizieller Wert: vier Messwerte, gewichtet zu einer Zahl (Verbrauch und Nord-Süd-Wind je 30, Frequenz und Grenzflüsse je 20). Engpässe einzelner Leitungen veröffentlichen die Netzbetreiber nicht live.</p>`}
+
+function jumpLine(){const el=q("#ltfj"),H=D.jump&&D.jump.hours,z=H&&H[H.length-1];if(el)el.textContent=z?`Stundenwechsel ${hm(z.hour)} Uhr: ${sg(z.dev50_mhz)} mHz${z.recovery_s!=null?`, nach ${f(z.recovery_s)} s ruhig`:""}`:""}
 function staleNote(x){return x&&x.stale?`<p class="ltstale">⚠️ Quelle gerade nicht erreichbar${x.as_of?`, Stand ${new Date(x.as_of*1000).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})} Uhr`:""}. Neuer Versuch läuft automatisch.</p>`:""}
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
 function wsNow(){const n=D.mix&&D.mix.now;return n?(n.mw.Wind||0)+(n.mw.Solar||0):null}
+function dw(){return D.flows&&D.flows.fallback?"Gestern":"Heute"}
+function flowStand(){const t=D.flows&&D.flows.now&&D.flows.now.t;return t?`Grenzflüsse Stand ${hm(t)} Uhr (Quelle meldet 2–4 h verzögert)`:"Grenzflüsse gerade ohne Daten"}
 function saldoNow(){const s=D.flows&&D.flows.now&&D.flows.now.sum;return s==null?null:s}
 function priceNow(){const p=D.price&&D.price.now;return p?p.spot:null}
 function hourly(slots){const by={};(slots||[]).forEach(x=>{if(x.spot!=null){const h=Math.floor(x.t/3600)*3600;(by[h]=by[h]||[]).push(x.spot)}});
@@ -338,9 +425,9 @@ function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),now=new Date();
     <div class="ltclock"><span id="ltdate">${now.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</span><b id="ltclock">${now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</b></div></div>`}
 
 function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
-  if(t&&t.imp)out.push(`Heute ${gwh(t.nuclear)} Kernkraft-Strom aus dem Ausland (${pct(t.nuclear,t.imp)} % des Imports)`);
-  if(t&&t.coal)out.push(`Heute ${gwh(t.coal)} Kohlestrom aus dem Ausland importiert`);
-  if(d&&d.countries){const top=d.countries.filter(r=>r.net>0).sort((a,b)=>b.net-a.net)[0];if(top)out.push(`Größter Lieferant heute: ${NAME[top.cc]} mit ${gwh(top.net)}`)}
+  if(t&&t.imp)out.push(`${dw()} ${gwh(t.nuclear)} Kernkraft-Strom aus dem Ausland (${pct(t.nuclear,t.imp)} % des Imports)`);
+  if(t&&t.coal)out.push(`${dw()} ${gwh(t.coal)} Kohlestrom aus dem Ausland importiert`);
+  if(d&&d.countries){const top=d.countries.filter(r=>r.net>0).sort((a,b)=>b.net-a.net)[0];if(top)out.push(`Größter Lieferant ${dw().toLowerCase()}: ${NAME[top.cc]} mit ${gwh(top.net)}`)}
   const hrs=hourly(D.price&&D.price.slots),b=hrs.length>=3&&cheapest(hrs,3);if(b)out.push(`Günstigste 3 Stunden heute: ${hm(b.t)}–${hm(b.t+3*3600)} Uhr, Ø ${f(b.v,1)} ct/kWh`);
   if(n)out.push(`Wind ${gw(n.mw.Wind||0)} · Solar ${gw(n.mw.Solar||0)} · Gas ${gw(n.mw.Gas||0)} · Kohle ${gw((n.mw.Braunkohle||0)+(n.mw.Steinkohle||0))}`);
   const L=D.lows&&D.lows.runs&&D.lows.runs[0];if(L)out.push(`Längste Dunkelflaute seit 2015: ${L.days} Tage ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")}`);
@@ -387,7 +474,7 @@ function freqPanel(){const segs=[[49.7,49.8,K.red],[49.8,49.95,K.yellow],[49.95,
       ${segs.map(([a,b,c])=>`<path d="${arc(ang(a),ang(b),82)}" style="fill:none;stroke:${c};stroke-width:11"/>`).join("")}
       ${[49.8,49.9,50.1,50.2].map(v=>{const a=ang(v)*Math.PI/180;return `<text x="${(100+62*Math.sin(a)).toFixed(1)}" y="${(104-62*Math.cos(a)).toFixed(1)}" class="lgt">${f(v,1)}</text>`}).join("")}
       <g id="ltneedle" style="transform:rotate(0deg)"><line x1="100" y1="100" x2="100" y2="44" style="stroke:#fff;stroke-width:3;stroke-linecap:round"/></g><circle cx="100" cy="100" r="6" style="fill:${K.yellow}"/></svg>
-    <div class="ltfv"><b id="ltfhz">–</b><small> Hz</small></div><p class="ltfs" id="ltfs">&nbsp;</p><canvas class="ltsine" id="ltsine" aria-label="Drei Phasen des Wechselstroms, Tempo folgt der Netzfrequenz"></canvas>
+    <div class="ltfv"><b id="ltfhz">–</b><small> Hz</small></div><p class="ltfs" id="ltfs">&nbsp;</p><p class="ltfj" id="ltfj"></p><canvas class="ltsine" id="ltsine" aria-label="Drei Phasen des Wechselstroms, Tempo folgt der Netzfrequenz"></canvas>
     <svg viewBox="0 0 300 70" preserveAspectRatio="none" class="ltfline" aria-label="Netzfrequenz letzte 30 Minuten"><line x1="0" x2="300" y1="35" y2="35" style="stroke:${K.line};stroke-dasharray:4 4"/><polyline id="ltfpl" points="" style="fill:none;stroke:#fff;stroke-width:1.6" vector-effect="non-scaling-stroke"/></svg>
     <div class="ltfx"><span>vor 30 min</span><span id="ltfmm">&nbsp;</span><span>jetzt</span></div></div>`}
 function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;const cur=pts[pts.length-1][1],dev=(cur-50)*1000;
@@ -418,8 +505,8 @@ function sineStart(){if(!SIN.raf&&!matchMedia("(prefers-reduced-motion: reduce)"
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();
-  if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
+  if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
     return `<div class="ltbar">${bar}</div>${row("☢️","Kernkraft",t.nuclear)}${row("🏭","Kohle",t.coal)}${row("🔥","Gas",t.gas)}${row("🌬️","Wind + Solar",t.ws)}
@@ -478,9 +565,9 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
   if(sc.sankey||sc.house||sc.day||sc.facts){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
-  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg">Punkte wandern in Flussrichtung · Kreisfarbe = größte Quelle des Landes</div>`;setVB(vbFor(null));bindMap()}
+  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · Punkte wandern in Flussrichtung · Kreisfarbe = größte Quelle des Landes</div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
-    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility=S.stage==0?"visible":"hidden"}
+    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
 function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
@@ -540,6 +627,8 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
     tasks.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
   if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
+  if(Date.now()-D.xT>3600e3){D.xT=Date.now();tasks.push(api("grid/forecast").then(x=>D.fc=x).catch(()=>{}),api("grid/lng").then(x=>D.lng=x).catch(()=>{}))}
+  tasks.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
   if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();

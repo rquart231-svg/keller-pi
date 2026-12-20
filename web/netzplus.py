@@ -1,0 +1,280 @@
+"""Energie-Seite, Ausbau 21.12.: Frequenz-Sprung zur vollen Stunde, Prognose gegen Wirklichkeit, Pumpspeicher,
+LNG-Terminals, Ereignisse der letzten 24 h. Alles leicht: eigene Messwerte aus VictoriaMetrics, wenige externe Abrufe
+(Energy-Charts 4x je Stunde, GIE ALSI 4x am Tag), Ergebnisse zwischengespeichert, Ausfaelle ueber guarded()."""
+import json
+import os
+import time
+from datetime import datetime, timedelta
+
+import requests
+from fastapi import APIRouter
+
+from energy import TZ, vm_range
+from factsx import guarded
+
+router = APIRouter(prefix="/api/grid")
+DATA = os.environ.get("NETZPLUS_DIR", "/app/data")
+EC_FC = "https://api.energy-charts.info/public_power_forecast"
+ALSI = "https://alsi.gie.eu/api"
+FCR_MW_PER_MHZ = 15          # ENTSO-E-Richtwert Kontinentaleuropa: 3000 MW Regelleistung bei 200 mHz
+PUMP_GWH = 40                # Speicherinhalt aller deutschen Pumpspeicher, gerundet (Fraunhofer ISE / BNetzA, ca.)
+ETA = 0.87                   # Wirkungsgrad je Richtung (Rundlauf ~75 %)
+
+
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else None
+
+
+# --------------------------------------------------------------------------- 1 Stundensprung
+_JUMP = {}                   # Stunde (unix) -> Ergebnis, abgeschlossene Stunden bleiben im Speicher
+
+
+def _jump(h):
+    """Frequenz am Haus um eine volle Stunde: Grundlinie 5..1 min davor, groesster Ausschlag -30 s..+2 min,
+    Zeit bis zur Beruhigung. Messung alle ~2 s (Deye)."""
+    r = vm_range("deye_grid_frequency", h - 300, h + 240, 2)
+    pts = [(float(t), float(v)) for t, v in (r[0]["values"] if r else [])]
+    if len(pts) < 60:
+        return None
+    base = _mean([v for t, v in pts if t < h - 60])
+    win = [(t, v) for t, v in pts if h - 30 <= t <= h + 120]
+    post = _mean([v for t, v in pts if t >= h + 180])
+    if base is None or not win or post is None:
+        return None
+    tx, vx = max(win, key=lambda p: abs(p[1] - base))
+    rec = None
+    calm = max(0.008, abs(post - 50) + 0.004)
+    for t, v in pts:
+        if t > tx and abs(v - 50) <= calm:
+            rec = round(t - tx)
+            break
+    d50 = round((vx - 50) * 1000)
+    return {"hour": int(h), "base_hz": round(base, 3), "peak_hz": round(vx, 3), "peak_t": int(tx),
+            "jump_mhz": round((vx - base) * 1000), "dev50_mhz": d50, "recovery_s": rec,
+            "fcr_mw": abs(d50) * FCR_MW_PER_MHZ if abs(d50) > 10 else 0}
+
+
+@router.get("/hourjump")
+def hourjump():
+    """Stundenspruenge der letzten 24 h (Frequenz am Hausanschluss)."""
+    now = time.time()
+    h_last = int(now // 3600 * 3600)
+    if now - h_last < 250:
+        h_last -= 3600            # laufende Stunde erst nach 4 min auswerten
+    out = []
+    for h in range(h_last - 23 * 3600, h_last + 1, 3600):
+        if h not in _JUMP:
+            try:
+                _JUMP[h] = _jump(h)
+            except Exception:
+                continue          # VM kurz weg: naechstes Mal
+        if _JUMP.get(h):
+            out.append(_JUMP[h])
+    for k in [k for k in _JUMP if k < h_last - 30 * 3600]:
+        del _JUMP[k]
+    big = max(out, key=lambda x: abs(x["dev50_mhz"])) if out else None
+    return {"hours": out, "biggest": big, "fcr_note": f"Richtwert ENTSO-E: etwa {FCR_MW_PER_MHZ} MW Regelleistung je mHz"}
+
+
+# --------------------------------------------------------------------------- 2 Prognose gegen Wirklichkeit
+_FC = {"t": 0, "res": None, "ttl": 3600}
+FC_TYPES = [("solar", "Solar", "energy_charts_power_solar"), ("wind_onshore", "Wind an Land", "energy_charts_power_wind_onshore"),
+            ("wind_offshore", "Wind auf See", "energy_charts_power_wind_offshore"), ("load", "Verbrauch", "energy_charts_power_load")]
+
+
+def _fc_file(day):
+    return os.path.join(DATA, f"prognose_{day}.json")
+
+
+def _fc_load(day):
+    """Day-Ahead-Prognose eines Tages; einmal geladen wird sie als Datei gemerkt (bleibt fuer den Vergleich gestern)."""
+    try:
+        with open(_fc_file(day)) as fh:
+            return json.load(fh)
+    except Exception:
+        pass
+    res = {}
+    for pt, _, _ in FC_TYPES:
+        r = requests.get(EC_FC, timeout=30, params={"country": "de", "production_type": pt, "forecast_type": "day-ahead"})
+        r.raise_for_status()
+        j = r.json()
+        res[pt] = [[int(t), v] for t, v in zip(j.get("unix_seconds") or [], j.get("forecast_values") or []) if v is not None]
+        time.sleep(2)             # Energy-Charts bremst schnelle Folgeabrufe
+    if not res.get("solar") or datetime.fromtimestamp(res["solar"][0][0], TZ).date().isoformat() != day:
+        raise ValueError("Prognose nicht fuer heute")
+    try:
+        os.makedirs(DATA, exist_ok=True)
+        with open(_fc_file(day) + ".tmp", "w") as fh:
+            json.dump(res, fh)
+        os.replace(_fc_file(day) + ".tmp", _fc_file(day))
+        for f in os.listdir(DATA):          # nur 8 Tage aufheben
+            if f.startswith("prognose_") and f < f"prognose_{(datetime.now(TZ).date() - timedelta(days=8)).isoformat()}":
+                os.remove(os.path.join(DATA, f))
+    except OSError:
+        pass
+    return res
+
+
+def _fc_day(day, d0, fc):
+    """Vergleich je Stunde: Prognose und gemessene Werte (VM, Energy-Charts public_power) in MW."""
+    out = {}
+    end = min(time.time(), d0 + 86400)
+    for pt, name, metric in FC_TYPES:
+        r = vm_range(f"avg_over_time({metric}[1h])", d0 + 3600, end + 3600, 3600)
+        act = {int(float(t)) - 3600: float(v) for t, v in (r[0]["values"] if r else [])}
+        hrs = {}
+        for t, v in fc.get(pt, []):
+            hrs.setdefault(t // 3600 * 3600, []).append(v)
+        rows = [[h, round(_mean(v)), round(act[h]) if h in act else None] for h, v in sorted(hrs.items())]
+        done = [x for x in rows if x[2] is not None]
+        out[pt] = {"name": name, "hours": rows,
+                   "fc_gwh": round(sum(x[1] for x in done) / 1000, 1), "act_gwh": round(sum(x[2] for x in done) / 1000, 1),
+                   "max_miss_mw": max((x[2] - x[1] for x in done), key=abs, default=0)}
+    return out
+
+
+@router.get("/forecast")
+def forecast():
+    return _forecast()
+
+
+@guarded("Prognosen (Energy-Charts)", _FC)
+def _forecast():
+    if _FC["res"] and time.time() - _FC["t"] < _FC["ttl"]:
+        return _FC["res"]
+    today = datetime.now(TZ).date()
+    d0 = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
+    res = {"today": _fc_day(today.isoformat(), d0, _fc_load(today.isoformat())), "source": "Energy-Charts (Fraunhofer ISE): Day-Ahead-Prognose der Netzbetreiber, Messwerte"}
+    y = (today - timedelta(days=1)).isoformat()
+    if os.path.exists(_fc_file(y)):
+        res["yesterday"] = _fc_day(y, d0 - 86400, _fc_load(y))
+    _FC.update(t=time.time(), res=res)
+    return res
+
+
+# --------------------------------------------------------------------------- 4 Pumpspeicher
+_PUMP = {"t": 0, "res": None}
+
+
+@router.get("/pump")
+def pump():
+    """Pumpspeicher letzte 24 h (15 min): Turbinen- und Pumpleistung, daraus geschaetzte Aenderung des Inhalts."""
+    if _PUMP["res"] and time.time() - _PUMP["t"] < 600:
+        return _PUMP["res"]
+    now = time.time()
+    tu = vm_range("avg_over_time(energy_charts_power_hydro_pumped_storage[15m])", now - 86400, now, 900)
+    pu = vm_range("avg_over_time(energy_charts_power_hydro_pumped_storage_consumption[15m])", now - 86400, now, 900)
+    T = {int(float(t)): float(v) for t, v in (tu[0]["values"] if tu else [])}
+    P = {int(float(t)): abs(float(v)) for t, v in (pu[0]["values"] if pu else [])}
+    ts = sorted(set(T) | set(P))
+    if not ts:
+        return {"error": "keine Pumpspeicher-Werte", "series": []}
+    turb = sum(T.get(t, 0) for t in ts) / 4 / 1000            # GWh
+    pumped = sum(P.get(t, 0) for t in ts) / 4 / 1000
+    delta = pumped * ETA - turb / ETA                           # Aenderung des Inhalts in GWh (Schaetzung)
+    res = {"series": [[t, round(T.get(t, 0)), round(P.get(t, 0))] for t in ts], "turb_gwh": round(turb, 1),
+           "pump_gwh": round(pumped, 1), "delta_gwh": round(delta, 1), "cap_gwh": PUMP_GWH,
+           "now_mw": round(T.get(ts[-1], 0) - P.get(ts[-1], 0)),
+           "source": "Energy-Charts (Fraunhofer ISE), Pumpspeicher Erzeugung und Verbrauch; Inhalt geschätzt"}
+    _PUMP.update(t=now, res=res)
+    return res
+
+
+# --------------------------------------------------------------------------- 5 LNG-Terminals
+_LNG = {"t": 0, "res": None, "ttl": 6 * 3600}
+
+
+def _num(x):
+    if isinstance(x, dict):           # ALSI liefert Mengen teils als {"lng": .., "gas": ..}
+        x = x.get("lng")
+    try:
+        return float(str(x).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+@router.get("/lng")
+def lng():
+    return _lng()
+
+
+@guarded("LNG-Terminals (ALSI)", _LNG)
+def _lng():
+    """Deutsche LNG-Terminals (GIE ALSI): Ausspeisung ins Netz GWh/Tag, Fuellstand der Tanks, 90 Tage Verlauf."""
+    if _LNG["res"] and time.time() - _LNG["t"] < _LNG["ttl"]:
+        return _LNG["res"]
+    key = os.environ.get("GIE_API_KEY", "")
+    frm = (datetime.now(TZ).date() - timedelta(days=95)).isoformat()
+    r = requests.get(ALSI, timeout=30, headers={"x-key": key} if key else {},
+                     params={"country": "de", "from": frm, "size": 120})
+    r.raise_for_status()
+    rows = r.json().get("data") or []
+    pts = []
+    for x in rows:
+        so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "lngInventory", "dtmi", "dtrs"))
+        if x.get("gasDayStart") and so is not None:
+            pts.append((x["gasDayStart"], so, inv, dtmi, dtrs))
+    pts.sort()
+    if not pts:
+        raise ValueError("ALSI ohne Daten")
+    d, so, inv, dtmi, dtrs = pts[-1]
+    res = {"latest": {"day": d, "sendout_gwh": round(so), "full_pct": round(100 * inv / dtmi, 1) if inv and dtmi else None,
+                      "max_sendout_gwh": round(dtrs) if dtrs else None},
+           "avg30_gwh": round(_mean([p[1] for p in pts[-30:]])), "series": [[p[0], round(p[1])] for p in pts[-90:]],
+           "source": "GIE ALSI (Gas Infrastructure Europe), Terminals in Deutschland"}
+    _LNG.update(t=time.time(), res=res)
+    return res
+
+
+# --------------------------------------------------------------------------- 3 Ereignisse 24 h
+_EV = {"t": 0, "res": None}
+
+
+@router.get("/events")
+def events():
+    """Auffaellige Ereignisse der letzten 24 h, je mit Uhrzeit: grosse Stundenspruenge, Prognose-Abweichungen,
+    tiefster/hoechster Boersenpreis, negative Preise. Nur aus bereits vorhandenen Werten."""
+    if _EV["res"] and time.time() - _EV["t"] < 300:
+        return _EV["res"]
+    now = time.time()
+    ev = []
+    try:
+        for j in hourjump()["hours"]:
+            if abs(j["dev50_mhz"]) >= 40:
+                ev.append({"t": j["peak_t"], "kind": "freq", "text": f"Frequenz-Sprung {'+' if j['dev50_mhz'] > 0 else '−'}{abs(j['dev50_mhz'])} mHz zum Stundenwechsel"})
+    except Exception:
+        pass
+    try:
+        fc = _FC["res"] or {}
+        for part in ("yesterday", "today"):
+            for pt, x in (fc.get(part) or {}).items():
+                if pt == "load":
+                    continue
+                for h, f, a in x["hours"]:
+                    if a is not None and now - 86400 <= h <= now and abs(a - f) >= 3000:
+                        ev.append({"t": h, "kind": "fc", "text": f"{x['name']} {abs(a - f) / 1000:.1f} GW {'über' if a > f else 'unter'} Prognose".replace(".", ",")})
+    except Exception:
+        pass
+    try:
+        r = vm_range("energy_charts_price_day_ahead", now - 86400, now, 900)
+        pr = [(float(t), float(v)) for t, v in (r[0]["values"] if r else [])]
+        if pr:
+            lo, hi = min(pr, key=lambda p: p[1]), max(pr, key=lambda p: p[1])
+            ev.append({"t": lo[0], "kind": "price", "text": f"Börsenpreis am tiefsten: {lo[1]:.1f} ct/kWh".replace(".", ",")})
+            ev.append({"t": hi[0], "kind": "price", "text": f"Börsenpreis am höchsten: {hi[1]:.1f} ct/kWh".replace(".", ",")})
+            neg = [p for p in pr if p[1] < 0]
+            if neg:
+                ev.append({"t": neg[0][0], "kind": "neg", "text": f"Negative Preise: {len(neg) / 4:.1f} Stunden".replace(".", ",")})
+    except Exception:
+        pass
+    ev = sorted((e for e in ev if e["t"] >= now - 86400), key=lambda e: e["t"])
+    # gleiche Art dicht beieinander zusammenfassen (hoechstens 1 je Art und Stunde)
+    seen, out = set(), []
+    for e in ev:
+        k = (e["kind"], int(e["t"] // 3600))
+        if k not in seen:
+            seen.add(k)
+            out.append({**e, "t": int(e["t"])})
+    res = {"from": int(now - 86400), "to": int(now), "events": out[-14:]}
+    _EV.update(t=now, res=res)
+    return res

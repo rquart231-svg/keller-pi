@@ -83,15 +83,18 @@ def _mix_for(mixes, cc, d: date):
 
 
 def _now():
-    """Juengster Grenzfluss je Land (MW) und dessen Zeitpunkt."""
-    res = vm_instant('last_over_time({__name__=~"cbpf_flow_.*"}[3h])')
+    """Juengster Grenzfluss je Land (MW) und dessen Zeitpunkt. Die Quelle (ENTSO-E ueber Energy-Charts) liefert oft erst
+    nach 2..4 h, daher bis 12 h zurueck suchen; die Oberflaeche zeigt den Stand dazu."""
+    res = vm_instant('last_over_time({__name__=~"cbpf_flow_.*"}[12h])')
     flows, t = {}, None
-    ts = vm_instant('tlast_over_time({__name__="cbpf_flow_sum"}[3h])')
+    ts = vm_instant('tlast_over_time({__name__="cbpf_flow_sum"}[12h])')
     if ts:
         t = float(ts[0]["value"][1])
     for s in res:
         cc = s["metric"]["__name__"][len("cbpf_flow_"):]
         flows[cc] = round(float(s["value"][1]))
+    fresh = t is not None and time.time() - t < 6 * 3600
+    mark("Grenzflüsse (ENTSO-E über Energy-Charts)", fresh, None if fresh else ValueError("älter als 6 h"))
     return {"t": t, "flows": flows, "sum": flows.pop("sum", None)}
 
 
@@ -112,6 +115,10 @@ def flows(start: str | None = None, end: str | None = None):
     if hit and time.time() - hit[0] < (600 if b >= today - timedelta(days=1) else 86400):
         return hit[1]
     fl = day_flows(a, b)
+    fallback = False
+    if not start and not fl:          # kurz nach Mitternacht hat heute noch keine Werte (Quelle verzoegert): gestern zeigen
+        a = b = today - timedelta(days=1)
+        fl, fallback = day_flows(a, b), True
     mixes = eu_days(a - timedelta(days=7), b)
     per = {}
     days_with = set()
@@ -151,7 +158,7 @@ def flows(start: str | None = None, end: str | None = None):
     rows.sort(key=lambda r: -r["net"])
     c = tot["cats"]
     g = co2_g_kwh(c) if c else None
-    res = {"start": a.isoformat(), "end": b.isoformat(), "days": (b - a).days + 1, "days_with_data": len(days_with),
+    res = {"start": a.isoformat(), "end": b.isoformat(), "days": (b - a).days + 1, "days_with_data": len(days_with), "fallback": fallback,
            "countries": rows,
            "total": {"imp": round(tot["imp"]), "exp": round(tot["exp"]), "net": round(tot["imp"] - tot["exp"]),
                      "nuclear": round(c.get("Kernkraft", 0)), "coal": round(sum(c.get(k, 0) for k in COAL)),
