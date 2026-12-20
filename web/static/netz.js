@@ -18,8 +18,8 @@ const FLAG={fr:"🇫🇷",pl:"🇵🇱",cz:"🇨🇿",at:"🇦🇹",ch:"🇨🇭
 const GP=()=>window.NETZPROJ||{lo0:2.6,la1:57.9,k:60,cx:.62479};
 const X=lo=>+((lo-GP().lo0)*GP().cx*GP().k).toFixed(1),Y=la=>+((GP().la1-la)*GP().k).toFixed(1);
 // Nachbar: [Kreis lon,lat], [Grenzpunkt lon,lat]
-const PT={dk:[[9.3,56.05],[9.4,54.85]],se:[[14.2,56.45],[13.3,54.55]],no:[[6.4,57.25],[8.7,54.2]],nl:[[5.5,52.45],[6.9,52.3]],be:[[4.35,50.75],[6.2,50.55]],
-  lu:[[5.25,49.45],[6.4,49.75]],fr:[[4.4,48.45],[7.6,48.6]],ch:[[7.7,46.75],[8.4,47.65]],at:[[14.4,47.35],[12.9,47.75]],cz:[[15.3,49.75],[13.2,50.3]],pl:[[17.1,52.2],[14.65,52.4]]};
+const PT={dk:[[9.3,56.05],[9.4,54.85]],se:[[14.2,56.45],[13.3,54.55]],no:[[6.4,57.25],[8.7,54.2]],nl:[[5.5,52.45],[6.9,52.3]],be:[[4.2,51.05],[6.2,50.55]],
+  lu:[[5.0,49.55],[6.4,49.75]],fr:[[4.4,48.05],[7.6,48.6]],ch:[[7.7,46.75],[8.4,47.65]],at:[[14.4,47.35],[12.9,47.75]],cz:[[15.3,49.75],[13.2,50.3]],pl:[[17.1,52.2],[14.65,52.4]]};
 // Bundesland: Hauptstadt [lon,lat], Name; Beschriftung Land [lon,lat]
 const CAP={SH:["Kiel",10.14,54.32,9.55,54.05],HH:["Hamburg",10.0,53.55],MV:["Schwerin",11.41,53.63,12.8,54.0],HB:["Bremen",8.8,53.08],NI:["Hannover",9.73,52.37,8.9,52.85],
   BE:["Berlin",13.40,52.52],BB:["Potsdam",13.06,52.39,13.85,51.85],ST:["Magdeburg",11.63,52.13,11.55,51.65],NW:["Düsseldorf",6.77,51.23,7.55,51.65],HE:["Wiesbaden",8.24,50.08,9.05,50.65],
@@ -54,21 +54,33 @@ function map(d){const now=d.now||{},fl=now.flows||{};const rows=Object.fromEntri
         [ax,ay,zx,zy]=v>0?[ox,oy,bx,by]:[bx,by,ox,oy],cx=(ax+zx)/2-(zy-ay)*.15,cy=(ay+zy)/2+(zx-ax)*.15,
         w=2+8*Math.abs(v)/mx,col=v>0?catColor(own.top):"var(--dim)",dur=Math.max(.7,3.2-2.4*Math.abs(v)/mx).toFixed(2),dp=`M${ax},${ay} Q${cx.toFixed(1)},${cy.toFixed(1)} ${zx},${zy}`;
       s+=`<path d="${dp}" class="nline" stroke="${col}" stroke-width="${w.toFixed(1)}"/><path d="${dp}" class="ndots" stroke="${col}" stroke-width="${(w*.75+2.5).toFixed(1)}" style="animation-duration:${dur}s"/>`}
-    s+=`<g><circle cx="${X(lo)}" cy="${Y(la)}" r="20" fill="${catColor(own.top)}" class="ncirc"/><text x="${X(lo)}" y="${Y(la)+5}" class="ncc">${cc.toUpperCase()}</text>
+    const nm=r.name||cc.toUpperCase();
+    s+=`<g class="nctry" data-cc="${cc}" tabindex="0" role="button" aria-label="${e(nm)} Details"><circle cx="${X(lo)}" cy="${Y(la)}" r="20" fill="${catColor(own.top)}" class="ncirc${N.sel==cc?" nsel":""}"/><text x="${X(lo)}" y="${Y(la)+5}" class="ncc">${cc.toUpperCase()}</text>
+      <text x="${X(lo)}" y="${Y(la)-26}" class="ncname">${e(nm)}</text>
       <text x="${X(lo)}" y="${Y(la)+37}" class="nval">${v==null?"–":(v>0?"+":"−")+f(Math.abs(v)/1000,1)+" GW"}</text></g>`}
   s+=`</svg>`;
   const used=[...new Set(d.countries.map(r=>r.own&&r.own.top).filter(Boolean))];
-  s+=`<div class="nleg">${used.map(c=>`<span><i style="background:${catColor(c)}"></i>${e(c)}</span>`).join("")}<span><i class="nexp"></i>Export</span><span>🏠 Zuhause</span></div>
+  s+=`<div id="ninfo">${info(d)}</div><div class="nleg">${used.map(c=>`<span><i style="background:${catColor(c)}"></i>${e(c)}</span>`).join("")}<span><i class="nexp"></i>Export</span><span>🏠 Zuhause</span></div>
     <p class="small" style="margin:4px 0 0">Kreisfarbe = größte Stromquelle des Landes. Punkte wandern in Flussrichtung, Dicke und Tempo = Leistung.${now.t?` Grenzflüsse Stand ${hm(now.t)} Uhr (ENTSO-E meldet mit rund einer Stunde Verzug).`:""}</p>`;
   return s}
 
-let N={per:"today",data:null,key:null,t:0};
+let N={per:"today",data:null,key:null,t:0,sel:null};
 const PERS=[["today","Heute"],["yday","Gestern"],["d7","7 Tage"],["d30","30 Tage"]];
 
 function range(p){const t=new Date(),y=new Date(t-864e5);
   if(p=="yday")return[isoD(y),isoD(y)];if(p=="d7")return[isoD(new Date(t-6*864e5)),isoD(t)];if(p=="d30")return[isoD(new Date(t-29*864e5)),isoD(t)];return[isoD(t),isoD(t)]}
 
 function catColor(name){const c=(N.data&&N.data.cats||[]).find(x=>x.name==name);return c?c.color:"#999"}
+
+function info(d){const r=d.countries.find(x=>x.cc==N.sel);if(!r)return `<p class="small" style="margin:6px 0 0">👆 Land antippen für Details.</p>`;
+  const o=r.own||{},v=(d.now&&d.now.flows||{})[r.cc];
+  return `<div class="ninfo"><div class="ninfh"><b>${FLAG[r.cc]||""} ${e(r.name)}</b><button class="chip" data-nclose aria-label="Schließen">✕</button></div>
+   <div class="row2"><span>Jetzt</span><b>${v==null?"–":v>0?`liefert uns ${f(v/1000,1)} GW`:`bekommt von uns ${f(-v/1000,1)} GW`}</b></div>
+   <div class="row2"><span>Im Zeitraum (${PERS.find(p=>p[0]==N.per)[1]})</span><b>${[r.imp?"Import "+gwh(r.imp):"",r.exp?"Export "+gwh(r.exp):""].filter(Boolean).join(" · ")||"kein Austausch"}</b></div>
+   <div class="row2"><span>Strommix des Landes${o.kind=="richtwert"?" (Richtwert 2024)":o.kind=="vortag"?" (letzter Tag mit Daten)":""}</span><b>größte Quelle ${e(o.top||"–")}</b></div>
+   <div class="row2"><span>☢️ Kernkraft · 🏭 Kohle · 🌬️ Wind+Solar</span><b>${f(o.nuclear)} % · ${f(o.coal)} % · ${f(o.ws)} %</b></div>
+   <div class="row2"><span>CO₂ im Mix des Landes</span><b>${f(o.g_kwh)} g/kWh</b></div>
+   ${r.imp?`<div class="row2"><span>Unser Import von dort: Kern / Kohle</span><b>${gwh(r.nuclear)} / ${gwh(r.coal)}</b></div>`:""}</div>`}
 
 function summary(d){const t=d.total,imp=t.imp||0;
   const bar=Object.entries(d.mix_imp||{}).filter(([,v])=>v>0).map(([k,v])=>`<i style="width:${100*v/imp}%;background:${catColor(k)}" title="${e(k)} ${pct(v,imp)} %"></i>`).join("");
@@ -116,6 +128,10 @@ window.renderNetz=async function(force){const v=q("#v-netz");if(!v)return;
    <p class="note">Quelle: Energy-Charts (Fraunhofer ISE) mit Daten der ENTSO-E, physikalische Flüsse je Grenze. Vereinfachung: Strom aus einem Land hat dessen Tagesmix; Durchleitung (z. B. französischer Strom über die Schweiz) wird nicht verfolgt. CO₂: direkte Emissionen (UBA-Näherung), wie auf der Strommix-Seite.</p></div>`;
   v.querySelectorAll("[data-np]").forEach(b=>b.onclick=()=>{N.per=b.dataset.np;N.data=null;renderNetz()});
   v.querySelector("[data-nmix]").onclick=()=>openPage("mix");
+  const pick=cc=>{N.sel=N.sel==cc?null:cc;v.querySelectorAll(".ncirc").forEach(c=>c.classList.toggle("nsel",c.parentNode.dataset.cc==N.sel));
+    q("#ninfo").innerHTML=info(d);const x=q("[data-nclose]");if(x)x.onclick=()=>pick(N.sel)};
+  v.querySelectorAll(".nctry").forEach(g=>{g.onclick=()=>pick(g.dataset.cc);g.onkeydown=ev=>{if(ev.key=="Enter"||ev.key==" "){ev.preventDefault();pick(g.dataset.cc)}}});
+  const x0=q("[data-nclose]");if(x0)x0.onclick=()=>pick(N.sel);
 };
 // Zeitraum-Zahlen für die Dunkelflauten-Liste (index.html, lowsDetail)
 window.netzImportHtml=async function(from,to){
