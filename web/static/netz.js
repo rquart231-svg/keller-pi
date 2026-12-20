@@ -221,9 +221,9 @@ function factsChart(){const F=D.facts,Y=F&&F.years;if(!Y||Y.length<2)return`<p c
   [0,20,40,60].filter(v=>v<mxp).forEach(v=>s+=`<line x1="${L}" x2="${w-R}" y1="${yp(v).toFixed(1)}" y2="${yp(v).toFixed(1)}" style="stroke:#1a2532"/><text x="${L-6}" y="${(yp(v)+4).toFixed(1)}" class="lax" text-anchor="end">${v} %</text>`);
   Y.forEach((y,i)=>{const x0=L+i*bw,b=(bw-6)/3;
     [[y.ws,K.green],[y.coal,"#b07a4f"],[y.nuclear,"#e46fb0"]].forEach(([v,c],j)=>s+=`<rect x="${(x0+3+j*b).toFixed(1)}" y="${yp(v).toFixed(1)}" width="${Math.max(1,b-1).toFixed(1)}" height="${(yp(0)-yp(v)).toFixed(1)}" style="fill:${c}" rx="2"/>`);
-    if(!narrow||i%2==0||i==Y.length-1)s+=`<text x="${(x0+bw/2).toFixed(1)}" y="${h-6}" class="lax" text-anchor="middle">${narrow?"'"+String(y.year).slice(2):y.year}${y.days<300?"*":""}</text>`});
+    if(!narrow||(i%2==0&&i<Y.length-2)||i==Y.length-1)s+=`<text x="${(x0+bw/2).toFixed(1)}" y="${h-6}" class="lax" text-anchor="middle">${narrow?"'"+String(y.year).slice(2):y.year}${y.days<300?"*":""}</text>`});
   s+=`<polyline points="${Y.map((y,i)=>`${(L+i*bw+bw/2).toFixed(1)},${yg(y.g_kwh).toFixed(1)}`).join(" ")}" style="fill:none;stroke:#fff;stroke-width:2.2;stroke-dasharray:6 4"/>`;
-  Y.forEach((y,i)=>{if(i==0||i==Y.length-1)s+=`<circle cx="${(L+i*bw+bw/2).toFixed(1)}" cy="${yg(y.g_kwh).toFixed(1)}" r="4" style="fill:#fff"/><text x="${(L+i*bw+bw/2).toFixed(1)}" y="${(yg(y.g_kwh)-9).toFixed(1)}" class="lax lax2" text-anchor="middle">${y.g_kwh} g</text>`});
+  Y.forEach((y,i)=>{if(i==0||i==Y.length-1)s+=`<circle cx="${(L+i*bw+bw/2).toFixed(1)}" cy="${yg(y.g_kwh).toFixed(1)}" r="4" style="fill:#fff"/><text x="${(L+i*bw+bw/2+(i==0?8:-8)).toFixed(1)}" y="${(yg(y.g_kwh)-9).toFixed(1)}" class="lax lax2" text-anchor="${i==0?"start":"end"}">${y.g_kwh} g</text>`});
   s+=`</svg>`;const a=Y[0],z=Y[Y.length-1];
   return s+`<div class="ltleg"><span><i style="background:${K.green}"></i>Wind + Solar</span><span><i style="background:#b07a4f"></i>Kohle</span><span><i style="background:#e46fb0"></i>Kernkraft</span><span><i class="ltdash"></i>CO₂ je kWh</span>${z.days<300?`<span>* Jahr läuft noch</span>`:""}</div>
     <div class="ltpc"><div class="ltpro"><b>Läuft gut</b>Wind + Solar ${a.year} ${f(a.ws)} % → ${z.year} ${f(z.ws)} %. Kohle ${f(a.coal)} % → ${f(z.coal)} %. CO₂ je kWh ${a.g_kwh} → ${z.g_kwh} g.</div>
