@@ -10,7 +10,7 @@ import requests
 from fastapi import APIRouter
 
 from energy import TZ, vm_range
-from factsx import guarded
+from factsx import SRC, guarded
 
 router = APIRouter(prefix="/api/grid")
 DATA = os.environ.get("NETZPLUS_DIR", "/app/data")
@@ -209,6 +209,9 @@ def _num(x):
 
 @router.get("/lng")
 def lng():
+    if _LNG.get("nokey") and not os.environ.get("ALSI_API_KEY"):
+        SRC.pop("LNG-Terminals (ALSI)", None)     # kein Ausfall, nur noch kein Schluessel: Waechter nicht alarmieren
+        return {"nokey": True}
     res = _lng()
     return {**res, "nokey": True} if _LNG.get("nokey") and "latest" not in res else res
 
