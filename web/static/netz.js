@@ -124,12 +124,39 @@ function priceAmpel(){const p=X2.price;if(!p||!p.slots)return"";const ps=p.slots
     ${p.stats&&p.stats.negative?`<div class="row2"><span>Viertelstunden mit negativem Preis</span><b>${p.stats.negative}</b></div>`:""}
     <p class="small">Reine Börsenpreise ohne Netzentgelt und Steuern. Dein Festpreis: ${f(p.fixed,2)} ct/kWh.</p></div>`}
 
+
+/* ---------- Netzbrummen: Summton, dessen Höhe der gemessenen Netzfrequenz folgt (Idee von stromnetz-live) ----------
+   Grundton 100 Hz (wie das Brummen eines Trafos: doppelte Netzfrequenz), weich gefiltert, zwei leicht verstimmte Stimmen
+   für ein langsames Schweben. Abweichung verstärkt: ±50 mHz = ±2 Halbtöne, damit man die feinen Schwankungen hört.
+   Neuer Messwert alle 2 s, der Ton gleitet weich dorthin. Läuft nur, solange der Knopf an ist und die Seite sichtbar ist. */
+const HUM={ctx:null,on:false,timer:null,hz:null};
+const humPref=()=>localStorage.getItem("kpHum")!=="0";   // Standard: an (Nutzer 20.12.), aus nur wenn selbst ausgeschaltet
+const humPitch=hz=>100*Math.pow(2,Math.max(-6,Math.min(6,(hz-50)*1000/50*2))/12);
+function humStart(){const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
+  const ctx=HUM.ctx=new C(),t=ctx.currentTime,out=ctx.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(.09,t+2.5);
+  const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=520;lp.Q.value=.7;lp.connect(out);out.connect(ctx.destination);
+  const lfo=ctx.createOscillator(),lfoG=ctx.createGain();lfo.frequency.value=.12;lfoG.gain.value=.25;   // langsames Atmen der Lautstärke
+  const breath=ctx.createGain();breath.gain.value=.75;lfo.connect(lfoG);lfoG.connect(breath.gain);breath.connect(lp);lfo.start();
+  HUM.osc=[];for(const [mul,det,vol,type] of [[1,0,.55,"sine"],[1,-4,.45,"sine"],[2,3,.22,"triangle"],[3,0,.08,"sine"]]){
+    const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.detune.value=det;g.gain.value=vol;o.connect(g);g.connect(breath);
+    o.frequency.value=humPitch(HUM.hz||50)*mul;o.start();HUM.osc.push([o,mul])}
+  HUM.out=out;HUM.lfo=lfo;return true}
+function humSet(hz){HUM.hz=hz;if(!HUM.ctx)return;const t=HUM.ctx.currentTime;for(const [o,mul] of HUM.osc)o.frequency.setTargetAtTime(humPitch(hz)*mul,t,.8)}
+function humStop(){if(!HUM.ctx)return;const ctx=HUM.ctx,t=ctx.currentTime;HUM.out.gain.cancelScheduledValues(t);HUM.out.gain.setValueAtTime(HUM.out.gain.value,t);
+  HUM.out.gain.linearRampToValueAtTime(0,t+1.2);setTimeout(()=>ctx.close(),1400);HUM.ctx=null}
+async function humTick(){if(!HUM.on)return;try{const r=await api("grid/freq");if(r.hz){humSet(r.hz);const el=q("#nhumv");if(el){const dev=(r.hz-50)*1000;el.textContent=`${f(r.hz,3)} Hz · ${dev>=0?"+":"−"}${f(Math.abs(dev))} mHz`}}}catch(err){}}
+function humToggle(btn,user){HUM.on=!HUM.on;if(user)localStorage.setItem("kpHum",HUM.on?"1":"0");
+  if(HUM.on){if(!humStart()){HUM.on=false;return}humTick();HUM.timer=setInterval(humTick,2000)}else{clearInterval(HUM.timer);humStop()}
+  if(btn){btn.classList.toggle("act",HUM.on);btn.textContent=HUM.on?"🔊 Netzbrummen aus":"🔈 Netzbrummen an"}}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&HUM.on)humToggle(q("[data-nhum]"))});
+
 function freqCard(){const s=X2.freq&&X2.freq.series&&X2.freq.series.grid_frequency;if(!s||s.length<3)return"";
   const v=s.map(x=>x[1]).filter(x=>x!=null),cur=v[v.length-1],lo=Math.min(...s.map(x=>x[2]??x[1])),hi=Math.max(...s.map(x=>x[3]??x[1]));
   const Wd=340,Hd=90,rng=.2,y=x=>Hd/2-(x-50)/rng*(Hd/2-6),xx=i=>i*(Wd-2)/(s.length-1)+1;
   const dev=Math.abs(cur-50)*1000,col=dev<50?"var(--green)":dev<100?"var(--yellow)":"var(--red)";
   return `<div class="card"><h2>Netzfrequenz an deinem Hausanschluss</h2>
     <div class="namp"><span class="nampd" style="background:${col}"></span><b>${f(cur,3)} Hz</b><span>${cur>=50?"+":"−"}${f(dev)} mHz zum Soll 50,000 Hz</span></div>
+    <div class="nhum"><button class="chip ${HUM.on?"act":""}" data-nhum>${HUM.on?"🔊 Netzbrummen aus":"🔈 Netzbrummen an"}</button><span id="nhumv" class="small">${HUM.on&&HUM.hz?f(HUM.hz,3)+" Hz":"Ton folgt der Frequenz: höher = mehr Strom als Bedarf, tiefer = zu wenig"}</span></div>
     <svg viewBox="0 0 ${Wd} ${Hd}" class="nfreq" preserveAspectRatio="none" role="img" aria-label="Netzfrequenz letzte 30 Minuten">
       <rect x="0" y="${y(50.05)}" width="${Wd}" height="${y(49.95)-y(50.05)}" fill="var(--green)" opacity=".08"/>
       <line x1="0" x2="${Wd}" y1="${y(50)}" y2="${y(50)}" stroke="var(--line)" stroke-dasharray="3 3"/>
@@ -206,6 +233,7 @@ window.renderNetz=async function(force){const v=q("#v-netz");if(!v)return;
   const pick=cc=>{N.sel=N.sel==cc?null:cc;v.querySelectorAll(".ncirc").forEach(c=>c.classList.toggle("nsel",c.parentNode.dataset.cc==N.sel));
     q("#ninfo").innerHTML=info(d);const x=q("[data-nclose]");if(x)x.onclick=()=>pick(N.sel)};
   v.querySelectorAll(".nctry").forEach(g=>{g.onclick=()=>pick(g.dataset.cc);g.onkeydown=ev=>{if(ev.key=="Enter"||ev.key==" "){ev.preventDefault();pick(g.dataset.cc)}}});
+  const hb=v.querySelector("[data-nhum]");if(hb)hb.onclick=()=>humToggle(hb,true);
   const x0=q("[data-nclose]");if(x0)x0.onclick=()=>pick(N.sel);
 };
 // Zeitraum-Zahlen für die Dunkelflauten-Liste (index.html, lowsDetail)
@@ -219,4 +247,9 @@ window.netzImportHtml=async function(from,to){
     <div class="row2"><span>🏭 davon Kohlestrom aus dem Ausland</span><b>${gwh(t.coal)} · ${pct(t.coal,t.imp)} %</b></div>
     ${top?`<p class="small">Größte Netto-Lieferanten: ${top}.</p>`:""}${d.days_with_data<d.days?`<p class="small">Nur ${d.days_with_data} von ${d.days} Tagen mit Daten.</p>`:""}`};
 setInterval(()=>{if(view=="netz"&&document.visibilityState=="visible")renderNetz()},5*60e3);
+// Browser erlauben Ton erst nach einem Tippen: beim Tippen auf den Reiter "Netz" (oder irgendwo auf der Seite, wenn sie
+// direkt mit #netz geöffnet wurde) startet das Brummen automatisch, solange es nicht ausgeschaltet wurde.
+document.addEventListener("click",ev=>{if(HUM.on||!humPref()||ev.target.closest("[data-nhum]"))return;
+  if(view=="netz"||ev.target.closest('nav button[data-v="netz"]'))humToggle(q("[data-nhum]"))},true);
+document.addEventListener("kp:render",ev=>{if(ev.detail.view!="netz"&&HUM.on)humToggle(null)});   // anderer Reiter: Ton aus
 })();

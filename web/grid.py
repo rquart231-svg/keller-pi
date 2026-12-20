@@ -200,3 +200,13 @@ def capacity():
         if m and mw > 0:
             out[m[0]] = out.get(m[0], 0) + mw
     return {"year": y, "mw": {k: round(v) for k, v in out.items()}}
+
+
+@router.get("/freq")
+def freq():
+    """Juengste gemessene Netzfrequenz am Hausanschluss (Deye, ~2 s) fuer das Netzbrummen. Nur ein Wert, sehr leicht."""
+    res = vm_instant("last_over_time(deye_grid_frequency[30s])")
+    if not res:
+        return {"hz": None, "t": None}
+    t, v = res[0]["value"]
+    return {"hz": round(float(v), 4), "t": float(t)}
