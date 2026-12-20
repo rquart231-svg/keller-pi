@@ -54,7 +54,7 @@ const STAGE=[
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
-  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["stor","Batteriespeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
+  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["stor","Batteriespeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
@@ -257,6 +257,19 @@ function negInfo(){const F=D.facts,N=F&&F.neg;if(!N)return`<p class="ltmuted">B�
     <div class="ltr"><span>Stunden über 20 ct</span><b>${f(sum(a.high))} h</b><em>${b?prev+": "+f(sum(b.high))+" h":""}</em></div>
     <p class="ltfoot">Negativ = mehr Strom als Bedarf, meist mittags im Sommer. Zeigt fehlende Speicher, ist aber gut für dynamische Tarife.</p>`}
 
+/* Feste Jahreszahlen (keine Schnittstelle): EEG-Konto (Übertragungsnetzbetreiber) und Netzengpass-Kosten (Bundesregierung, BT-Drs. 21/7804).
+   Einmal im Jahr von Hand nachtragen. */
+const KOST={eeg:[[2024,18.5],[2025,16.5],[2027,17.5,1]],eng:[[2024,2.95,1.07],[2025,3.08,1.37]],ew:83.5,
+  src:"Übertragungsnetzbetreiber (EEG-Konto, Prognose Okt. 2026), Bundesregierung BT-Drs. 21/7804. Jahreswerte"};
+function kostInfo(){const E=KOST.eeg,N=KOST.eng,mx=Math.max(...E.map(x=>x[1])),last=E.filter(x=>!x[2]).pop(),nl=N[N.length-1];
+  const row=(l,v,c,sub)=>`<div class="ltu"><span>${l}</span><div class="ltut"><i style="width:${100*v/mx}%;background:${c}"></i></div><b>${f(v,1)} Mrd. €</b>${sub?`<em>${sub}</em>`:""}</div>`;
+  return `<div class="ltwhy" style="border-color:${K.yellow}"><small>Pro Einwohner und Jahr</small><b style="color:${K.yellow}">≈ ${f(last[1]*1000/KOST.ew)} € Förderung + ${f(nl[1]*1000/KOST.ew)} € Netzengpässe</b></div>
+    <div class="ltsub">Ökostrom-Förderung (EEG)</div>
+    ${E.map(x=>row(x[0]+(x[2]?" Prognose":""),x[1],x[2]?"#5b6b7d":K.green)).join("")}
+    <div class="ltsub">Netzengpässe (in den Netzentgelten)</div>
+    ${N.map(x=>row(String(x[0]),x[1],"#46c6ef")).join("")}<p class="ltmuted" style="margin:2px 0 0">Davon Reserve-Kraftwerke: ${N.map(x=>`${x[0]} ${f(x[2],1)} Mrd. €`).join(", ")}</p>
+    <p class="ltexp">Seit 2022 zahlt der Bund die Förderung, nicht mehr die Stromkunden. Engpässe gibt es, weil Leitungen von Nord nach Süd fehlen.</p>
+    <p class="ltfoot">Quelle: ${e(KOST.src)}.</p>`}
 function partsInfo(){const P=D.facts&&D.facts.price_parts;if(!P)return`<p class="ltmuted">Wird geladen.</p>`;
   const cols=["#46c6ef","#b59cf0","#ff8c42","#f6c344","#7ccf5a","#e46fb0"];
   return `<div class="ltbig" style="margin:0 0 6px">${f(P.total,1)}<small> ct/kWh Ø Haushalt</small></div>
@@ -405,7 +418,7 @@ function sineStart(){if(!SIN.raf&&!matchMedia("(prefers-reduced-motion: reduce)"
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -481,7 +494,7 @@ function fitInfo(b,k){const st=q("#v-netz .ltstage");if(!st||innerWidth<1100)ret
   if(svg){const over=hh()-room,cur=svg.viewBox.baseVal.height;
     if(Math.abs(over)>=6&&!(over<0&&cur>=300)){FIT_H=Math.max(70,Math.min(300,Math.round(cur-over)));if(Math.abs(FIT_H-cur)>4)b.innerHTML=`<div class="ltfade">${infoHtml(k)}</div>`;FIT_H=0}}
   /* reicht das nicht (kleiner Fernseher), Schrift dieser Ansicht stufenweise etwas kleiner */
-  let fs=parseFloat(getComputedStyle(b).fontSize);const min=fs*.84;while(hh()>room+2&&fs>min){fs-=.5;b.style.fontSize=fs+"px"}}
+  let fs=parseFloat(getComputedStyle(b).fontSize);const min=fs*.8;while(hh()>room+2&&fs>min){fs-=.5;b.style.fontSize=fs+"px"}}
 function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true)},STAGE_MS)}
 function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;

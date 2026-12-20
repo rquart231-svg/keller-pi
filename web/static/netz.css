@@ -241,3 +241,4 @@ html.lt-on header h1{color:#e9eef4}
 @media (max-width:599px){.ltr{grid-template-columns:minmax(0,1fr) auto}.ltr em{grid-column:1/-1;text-align:left;margin-top:-4px}}
 /* Fernseher (Sofa-Abstand): Überschriften und Fußnoten größer und heller */
 @media (min-width:1600px){.lt h3{font-size:.9em;color:#a9b6c4}.ltfoot{font-size:.92em}.ltleg{font-size:.95em}}
+.ltsub{font-size:.78em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--d);margin:10px 0 2px}
