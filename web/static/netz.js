@@ -54,10 +54,10 @@ const STAGE=[
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
-  ["rek","Deine Rekorde"],["teil","Strompreis-Anteile"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
+  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
-let D={facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
+let D={gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
 let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
@@ -264,6 +264,34 @@ function partsInfo(){const P=D.facts&&D.facts.price_parts;if(!P)return`<p class=
     ${P.parts.map((x,i)=>`<div class="ltr"><span><i class="ltsq" style="background:${cols[i]}"></i>${e(x[0])}</span><b>${f(x[1],2)} ct</b><em>${pct(x[1],P.total)} %</em></div>`).join("")}
     <p class="ltfoot">Quelle: ${e(P.source)}. Nur rund 4 von 10 Cent sind der Strom selbst, der Rest Netz und Staat.</p>`}
 
+function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return`<p class="ltmuted">Gasspeicher-Daten werden geladen.</p>`;const P=G.last_year;
+  const col=L.full>=60?K.green:L.full>=35?K.yellow:K.red,[w,h]=chartWH(130),S0=G.series||[];
+  const cut=new Date(L.day);cut.setMonth(cut.getMonth()-12);const ly=S0.filter(p=>new Date(p[0])<=new Date(P?P.day:0)).slice(-120),cur=S0.slice(-120);
+  const xx=(i,n)=>4+i*(w-8)/Math.max(1,n-1),yy=v=>h-18-(v/100)*(h-36);
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Füllstand Gasspeicher">`;
+  [0,50,100].forEach(v=>s+=`<line x1="0" x2="${w}" y1="${yy(v).toFixed(1)}" y2="${yy(v).toFixed(1)}" style="stroke:#1a2532"/><text x="${w-2}" y="${(yy(v)-3).toFixed(1)}" class="lax" text-anchor="end">${v} %</text>`);
+  if(ly.length>1)s+=`<polyline points="${ly.map((p,i)=>`${xx(i,ly.length).toFixed(1)},${yy(p[1]).toFixed(1)}`).join(" ")}" style="fill:none;stroke:#5b6b7d;stroke-width:2;stroke-dasharray:5 4"/>`;
+  if(cur.length>1)s+=`<polyline points="${cur.map((p,i)=>`${xx(i,cur.length).toFixed(1)},${yy(p[1]).toFixed(1)}`).join(" ")}" style="fill:none;stroke:${col};stroke-width:2.5"/>`;
+  s+=`<text x="4" y="${h-3}" class="lax">vor 4 Monaten</text><text x="${w-4}" y="${h-3}" class="lax" text-anchor="end">${new Date(L.day).toLocaleDateString("de-DE")}</text></svg>`;
+  const d=P?L.full-P.full:null;
+  return `<div class="ltwx"><b style="color:${col}">${f(L.full,1)} %</b><span>${f(L.twh)} TWh im Speicher · ${L.trend<0?"wird entnommen":"wird befüllt"} (${sgn(L.trend)}${f(Math.abs(L.trend),2)} %/Tag)</span></div>${s}
+    <div class="ltleg"><span><i style="background:${col}"></i>${new Date(L.day).getFullYear()}</span>${P?`<span><i class="ltdash" style="border-color:#5b6b7d"></i>Vorjahr</span>`:""}</div>
+    ${P?`<div class="ltr"><span>Gleicher Tag im Vorjahr</span><b>${f(P.full,1)} %</b><em>${sgn(d)}${f(Math.abs(d),1)} Pkt.</em></div>`:""}
+    <p class="ltfoot">Gasspeicher sind der Winterpuffer für Heizungen und Gaskraftwerke. Quelle: ${e(G.source)}.</p>`}
+
+function eingrInfo(){const E0=D.eingr,M=E0&&E0.months;if(!M||!M.length)return`<p class="ltmuted">Netzeingriffe werden geladen${E0&&E0.error?" (Fehler beim Abruf)":""}.</p>`;
+  const [w,h]=chartWH(140),bw=(w-8)/M.length,tot=x=>x.rd_down_ee+x.rd_down_conv+x.rd_down_other+x.curtail,mx=Math.max(1,...M.map(tot));
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Netzeingriffe je Monat">`;
+  M.forEach((x,i)=>{let y=h-18;const x0=4+i*bw;[[x.curtail,"#46c6ef"],[x.rd_down_ee,K.green],[x.rd_down_conv,"#9aa6b4"],[x.rd_down_other,"#5b6b7d"]].forEach(([v,c])=>{const hh=(h-30)*v/mx;y-=hh;
+      s+=`<rect x="${(x0+1).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${hh.toFixed(1)}" style="fill:${c}${x.partial?";opacity:.55":""}"/>`});
+    if(i%(w<380?4:2)==0||i==M.length-1)s+=`<text x="${(x0+bw/2).toFixed(1)}" y="${h-4}" class="lax" text-anchor="middle">${new Date(x.month+"-15").toLocaleDateString("de-DE",{month:"short"})}</text>`});
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx)} GWh</text></svg>`;
+  const full=M.filter(x=>!x.partial),sum=k=>full.reduce((a,x)=>a+x[k],0),ee=sum("rd_down_ee")+sum("curtail");
+  return s+`<div class="ltleg"><span><i style="background:#46c6ef"></i>Abregelung</span><span><i style="background:${K.green}"></i>Redispatch Ökostrom</span><span><i style="background:#9aa6b4"></i>Redispatch konventionell</span></div>
+    <div class="ltr"><span>Ökostrom gedrosselt</span><b>${f(ee)} GWh</b><em>${f(ee/3.5)} Tsd. Haushalte/Jahr</em></div>
+    <div class="ltr"><span>Kraftwerke dafür hochgefahren</span><b>${f(sum("rd_up"))} GWh</b><em></em></div>
+    <p class="ltfoot">Bei Netzengpässen drosseln die Netzbetreiber Anlagen und fahren andere hoch. Bezahlt wird das über die Netzentgelte. Summen: letzte ${full.length} volle Monate. Quelle: netztransparenz.de.</p>`}
+
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
 function wsNow(){const n=D.mix&&D.mix.now;return n?(n.mw.Wind||0)+(n.mw.Solar||0):null}
@@ -350,7 +378,7 @@ function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;cons
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="eingr")return eingrInfo();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -462,6 +490,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
   if(Date.now()-D.hT>5*60e3){D.hT=Date.now();const d0=new Date();d0.setHours(0,0,0,0);
     tasks.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
+  if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
   if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}
