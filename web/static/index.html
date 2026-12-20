@@ -1503,17 +1503,38 @@ async function pagePrice(s,e){
 function dynEnd(spot){const d=CFG.tariff.dynamic;return(spot+d.netzentgelt+d.umlagen+d.konzessionsabgabe+d.stromsteuer+(d.marge||0))*(1+d.mwst/100)}
 function priceNote(){const d=CFG.tariff.dynamic;return`<p class="note">Dynamischer Endpreis = (Börsenpreis + Netzentgelt ${fmt(d.netzentgelt,2)} + Umlagen ${fmt(d.umlagen,2)} + Konzessionsabgabe ${fmt(d.konzessionsabgabe,2)} + Stromsteuer ${fmt(d.stromsteuer,2)} + Marge ${fmt(d.marge||0,2)} ct) × ${fmt(1+d.mwst/100,2)} MwSt. Netzentgelt E.DIS ist noch eine Schätzung. Grundpreise nicht enthalten. Börsenpreis: Energy-Charts (Fraunhofer ISE), Rückfall SMARD (Bundesnetzagentur).</p>`}
 async function pageMix(s,e){
-  if(PG.per!="day"){PG.per="day"}
-  const day=await pageMixDay(s,e);
+  // Tag: Stundenmix; Woche/Monat/Jahr: Tageswerte. Die Dunkelflauten folgen dem gewählten Zeitraum (umschaltbar auf alle Jahre).
+  LOWS.range=PG.per=="day"?null:[iso(s),iso(e),perLabel(PG.per,s,e).replace(/<small>.*<\/small>/,"")];
+  const top=PG.per=="day"?await pageMixDay(s,e):await pageMixPeriod(s,e);
   setTimeout(lowsLoad,0);   // nach dem Einsetzen der Seite (renderPage setzt das HTML synchron nach diesem await)
-  return day+`<div class="card" id="lows"><h2>Dunkelflauten</h2><span class="muted">Lade…</span></div>`;
+  return top+`<div class="card" id="lows"><h2>Dunkelflauten</h2><span class="muted">Lade…</span></div>`;
+}
+async function pageMixPeriod(s,e){
+  const r=await api(`mix/days?start=${iso(s)}&end=${iso(e)}`),D=r.days;
+  if(!D.length)return`<div class="card"><p class="muted">Für diesen Zeitraum sind keine Strommix-Tageswerte gespeichert.</p></div>`;
+  const avg=k=>{const a=D.filter(x=>x[k]!=null);return a.length?a.reduce((t,x)=>t+x[k],0)/a.length:null};
+  const gw=D.reduce((t,x)=>t+x.gwh,0),wsE=D.reduce((t,x)=>t+x.gwh*x.ws/100,0),co2E=D.reduce((t,x)=>t+x.gwh*x.g_kwh,0);
+  const W=680,H=180,Lm=34,B=20,T=8,n=D.length,bw=(W-Lm)/n,mx=Math.max(50,...D.map(x=>x.ws))*1.05,Y=v=>T+(H-T-B)*(1-v/mx);
+  let g="";for(const v of [0,20,40,60,80].filter(v=>v<=mx))g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${Lm-4}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  const t0=new Date(iso(s)+"T00:00");
+  D.forEach(x=>{const i=Math.round((new Date(x.day+"T00:00")-t0)/864e5);g+=`<rect x="${Lm+i*bw+(bw>3?.5:0)}" y="${Y(x.ws)}" width="${Math.max(1,bw-(bw>3?1:0))}" height="${Y(0)-Y(x.ws)}" fill="${x.ws<=20?"var(--red)":"var(--green)"}"><title>${new Date(x.day+"T12:00").toLocaleDateString("de-DE")}: ${fmt(x.ws,1)} % Wind+Solar${x.cf!=null?", Auslastung "+fmt(x.cf,1)+" %":""}</title></rect>`});
+  g+=`<line x1="${Lm}" x2="${W}" y1="${Y(20)}" y2="${Y(20)}" stroke="var(--red)" stroke-dasharray="4 3"/>`;
+  const lbl=PG.per=="year"?[0,3,6,9].map(m=>[Math.round((new Date(s.getFullYear(),m,1)-t0)/864e5),new Date(s.getFullYear(),m,1).toLocaleDateString("de-DE",{month:"short"})]):[[0,new Date(s).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})],[Math.round(n/2),new Date(+t0+Math.round(n/2)*864e5).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})]];
+  for(const [i,t] of lbl)g+=`<text class="axis" x="${Lm+i*bw}" y="${H-5}">${t}</text>`;
+  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar</div><div class="v">${fmt(gw?100*wsE/gw:null,1)} %</div></div>
+   <div class="kpi"><div class="k">Auslastung Ø</div><div class="v">${fmt(avg("cf"),1)} %</div></div>
+   <div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(gw?co2E/gw:null)} g/kWh</div></div>
+   <div class="kpi"><div class="k">Tage ≤ 20 % Wind+Solar</div><div class="v">${D.filter(x=>x.ws<=20).length} von ${D.length}</div></div></div>
+   <div class="card"><h2>Anteil Wind + Solar je Tag (%)</h2><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><p class="small">Rot = höchstens 20 %. Gestrichelt: 20-%-Grenze. Tippen/Zeigen auf einen Balken zeigt den Wert.</p></div>
+   <p class="note">Anteile und CO₂ nach erzeugter Strommenge gewichtet (${fmt(gw)} GWh öffentliche Nettoerzeugung im Zeitraum). Daten: SMARD (Bundesnetzagentur), jüngste Tage Energy-Charts.</p>`;
 }
 /* Dunkelflauten: Zeiträume ab 3 Tagen in Folge, an denen Wind + Solar je Tag höchstens X % erzeugt haben (Nutzer 15.12.) */
-const LOWS={share:20,mode:"ws",sel:"max",data:null,key:""};
+const LOWS={share:20,mode:"ws",sel:"max",data:null,key:"",range:null,scope:"per"};
 async function lowsLoad(){
   const box=document.getElementById("lows");if(!box)return;
-  const key=LOWS.share+"|"+LOWS.mode;
-  if(LOWS.key!=key){LOWS.data=null;try{LOWS.data=await api(`mix/lows?max_share=${LOWS.share}&mode=${LOWS.mode}`);LOWS.key=key}
+  const rg=LOWS.range&&LOWS.scope!="all"?LOWS.range:null;
+  const key=LOWS.share+"|"+LOWS.mode+"|"+(rg?rg[0]+rg[1]:"all");
+  if(LOWS.key!=key){LOWS.data=null;try{LOWS.data=await api(`mix/lows?max_share=${LOWS.share}&mode=${LOWS.mode}${rg?`&start=${rg[0]}&end=${rg[1]}`:""}`);LOWS.key=key}
     catch(err){box.innerHTML=`<h2>Dunkelflauten</h2><p class="muted">${err.message=="404"?"Für die Auslastung fehlen noch die Leistungsdaten.":"Auswertung nicht verfügbar ("+esc(err.message)+")."}</p><button class="chip" id="lback">Zurück zum Anteil</button>`;
       document.getElementById("lback").onclick=()=>{LOWS.mode="ws";LOWS.share=20;lowsLoad()};return}}
   lowsRender();
@@ -1529,21 +1550,23 @@ function lowsRender(){
   let list=LOWS.sel=="max"?[...runs].sort((a,b)=>b.days-a.days||a.avg-b.avg):runs.filter(r=>r.days==+LOWS.sel).reverse();
   const longest=runs.length?[...runs].sort((a,b)=>b.days-a.days||a.avg-b.avg)[0]:null;
   let h=`<h2>Dunkelflauten · ${cfm?`Wind + Solar höchstens ${LOWS.share} % ausgelastet`:`höchstens ${LOWS.share} % ${what} je Tag`}</h2>
-   <p class="small" style="margin:0 0 8px">Alle Zeiträume mit mindestens 3 Tagen in Folge seit ${L.first?new Date(L.first).getFullYear():"–"}. „Maxima“ zeigt alle, längste zuerst; „N Tage“ alle Flauten genau dieser Länge. Tippen auf einen Zeitraum zeigt CO₂, den Vergleich mit Kernkraft und andere EU-Länder.</p>
+   ${LOWS.range?`<div class="seg">${[["per",LOWS.range[2]],["all","Alle Jahre seit 2015"]].map(([k,l])=>`<button data-lsc="${k}" class="${(LOWS.scope||"per")==k?"act":""}">${esc(l)}</button>`).join("")}</div>`:""}
+   <p class="small" style="margin:0 0 8px">${L.start?`Zeiträume mit mindestens 3 Tagen in Folge, die in ${esc(LOWS.range[2])} liegen oder hineinreichen (in voller Länge).`:`Alle Zeiträume mit mindestens 3 Tagen in Folge seit ${L.first?new Date(L.first).getFullYear():"–"}.`} „Maxima“ zeigt alle, längste zuerst; „N Tage“ alle Flauten genau dieser Länge. Tippen auf einen Zeitraum zeigt CO₂, den Vergleich mit Kernkraft und andere EU-Länder.</p>
    <div class="seg">${(cfm?[5,8,10,12]:[15,20,25,30]).map(v=>`<button data-ls="${v}" class="${LOWS.share==v?"act":""}">≤ ${v} %</button>`).join("")}</div>
    <div class="seg">${[["ws","Wind+Solar"],["ren","Anteil alle EE"],["cf","Auslastung"]].map(([k,l])=>`<button data-lm="${k}" class="${LOWS.mode==k?"act":""}">${l}</button>`).join("")}</div>
    <div class="kpis"><div class="kpi"><div class="k">Zeiträume ≥ 3 Tage</div><div class="v">${runs.length}</div></div>
    <div class="kpi"><div class="k">Längster</div><div class="v">${longest?longest.days+" Tage":"–"}</div></div>
-   <div class="kpi"><div class="k">Tage ≤ ${LOWS.share} %${cfm?" Ausl.":""}</div><div class="v">${fmt(L.low_days)}</div></div>
-   <div class="kpi"><div class="k">Schwächster Tag</div><div class="v">${L.lowest_day?fmt(L.lowest_day.share,1)+" %":"–"}</div></div></div>
+   <div class="kpi"><div class="k">Tage ≤ ${LOWS.share} %${cfm?" Ausl.":""}${L.start?"":" (alle Jahre)"}</div><div class="v">${fmt(L.low_days)} <span class="small">von ${fmt(L.n_days)}</span></div></div>
+   <div class="kpi"><div class="k">Schwächster Tag</div><div class="v">${L.lowest_day?fmt(L.lowest_day.share,1)+" %":"–"} <span class="small">${L.lowest_day?new Date(L.lowest_day.day+"T12:00").toLocaleDateString("de-DE"):""}</span></div></div></div>
    <div class="chips"><button class="chip ${LOWS.sel=="max"?"act":""}" data-lsel="max">🏆 Maxima</button>${Array.from({length:Math.max(0,maxLen-2)},(_,i)=>maxLen-i).map(n=>{const c=cnt(n);return`<button class="chip ${LOWS.sel==n?"act":""}" data-lsel="${n}" ${c?"":"disabled style='opacity:.35'"}>${n} Tage · ${c}</button>`}).join("")}</div>`;
-  if(!list.length)h+=`<p class="muted">Keine Zeiträume mit 3 oder mehr Tagen in Folge im gespeicherten Zeitraum.</p>`;
+  if(!list.length)h+=`<p class="muted">Keine Zeiträume mit 3 oder mehr Tagen in Folge ${L.start?"in diesem Zeitraum":"im gespeicherten Zeitraum"}.</p>`;
   else h+=`<table class="t"><tr><th style="text-align:left">${LOWS.sel=="max"?`Alle ${runs.length} Zeiträume, längste zuerst`:"Zeitraum (neueste zuerst)"}</th><th>Tage</th><th>Ø</th><th>min</th><th></th></tr>${list.map((r,i)=>`<tr data-lrun="${i}" style="cursor:pointer"><td style="text-align:left">${dl(r.from)}<br><span class="small">bis ${dl(r.to)}${r.open?" · läuft noch":""}</span></td><td><b>${r.days}</b></td><td style="white-space:nowrap">${fmt(r.avg,1)} %</td><td style="white-space:nowrap">${fmt(r.min,1)} %</td><td>${spark(r.shares)}</td></tr>`).join("")}</table>`;
   const src=Object.entries(L.sources||{}).map(([k,v])=>`${esc(k)} ${fmt(v)} Tage`).join(", ");
   h+=`<p class="note">Datenbasis: ${L.first?dl(L.first)+" bis "+dl(L.last):"–"} (${fmt(L.n_days)} Tage; ${src}). ${cfm?"Auslastung = Tagesertrag Wind + Solar ÷ (installierte Leistung Wind + Solar × 24 h). Installierte Leistung: Energy-Charts (Fraunhofer ISE), Wind an Land + auf See + Solar (Wechselrichterleistung AC), Jahresendwerte, dazwischen linear. So sind alle Jahre vergleichbar, auch wenn heute viel mehr Anlagen stehen.":`Anteil = Tagessumme ${what} ÷ gesamte öffentliche Nettoerzeugung Deutschland, ohne Import. Achtung: Eine feste Grenze trifft frühe Jahre mit wenig Anlagen öfter, für Vergleiche über die Jahre „Auslastung“ nehmen.`} Ein Zeitraum zählt bei genau der Länge, die er hatte (eine 7-Tage-Flaute steht nur unter „7 Tage“).${L.first&&L.first>"2015-01-31"?" Ältere Jahre fehlen noch: Tageswerte ab 2015 werden einmalig nachgeladen.":""}</p>`;
   box.innerHTML=h;
   box.querySelectorAll("[data-ls]").forEach(b=>b.onclick=()=>{LOWS.share=+b.dataset.ls;box.querySelector("h2").insertAdjacentHTML("afterend",`<span class="muted">Lade…</span>`);lowsLoad()});
   box.querySelectorAll("[data-lm]").forEach(b=>b.onclick=()=>{const was=LOWS.mode=="cf";LOWS.mode=b.dataset.lm;if((LOWS.mode=="cf")!=was)LOWS.share=LOWS.mode=="cf"?10:20;lowsLoad()});
+  box.querySelectorAll("[data-lsc]").forEach(b=>b.onclick=()=>{LOWS.scope=b.dataset.lsc;lowsLoad()});
   box.querySelectorAll("[data-lsel]").forEach(b=>b.onclick=()=>{LOWS.sel=b.dataset.lsel;lowsRender()});
   box.querySelectorAll("[data-lrun]").forEach(tr=>tr.onclick=()=>lowsDetail(tr,list[+tr.dataset.lrun]));
 }
@@ -1568,7 +1591,7 @@ async function lowsDetail(tr,r){
    <button class="chip" data-lday="${r.from}">Ersten Tag im Strommix zeigen ›</button></div>`;
   tr.insertAdjacentHTML("afterend",`<tr class="ldet"><td colspan="5" style="text-align:left">${h}</td></tr>`);
   const d=tr.nextElementSibling;
-  d.querySelector("[data-lday]").onclick=e=>{e.stopPropagation();PG.anchor=new Date(r.from+"T12:00");renderPage().then(()=>window.scrollTo({top:0,behavior:"smooth"}))};
+  d.querySelector("[data-lday]").onclick=e=>{e.stopPropagation();PG.per="day";PG.anchor=new Date(r.from+"T12:00");renderPage().then(()=>window.scrollTo({top:0,behavior:"smooth"}))};
   if(window.netzImportHtml)netzImportHtml(r.from,r.to).then(h=>d.querySelector(".limp").innerHTML=h).catch(err=>d.querySelector(".limp").innerHTML=`<p class="muted">Import nicht verfügbar (${esc(err.message)}).</p>`);
   try{const eu=await api(`mix/eu?start=${r.from}&end=${r.to}`),rows=eu.rows;const mx=Math.max(1,...rows.map(x=>x.g_kwh));
     d.querySelector(".leu").innerHTML=rows.length<2?`<p class="muted">Für diesen Zeitraum sind noch keine Länderdaten geladen.</p>`:

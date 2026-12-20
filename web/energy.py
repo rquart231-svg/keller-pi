@@ -394,7 +394,8 @@ def mix_daily():
 
 
 @router.get("/mix/lows")
-def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
+def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3, start: str | None = None,
+             end: str | None = None):
     """Zeitraeume mit min_days und mehr Tagen in Folge, an denen der Tagesanteil Wind+Solar (mode=ws) bzw. aller
     Erneuerbaren (mode=ren) hoechstens max_share % betrug, oder (mode=cf) Wind+Solar hoechstens max_share % ihrer
     installierten Leistung lieferten (Auslastung; ueber die Jahre vergleichbar)."""
@@ -429,13 +430,32 @@ def mix_lows(max_share: float = 20, mode: str = "ws", min_days: int = 3):
                     "nuclear_gwh": round(cats.get("Kernkraft", 0) / 1000),
                     "co2_t": co2, "co2_sum_t": sum(co2.values()), "nuclear_alt_t": round(fossil * NUCLEAR_LC / 1000),
                     "g_kwh": round(co2_g_kwh(cats) or 0)})
+    if start or end:
+        # nur der gewaehlte Zeitraum [start, end): Flauten, die ihn beruehren (in voller Laenge), Tageszahlen nur darin
+        a0 = start or "0000-01-01"
+        b0 = end or "9999-12-31"
+        res = [r for r in res if r["to"] >= a0 and r["from"] < b0]
+        daily = [x for x in daily if a0 <= x[0].isoformat() < b0]
+        last = daily[-1][0] if daily else None
     srcs = {}
     for row in daily:
         srcs[row[3]] = srcs.get(row[3], 0) + 1
-    return {"max_share": max_share, "mode": mode, "min_days": min_days, "runs": res,
+    return {"max_share": max_share, "mode": mode, "min_days": min_days, "runs": res, "start": start, "end": end,
             "first": daily[0][0].isoformat() if daily else None, "last": last.isoformat() if last else None,
             "n_days": len(daily), "low_days": sum(1 for x in daily if x[k] <= max_share), "sources": srcs,
             "lowest_day": min(({"day": x[0].isoformat(), "share": x[k]} for x in daily), key=lambda y: y["share"], default=None)}
+
+
+@router.get("/mix/days")
+def mix_days(start: str, end: str):
+    """Tageswerte Strommix Deutschland im Zeitraum [start, end): Anteil Wind+Solar, alle EE, Auslastung, CO2 g/kWh."""
+    out = []
+    for x in mix_daily():
+        d = x[0].isoformat()
+        if start <= d < end:
+            out.append({"day": d, "ws": x[1], "ren": x[2], "cf": x[5], "g_kwh": round(co2_g_kwh(x[4]) or 0),
+                        "gwh": round(sum(x[4].values()) / 1000, 1)})
+    return {"start": start, "end": end, "days": out}
 
 
 EU_NAMES = {"de": "Deutschland", "fr": "Frankreich", "pl": "Polen", "cz": "Tschechien", "at": "Österreich",
