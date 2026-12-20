@@ -44,17 +44,19 @@ const LBL={BE:[-1,-9],BB:[1,24],HH:[-1,-7],HB:[-1,-7],SL:[1,15],RP:[-1,-6],HE:[1
 const HOME=[13.59,52.68],DEC=[10.4,51.2];
 // Bühne: Szenen. z = Ausschnitt [lon, lat, Höhe in Breitengraden], nb = Nachbarn der Region, hl = hervorgehobene Länder
 const STAGE=[
+  {t:"Dein Haus · Energie jetzt",house:1},
+  {t:"Dein Tag · Sonne, Verbrauch, Akku",day:1},
   {t:"Deutschland · Stromflüsse jetzt",z:null},
   {t:"Norden · Skandinavien",z:[10.4,55.0,4.6],nb:["dk","se","no","nl"],hl:["SH","MV","HH","HB","NI"]},
   {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
   {t:"Süden und Osten",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
   {t:"Brandenburg · Zuhause",z:[13.35,52.4,2.9],hl:["BB","BE"],home:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1}];
-const INFO=[["imp","Import · heute"],["nb","Nachbarn · jetzt"],["price","Börsenpreis"],
-  ["gen","Erzeugung · heute"],["src","Auslastung · jetzt"],["home","Dein Haus"],["low","Dunkelflaute"]];
+const INFO=[["haus","Heute bei dir"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["rek","Deine Rekorde"],
+  ["nb","Nachbarn · jetzt"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
-let D={flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
+let D={hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
 let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
@@ -126,6 +128,89 @@ function sankey(){const m=D.mix,n=m&&m.now,fl=D.flows&&D.flows.now&&D.flows.now.
     yr+=h+gap;ym+=hm2});
   return s+`</svg><p class="ltfoot">${nar?"Werte in GW. ":""}Erzeugung ${hm(n.t)}–${hm(n.t+3600)} Uhr, Grenzflüsse ${D.flows.now&&D.flows.now.t?hm(D.flows.now.t):"–"} Uhr. Wer wen beliefert, ist nicht messbar: alles läuft über das Netz.</p>`}
 
+/* ---------- Dein Haus (Daten vom Wechselrichter, Plan, Wetter) ---------- */
+const HC={pv:"#f6c344",load:"#5aa7ff",bat:"#3ecf8e",grid:"#b59cf0",exp:"#46c6ef"};
+const kw=w=>f(Math.abs(w||0)/1000,1)+" kW";
+const kwh=v=>v==null?"–":f(v,v>=100?0:1)+" kWh";
+function sumNow(){return typeof SUM!="undefined"&&SUM&&SUM.flow?SUM:null}
+function houseFlows(fw){const P=Math.max(0,fw.pv||0),L=Math.max(0,fw.load||0),B=fw.battery||0,G=fw.grid||0;
+  const s2h=Math.min(P,L),s2b=B<0?Math.min(-B,Math.max(0,P-s2h)):0,s2g=G<0?-G:0,b2h=B>0?B:0,g2b=B<0?Math.max(0,-B-s2b):0,g2h=G>0?Math.max(0,G-g2b):0;
+  return {s2h,s2b,s2g,b2h,g2h,g2b,P,L,B,G}}
+function houseFlow(){const S0=sumNow();if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const fw=S0.flow,x=houseFlows(fw);
+  const box=q("#ltstb"),w=Math.max(320,box&&box.clientWidth||700),h=Math.max(300,(box&&box.clientHeight||560)-70),r=Math.max(34,Math.min(w,h)*.1);
+  const yP=r+14,yH=h-r-58,yM=(yP+yH)/2-6,N={pv:[w*.5,yP],bat:[Math.max(r+30,w*.17),yM],grid:[Math.min(w-r-30,w*.83),yM],home:[w*.5,yH]};
+  const mx=Math.max(2500,x.P,x.L,Math.abs(x.B),Math.abs(x.G));
+  const line=(a,b,v,col)=>{const [x1,y1]=N[a],[x2,y2]=N[b],dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy),ux=dx/l,uy=dy/l,p=`M${(x1+ux*r).toFixed(1)},${(y1+uy*r).toFixed(1)} L${(x2-ux*r).toFixed(1)},${(y2-uy*r).toFixed(1)}`;
+    if(v<30)return`<path d="${p}" style="stroke:#223040;stroke-width:2px;fill:none"/>`;const wd=(2+9*v/mx).toFixed(1),dur=Math.max(.6,2.6-2*v/mx).toFixed(2);
+    return`<path d="${p}" class="lline" style="stroke:${col};stroke-width:${wd}px;opacity:.3"/><path d="${p}" class="ldots" style="stroke:${col};stroke-width:${(+wd*.7+3).toFixed(1)}px;animation-duration:${dur}s"/>`};
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="lthf" role="img" aria-label="Energiefluss in deinem Haus jetzt">`;
+  s+=line("pv","home",x.s2h,HC.pv)+line("pv","bat",x.s2b,HC.pv)+line("pv","grid",x.s2g,HC.exp)+line("bat","home",x.b2h,HC.bat)+line("grid","home",x.g2h,HC.grid)+line("grid","bat",x.g2b,HC.grid);
+  const node=(k,ic,lab,val,sub,col)=>{const [cx,cy]=N[k];return`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"><circle r="${r}" style="fill:#0d141c;stroke:${col};stroke-width:3"/>
+    <text y="${(r*.28).toFixed(1)}" class="lhfi" style="font-size:${(r*.8).toFixed(0)}px">${ic}</text>
+    ${k=="pv"?`<text x="${(r+14).toFixed(1)}" y="-4" class="lhfl" style="text-anchor:start">${lab}</text><text x="${(r+14).toFixed(1)}" y="22" class="lhfv" style="fill:${col};text-anchor:start">${val}</text>`
+      :`<text y="${(r+22).toFixed(1)}" class="lhfl">${lab}</text><text y="${(r+46).toFixed(1)}" class="lhfv" style="fill:${col}">${val}</text>${sub?`<text y="${(r+66).toFixed(1)}" class="lhfs">${sub}</text>`:""}`}</g>`};
+  const eta=S0.battery_eta,es=eta&&eta.hours!=null?(eta.mode=="leer"?`reicht noch ${f(eta.hours,1)} h`:`voll in ${f(eta.hours,1)} h`):"";
+  s+=node("pv","☀️","Sonne",kw(x.P),"","#f6c344")+node("grid","🔌","Netz",kw(x.G),Math.abs(x.G)<30?"ruhig":x.G>0?"Bezug":"Einspeisung",HC.grid)
+    +node("bat","🔋",`Akku ${f(fw.soc)} %`,kw(x.B),Math.abs(x.B)<30?"ruht":(x.B<0?"lädt":"entlädt")+(es?" · "+es:""),HC.bat)+node("home","🏠","Haus",kw(x.L),"",HC.load);
+  s+=`</svg>`;
+  const L=x.L||1,ps=pct(x.s2h,L),pb=pct(x.b2h,L),pg=Math.max(0,100-ps-pb);
+  return s+`<div class="lthbar"><i style="width:${ps}%;background:${HC.pv}"></i><i style="width:${pb}%;background:${HC.bat}"></i><i style="width:${pg}%;background:${HC.grid}"></i></div>
+    <p class="ltexp">Gerade kommt dein Strom zu <b style="color:${HC.pv}">${ps} %</b> von der Sonne, <b style="color:${HC.bat}">${pb} %</b> aus dem Akku und <b style="color:${HC.grid}">${pg} %</b> aus dem Netz.</p>`}
+
+function dayChart(){const hs=D.hs&&D.hs.series,pl=D.plan;if(!hs||!hs.pv)return`<p class="ltmuted">Noch keine Tageswerte.</p>`;
+  const box=q("#ltstb"),w=Math.max(320,box&&box.clientWidth||700),h=Math.max(260,(box&&box.clientHeight||560)-120),L=46,R=46,T=14,Bm=26;
+  const d0=new Date();d0.setHours(0,0,0,0);const t0=d0.getTime()/1000,t1=t0+86400,now=Date.now()/1000;
+  const fut=(pl&&pl.series||[]).filter(p=>p.t>=now-900&&p.t<t1);
+  const pv=hs.pv.map(p=>[p[0],p[1]/1000]),ld=(hs.load_power||[]).map(p=>[p[0],p[1]/1000]),soc=(hs.battery_soc||[]).map(p=>[p[0],p[1]]);
+  const fpv=fut.map(p=>[p.t,p.pv*4]),fld=fut.map(p=>[p.t,p.load*4]),fsoc=fut.map(p=>[p.t,p.soc]);
+  const mx=Math.max(1,...pv.map(p=>p[1]),...ld.map(p=>p[1]),...fpv.map(p=>p[1]),...fld.map(p=>p[1]))*1.1;
+  const xx=t=>L+(t-t0)/86400*(w-L-R),yk=v=>T+(1-v/mx)*(h-T-Bm),ys=v=>T+(1-v/100)*(h-T-Bm);
+  const pts=(a,y)=>a.map(p=>`${xx(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="lthd" role="img" aria-label="Dein Tag: Sonne, Verbrauch und Akku">`;
+  for(let k=0;k<=4;k++){const v=mx/1.1*k/4,y=yk(v);s+=`<line x1="${L}" x2="${w-R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:#1a2532"/><text x="${L-6}" y="${(y+4).toFixed(1)}" class="lax" text-anchor="end">${f(v,1)}</text>`}
+  [0,25,50,75,100].forEach(v=>s+=`<text x="${w-R+6}" y="${(ys(v)+4).toFixed(1)}" class="lax" style="fill:${HC.bat}">${v} %</text>`);
+  for(let hr=0;hr<=24;hr+=(w<500?6:3))s+=`<text x="${xx(t0+hr*3600).toFixed(1)}" y="${h-6}" class="lax" text-anchor="middle">${hr==24?"":hr+" Uhr"}</text>`;
+  if(pv.length>1)s+=`<polygon points="${xx(pv[0][0]).toFixed(1)},${yk(0)} ${pts(pv,yk)} ${xx(pv[pv.length-1][0]).toFixed(1)},${yk(0)}" style="fill:${HC.pv};opacity:.28"/><polyline points="${pts(pv,yk)}" style="fill:none;stroke:${HC.pv};stroke-width:2.5"/>`;
+  if(fpv.length>1)s+=`<polyline points="${pts(fpv,yk)}" style="fill:none;stroke:${HC.pv};stroke-width:2;stroke-dasharray:6 5;opacity:.8"/>`;
+  if(ld.length>1)s+=`<polyline points="${pts(ld,yk)}" style="fill:none;stroke:${HC.load};stroke-width:2"/>`;
+  if(fld.length>1)s+=`<polyline points="${pts(fld,yk)}" style="fill:none;stroke:${HC.load};stroke-width:1.6;stroke-dasharray:6 5;opacity:.7"/>`;
+  if(soc.length>1)s+=`<polyline points="${pts(soc,ys)}" style="fill:none;stroke:${HC.bat};stroke-width:2.5"/>`;
+  if(fsoc.length>1)s+=`<polyline points="${pts(fsoc,ys)}" style="fill:none;stroke:${HC.bat};stroke-width:2;stroke-dasharray:6 5;opacity:.8"/>`;
+  const xn=xx(now);s+=`<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="${T}" y2="${h-Bm}" style="stroke:#fff;stroke-dasharray:3 4;opacity:.7"/><text x="${(xn+5).toFixed(1)}" y="${T+12}" class="lax lax2">jetzt</text>`;
+  s+=`<text x="${L}" y="${T-2}" class="lax">kW</text></svg>`;
+  const t=sumNow()&&SUM.today||{},rest=pl&&pl.pv?pl.pv.today_rest_kwh:null;
+  return s+`<div class="ltleg"><span><i style="background:${HC.pv}"></i>Sonne</span><span><i style="background:${HC.load}"></i>Verbrauch</span><span><i style="background:${HC.bat}"></i>Akku-Stand</span><span><i class="ltdash"></i>Plan bis Mitternacht</span></div>
+    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${kwh(t.pv_energy_today)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
+
+function houseInfo(k){const S0=sumNow();
+  if(k=="haus"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const t=S0.today||{},m=S0.money_today||{},a=S0.autarky_today;
+    const row=(ic,l,v,em)=>`<div class="ltr"><span>${ic} ${l}</span><b>${v}</b><em>${em||""}</em></div>`;
+    return `<div class="ltbigrow"><div><small>Selbst versorgt</small><b style="color:${HC.bat}">${f(a)} %</b></div><div><small>Gespart heute</small><b style="color:${HC.pv}">${f(m.saved_eur,2)} €</b></div></div>
+      ${row("☀️","Sonne erzeugt",kwh(t.pv_energy_today))}${row("🏠","Verbraucht",kwh(t.load_energy_today))}${row("🔌","Aus dem Netz",kwh(t.import_today),m.grid_eur!=null?f(m.grid_eur,2)+" €":"")}
+      ${row("↗️","Eingespeist",kwh(t.export_today),m.feed_eur?f(m.feed_eur,2)+" €":"")}
+      <p class="ltfoot">Selbst versorgt = Anteil deines Verbrauchs, der heute nicht aus dem Netz kam. Gespart = selbst genutzter Strom × dein Tarif.</p>`}
+  if(k=="akku"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const fw=S0.flow,eta=S0.battery_eta,pl=D.plan,res=pl&&pl.reserve&&pl.reserve.setting_pct,b0=pl&&pl.blocks&&pl.blocks[0];
+    const soc=fw.soc||0,col=soc>=60?HC.bat:soc>=30?K.yellow:K.red;
+    return `<div class="ltakku"><div class="ltakb"><i style="height:${soc}%;background:${col}"></i>${res?`<em style="bottom:${res}%"></em>`:""}</div>
+      <div><b style="color:${col}">${f(soc)} %</b><span>${S0.battery_kwh!=null?f(S0.battery_kwh,1)+" kWh im Akku":""}</span>
+      <span>${Math.abs(fw.battery||0)<30?"Akku ruht":(fw.battery<0?"lädt mit ":"liefert ")+kw(fw.battery)}${eta&&eta.hours!=null?` · ${eta.mode=="leer"?"reicht noch":"voll in"} ${f(eta.hours,1)} h`:""}</span>
+      ${res?`<span>Notstrom-Reserve: <b>${f(res)} %</b> (Strich)</span>`:""}</div></div>
+      ${b0?`<div class="ltplan"><small>Plan ${e(b0.when||"")}</small><b>${e(b0.title)}</b><p>${e(b0.why||"")}</p></div>`:""}`}
+  if(k=="rek"){const R=D.rec,t=S0&&S0.today;if(!R||!t)return`<p class="ltmuted">Rekorde werden geladen.</p>`;
+    const now={pv:t.pv_energy_today||0,self:Math.max(0,(t.load_energy_today||0)-(t.import_today||0)),load:t.load_energy_today||0};
+    const lab={pv:"☀️ Sonne erzeugt",self:"🏠 Sonne selbst genutzt",load:"⚡ Verbrauch"};
+    const mn=new Date().toLocaleDateString("de-DE",{month:"long"});
+    return Object.keys(lab).map(k2=>{const bm=R.month&&R.month.best&&R.month.best[k2],by=R.year&&R.year.best&&R.year.best[k2],ref=bm?bm.kwh:0,p=ref?Math.min(100,100*now[k2]/ref):0;
+      return `<div class="ltrec"><div class="ltrech"><span>${lab[k2]}</span><b>${kwh(now[k2])}</b></div><div class="ltut"><i style="width:${p}%;background:${k2=="load"?HC.load:HC.pv}"></i></div>
+        <small>Bester Tag im ${mn}: ${bm?kwh(bm.kwh):"–"}${by?` · im Jahr: ${kwh(by.kwh)}`:""}</small></div>`}).join("")+`<p class="ltfoot">Balken = heute im Vergleich zum besten Tag des Monats.</p>`}
+  if(k=="wx"){const W0=D.wx,pl=D.plan;if(!W0||!W0.now)return`<p class="ltmuted">Wetter wird geladen.</p>`;const n=W0.now,tm=W0.tomorrow||{},td=W0.today||{};
+    return `<div class="ltwx"><b>${f(n.temp,1)} °C</b><span>${e(n.text||"")}${n.wind!=null?` · Wind ${f(n.wind)} km/h`:""}</span></div>
+      <div class="ltr"><span>Heute</span><b>${f(td.min)}–${f(td.max)} °C</b><em>☀️ ${f(td.sun_h,1)} h</em></div>
+      <div class="ltr"><span>Morgen · ${e(tm.text||"")}</span><b>${f(tm.min)}–${f(tm.max)} °C</b><em>☀️ ${f(tm.sun_h,1)} h</em></div>
+      ${pl&&pl.pv?`<div class="ltr"><span>☀️ Solar-Prognose morgen</span><b style="color:${HC.pv}">${kwh(pl.pv.tomorrow_kwh)}</b><em></em></div>`:""}
+      <p class="ltfoot">Prognose aus DWD-Wetter für deine Dachflächen, vorsichtig gerechnet.</p>`}
+  return""}
+
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
 function wsNow(){const n=D.mix&&D.mix.now;return n?(n.mw.Wind||0)+(n.mw.Solar||0):null}
@@ -138,7 +223,7 @@ function ampel(){const ws=wsNow(),ld=D.live&&D.live.load||genNow();if(ws==null||
   return {p,c:p>=60?K.green:p>=30?K.yellow:K.red,w:p>=60?"Grün":p>=30?"Gelb":"Rot"}}
 
 function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),now=new Date();
-  return `<div class="lttop"><div class="ltbrand"><b>Stromnetz</b><span>live · Deutschland</span></div>
+  return `<div class="lttop"><div class="ltbrand"><b>Energie</b><span>live · Haus und Netz</span></div>
     ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w}</div>`:""}
     ${s!=null?`<div class="ltchip"><i style="background:${s>0?"#a78bfa":K.green}"></i>${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW</div>`:""}
     ${p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse ${f(p,1)} ct/kWh</div>`:""}
@@ -212,7 +297,7 @@ function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;cons
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -271,11 +356,12 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
-  if(sc.sankey){body.innerHTML=`<div class="ltfade">${sankey()}</div>`;S.vb=null}
+  if(sc.sankey||sc.house||sc.day){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg">Punkte wandern in Flussrichtung · Kreisfarbe = größte Quelle des Landes</div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility=S.stage==0?"visible":"hidden"}
   restartBar(q("#ltstp"),STAGE_MS)}
+function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
   q("#ltinb").innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;restartBar(q("#ltinp"),INFO_MS)}
@@ -320,8 +406,12 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
   const tasks=[api("grid/flows").then(x=>D.flows=x),api("mix").then(x=>D.mix=x),api("prices").then(x=>D.price=x),api("prices?day="+tom).then(x=>D.priceTom=x).catch(()=>{}),api("grid/live").then(x=>D.live=x)];
   if(Date.now()-D.capT>3600e3)tasks.push(api("grid/capacity").then(x=>{D.cap=x;D.capT=Date.now()}));
   if(Date.now()-D.lowsT>6*3600e3)tasks.push(api("mix/lows?max_share=10&mode=cf").then(x=>{(x.runs||[]).sort((a,b)=>b.days-a.days||a.avg-b.avg);D.lows=x;D.lowsT=Date.now()}).catch(()=>{}));
+  if(Date.now()-D.hT>5*60e3){D.hT=Date.now();const d0=new Date();d0.setHours(0,0,0,0);
+    tasks.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
+      api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
-async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}}
+async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}
+  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`}
 
 window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.documentElement.classList.add("lt-on");
   if(!D.flows)v.innerHTML=`<div class="lt"><p class="ltmuted" style="padding:30px">Lade Stromnetz-Daten…</p></div>`;
@@ -350,7 +440,7 @@ setInterval(()=>{if(view!="netz"||document.hidden)return;tick++;const c=q("#ltcl
 setInterval(()=>{if(view=="netz"&&!document.hidden)loadLive()},5000);
 setInterval(async()=>{if(view=="netz"&&!document.hidden&&await loadSlow())renderNetz()},60e3);
 let rsT=0;window.addEventListener("resize",()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(view!="netz"||!q("#ltstb"))return;const sc=STAGE[S.stage];
-  if(sc.sankey)q("#ltstb").innerHTML=`<div class="ltfade">${sankey()}</div>`;else setVB(vbFor(sc));q("#ltinb").innerHTML=infoHtml(INFO[S.info][0])},300)});
+  if(sc.sankey||sc.house||sc.day)q("#ltstb").innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;else setVB(vbFor(sc));q("#ltinb").innerHTML=infoHtml(INFO[S.info][0])},300)});
 document.addEventListener("kp:render",ev=>{if(ev.detail.view!="netz"){document.documentElement.classList.remove("lt-on");clearInterval(S.stT);clearInterval(S.inT);if(HUM.on)humToggle(null)}});
 
 /* ---------- Netzbrummen und Gong (Web Audio) ----------

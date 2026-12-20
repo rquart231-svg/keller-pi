@@ -206,3 +206,22 @@ html.lt-on header h1{color:#e9eef4}
   .ltgauge{max-width:240px}
   .lttab th:nth-child(6),.lttab td:nth-child(6){display:none}
 }
+/* Dein Haus */
+.lthf,.lthd{display:block;width:100%;flex:1;min-height:0}
+.lhfi{text-anchor:middle}.lhfl{font-size:.95em;font-weight:700;fill:#e9eef4;text-anchor:middle}
+.lhfv{font-size:1.25em;font-weight:800;text-anchor:middle}.lhfs{font-size:.85em;fill:#8b99a9;text-anchor:middle}
+.lthbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#16212d;margin:6px 0 0}.lthbar i{display:block;height:100%}
+.ltexp{margin:8px 0 0;font-size:.95em;color:#c9d6e3;line-height:1.45}.ltexp b{font-weight:800}
+.ltbigrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.ltbigrow div{background:#131c26;border-radius:10px;padding:8px 12px}.ltbigrow small{display:block;font-size:.85em;color:var(--d)}.ltbigrow b{font-size:1.8em;font-weight:800;line-height:1.15}
+.ltakku{display:flex;gap:16px;align-items:center;margin:4px 0 10px}
+.ltakb{position:relative;width:54px;height:120px;border:3px solid #3a4b5e;border-radius:10px;overflow:hidden;flex-shrink:0;background:#0d141c}
+.ltakb::before{content:"";position:absolute;top:-9px;left:16px;width:16px;height:6px;background:#3a4b5e;border-radius:3px 3px 0 0}
+.ltakb i{position:absolute;left:0;right:0;bottom:0;display:block;transition:height 1s}
+.ltakb em{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed #fff}
+.ltakku>div:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ltakku>div:last-child>b{font-size:2.2em;font-weight:800;line-height:1.05}.ltakku span{color:#c9d6e3;font-size:.92em}
+.ltplan{background:#131c26;border-radius:10px;padding:8px 12px}.ltplan small{display:block;color:var(--d);font-size:.85em}.ltplan b{display:block}
+.ltplan p{margin:4px 0 0;color:var(--d);font-size:.85em;line-height:1.4}
+.ltrec{margin:0 0 10px}.ltrech{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}.ltrec small{display:block;color:var(--d);font-size:.85em;margin-top:3px}
+.ltwx{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 8px}.ltwx b{font-size:2.2em;font-weight:800}.ltwx span{color:#c9d6e3}

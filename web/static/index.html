@@ -234,7 +234,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .toggle.on{background:var(--green)} .toggle.on::after{left:23px}
 @media (min-width:700px){.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo>.card{margin-bottom:0}.duo{margin-bottom:12px}}
 </style>
-<link rel="stylesheet" href="netz.css?v=1">
+<link rel="stylesheet" href="netz.css?v=2">
 </head>
 <body>
 <main>
@@ -253,7 +253,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <nav>
   <button data-v="home" class="act"><span class="i">🏡</span>Zuhause</button>
   <button data-v="stats"><span class="i">📈</span>Auswertung</button>
-  <button data-v="netz"><span class="i">🔌</span>Netz</button>
+  <button data-v="netz"><span class="i">⚡</span>Energie</button>
   <button data-v="details"><span class="i">📋</span>Details</button>
   <button data-v="switch"><span class="i">💡</span>Schalten</button>
   <button data-v="pi"><span class="i">⚙️</span>Pi</button>
@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=1" defer></script>
 <script src="keller.js?v=1" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=7" defer></script>
+<script src="netz.js?v=8" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1718,7 +1718,7 @@ async function renderSwitch(){
 }
 
 /* ---------- Steuerung ---------- */
-const TITLES={home:"Zuhause",stats:"Auswertung",page:"",details:"Details",switch:"Schalten",pi:"Pi im Keller",netz:"Stromnetz"};
+const TITLES={home:"Zuhause",stats:"Auswertung",page:"",details:"Details",switch:"Schalten",pi:"Pi im Keller",netz:"Energie"};
 function show(v,push=true){view=v;for(const k in TITLES)$("#v-"+k).hidden=k!=v;if(TITLES[v])$("#title").textContent=TITLES[v];
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("act",b.dataset.v==v||(v=="page"&&b.dataset.v=="stats")));
   const h=v=="page"?"#p/"+PG.id:v=="home"?"#":"#"+v;if(push&&location.hash!=h)history.pushState(null,"",h);
