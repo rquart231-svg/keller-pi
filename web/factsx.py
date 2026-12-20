@@ -17,6 +17,37 @@ NTP_TOKEN = "https://identity.netztransparenz.de/users/connect/token"
 NTP = "https://ds.netztransparenz.de/api/v1/data"
 CACHE = os.environ.get("NTP_CACHE", "/app/data/netzeingriffe.json")
 _GAS = {"t": 0, "res": None}
+# Zustand der externen Quellen fuer Anzeige ("Stand vom ...") und Waechter-Push bei Dauerausfall
+SRC = {}
+
+
+def mark(name, ok, err=None):
+    s = SRC.setdefault(name, {"ok": None, "last_ok": None, "last_try": None, "fails": 0, "error": None})
+    s["last_try"] = time.time()
+    if ok:
+        s.update(ok=True, last_ok=time.time(), fails=0, error=None)
+    else:
+        s.update(ok=False, fails=s["fails"] + 1, error=(type(err).__name__ + ": " + str(err))[:160] if err else "Fehler")
+
+
+def guarded(name, cache, ttl_fail=900):
+    """Decorator-Ersatz: fuehrt den Abruf aus; bei Fehler alten Stand liefern (mit stale/as_of) und in 15 min erneut."""
+    def wrap(fn):
+        def inner(*a, **k):
+            try:
+                res = fn(*a, **k)
+                mark(name, True)
+                return res
+            except Exception as e:
+                mark(name, False, e)
+                if cache.get("res"):
+                    cache["t"] = time.time() - max(0, cache.get("ttl", 3600) - ttl_fail)
+                    return {**cache["res"], "stale": True, "as_of": SRC[name]["last_ok"]}
+                return {"error": "Quelle gerade nicht erreichbar", "stale": True, "as_of": None}
+        inner.__name__ = fn.__name__
+        inner.__doc__ = fn.__doc__
+        return inner
+    return wrap
 _TOK = {"t": 0, "tok": None}
 _NTP = {"t": 0, "res": None}
 
@@ -30,8 +61,16 @@ def _f(x):
 
 @router.get("/gas")
 def gas():
+    return _gas()
+
+
+_GAS["ttl"] = 6 * 3600
+
+
+@guarded("Gasspeicher (AGSI+)", _GAS)
+def _gas():
     """Fuellstand der deutschen Gasspeicher: heute, gleicher Tag im Vorjahr, Verlauf der letzten 400 Tage."""
-    if _GAS["res"] and time.time() - _GAS["t"] < 6 * 3600:
+    if _GAS["res"] and time.time() - _GAS["t"] < _GAS["ttl"]:
         return _GAS["res"]
     key = os.environ.get("GIE_API_KEY", "")
     frm = (datetime.now(TZ).date() - timedelta(days=400)).isoformat()
@@ -125,7 +164,10 @@ def eingriffe():
             loaded += 1
         except Exception as e:
             err = type(e).__name__
+            mark("Netzeingriffe (netztransparenz)", False, e)
             break
+    if not err:
+        mark("Netzeingriffe (netztransparenz)", True)
     if loaded:
         try:
             with open(CACHE + ".tmp", "w") as fh:
@@ -139,3 +181,43 @@ def eingriffe():
            "source": "netztransparenz.de (Übertragungsnetzbetreiber): Redispatch, ausgewiesene Abregelung"}
     _NTP.update(t=time.time() if not err and len(rows) == len(months) else time.time() - 3300, res=res)
     return res
+
+
+_STO = {"t": 0, "res": None, "ttl": 24 * 3600}
+
+
+
+@router.get("/storage")
+def storage():
+    return _storage()
+
+
+@guarded("Batteriespeicher (Energy-Charts)", _STO)
+def _storage():
+    """Batteriespeicher in Deutschland je Jahr (Energy-Charts installed_power, GW und GWh). Einmal am Tag."""
+    if _STO["res"] and time.time() - _STO["t"] < _STO["ttl"]:
+        return _STO["res"]
+    r = requests.get("https://api.energy-charts.info/installed_power", timeout=30,
+                     params={"country": "de", "time_step": "yearly", "installation_decommission": "false"})
+    r.raise_for_status()
+    j = r.json()
+    t = j.get("time") or []
+    pt = {p.get("name"): p.get("data") or [] for p in j.get("production_types") or []}
+    rows = []
+    for i, y in enumerate(t):
+        gw = (pt.get("Battery storage (power)") or [None] * len(t))[i]
+        gwh = (pt.get("Battery storage (capacity)") or [None] * len(t))[i]
+        if gwh is not None:
+            rows.append({"year": int(str(y)[:4]), "gw": round(gw or 0, 1), "gwh": round(gwh, 1),
+                         "pump_gw": round((pt.get("Hydro pumped storage") or [0] * len(t))[i] or 0, 1)})
+    res = {"years": [x for x in rows if x["year"] >= 2015], "source": "Energy-Charts (Fraunhofer ISE), installierte Leistung"}
+    _STO.update(t=time.time(), res=res)
+    return res
+
+
+@router.get("/health")
+def health():
+    """Zustand der externen Quellen des Energie-Leitstands (fuer Kachel-Hinweis und Waechter)."""
+    now = time.time()
+    return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None}
+                                     for k, v in sorted(SRC.items())]}

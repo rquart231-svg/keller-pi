@@ -54,10 +54,10 @@ const STAGE=[
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
-  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
+  ["rek","Deine Rekorde"],["gas","Gasspeicher"],["stor","Batteriespeicher"],["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
-let D={gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
+let D={stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
 let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
@@ -264,7 +264,7 @@ function partsInfo(){const P=D.facts&&D.facts.price_parts;if(!P)return`<p class=
     ${P.parts.map((x,i)=>`<div class="ltr"><span><i class="ltsq" style="background:${cols[i]}"></i>${e(x[0])}</span><b>${f(x[1],2)} ct</b><em>${pct(x[1],P.total)} %</em></div>`).join("")}
     <p class="ltfoot">Quelle: ${e(P.source)}. Nur rund 4 von 10 Cent sind der Strom selbst, der Rest Netz und Staat.</p>`}
 
-function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return`<p class="ltmuted">Gasspeicher-Daten werden geladen.</p>`;const P=G.last_year;
+function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return staleNote(G)||`<p class="ltmuted">Gasspeicher-Daten werden geladen.</p>`;const P=G.last_year;
   const col=L.full>=60?K.green:L.full>=35?K.yellow:K.red,[w,h]=chartWH(130),S0=G.series||[];
   const cut=new Date(L.day);cut.setMonth(cut.getMonth()-12);const ly=S0.filter(p=>new Date(p[0])<=new Date(P?P.day:0)).slice(-120),cur=S0.slice(-120);
   const xx=(i,n)=>4+i*(w-8)/Math.max(1,n-1),yy=v=>h-18-(v/100)*(h-36);
@@ -277,7 +277,7 @@ function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return`<p class="ltmuted">G
   return `<div class="ltwx"><b style="color:${col}">${f(L.full,1)} %</b><span>${f(L.twh)} TWh im Speicher · ${L.trend<0?"wird entnommen":"wird befüllt"} (${sgn(L.trend)}${f(Math.abs(L.trend),2)} %/Tag)</span></div>${s}
     <div class="ltleg"><span><i style="background:${col}"></i>${new Date(L.day).getFullYear()}</span>${P?`<span><i class="ltdash" style="border-color:#5b6b7d"></i>Vorjahr</span>`:""}</div>
     ${P?`<div class="ltr"><span>Gleicher Tag im Vorjahr</span><b>${f(P.full,1)} %</b><em>${sgn(d)}${f(Math.abs(d),1)} Pkt.</em></div>`:""}
-    <p class="ltfoot">Gasspeicher sind der Winterpuffer für Heizungen und Gaskraftwerke. Quelle: ${e(G.source)}.</p>`}
+    ${staleNote(G)}<p class="ltfoot">Gasspeicher sind der Winterpuffer für Heizungen und Gaskraftwerke. Quelle: ${e(G.source)}.</p>`}
 
 function eingrInfo(){const E0=D.eingr,M=E0&&E0.months;if(!M||!M.length)return`<p class="ltmuted">Netzeingriffe werden geladen${E0&&E0.error?" (Fehler beim Abruf)":""}.</p>`;
   const [w,h]=chartWH(140),bw=(w-8)/M.length,tot=x=>x.rd_down_ee+x.rd_down_conv+x.rd_down_other+x.curtail,mx=Math.max(1,...M.map(tot));
@@ -290,8 +290,21 @@ function eingrInfo(){const E0=D.eingr,M=E0&&E0.months;if(!M||!M.length)return`<p
   return s+`<div class="ltleg"><span><i style="background:#46c6ef"></i>Abregelung</span><span><i style="background:${K.green}"></i>Redispatch Ökostrom</span><span><i style="background:#9aa6b4"></i>Redispatch konventionell</span></div>
     <div class="ltr"><span>Ökostrom gedrosselt</span><b>${f(ee)} GWh</b><em>${f(ee/3.5)} Tsd. Haushalte/Jahr</em></div>
     <div class="ltr"><span>Kraftwerke dafür hochgefahren</span><b>${f(sum("rd_up"))} GWh</b><em></em></div>
-    <p class="ltfoot">Bei Netzengpässen drosseln die Netzbetreiber Anlagen und fahren andere hoch. Bezahlt wird das über die Netzentgelte. Summen: letzte ${full.length} volle Monate. Quelle: netztransparenz.de.</p>`}
+    ${staleNote(E0)}${E0.error&&!E0.stale?`<p class="ltstale">⚠️ Netzbetreiber-Daten gerade nicht vollständig abrufbar. Neuer Versuch läuft automatisch.</p>`:""}<p class="ltfoot">Bei Netzengpässen drosseln die Netzbetreiber Anlagen und fahren andere hoch. Bezahlt wird das über die Netzentgelte. Summen: letzte ${full.length} volle Monate. Quelle: netztransparenz.de.</p>`}
 
+function storInfo(){const S0=D.stor,Y=S0&&S0.years;if(!Y||!Y.length)return staleNote(S0)||`<p class="ltmuted">Speicherdaten werden geladen.</p>`;
+  const z=Y[Y.length-1],ld=(D.live&&D.live.load)||55000,mins=z.gwh/(ld/1000)*60,L=D.lows&&D.lows.runs&&D.lows.runs[0];
+  const [w,h]=chartWH(120),bw=(w-8)/Y.length,mx=Math.max(...Y.map(y=>y.gwh))*1.1;
+  let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Batteriespeicher in Deutschland je Jahr">`;
+  Y.forEach((y,i)=>{const hh=(h-30)*y.gwh/mx,x0=4+i*bw;s+=`<rect x="${(x0+2).toFixed(1)}" y="${(h-18-hh).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${hh.toFixed(1)}" rx="2" style="fill:${K.green}"/>`;
+    if(i%(w<380?3:2)==0||i==Y.length-1)s+=`<text x="${(x0+bw/2).toFixed(1)}" y="${h-4}" class="lax" text-anchor="middle">${y.year}</text>`});
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx/1.1)} GWh</text></svg>`;
+  return `<div class="ltwx"><b style="color:${K.green}">${f(z.gwh,1)} GWh</b><span>Batteriespeicher ${z.year} · ${f(z.gw,1)} GW Leistung</span></div>${s}
+    <div class="ltr"><span>Reicht für Deutschland</span><b>${f(mins)} Minuten</b><em>bei ${f(ld/1000)} GW</em></div>
+    ${L?`<div class="ltr"><span>Längste Dunkelflaute (${L.days} Tage)</span><b>${f(L.fossil_gwh)} GWh</b><em>= ${f(L.fossil_gwh/z.gwh)}× alle Batterien</em></div>`:""}
+    ${staleNote(S0)}<p class="ltfoot">Batterien wachsen schnell und glätten Tagesspitzen. Für Wochen ohne Wind und Sonne reichen sie bei weitem nicht. Pumpspeicher sind nicht mitgezählt. Quelle: ${e(S0.source)}.</p>`}
+
+function staleNote(x){return x&&x.stale?`<p class="ltstale">⚠️ Quelle gerade nicht erreichbar${x.as_of?`, Stand ${new Date(x.as_of*1000).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})} Uhr`:""}. Neuer Versuch läuft automatisch.</p>`:""}
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
 function wsNow(){const n=D.mix&&D.mix.now;return n?(n.mw.Wind||0)+(n.mw.Solar||0):null}
@@ -361,7 +374,7 @@ function freqPanel(){const segs=[[49.7,49.8,K.red],[49.8,49.95,K.yellow],[49.95,
       ${segs.map(([a,b,c])=>`<path d="${arc(ang(a),ang(b),82)}" style="fill:none;stroke:${c};stroke-width:11"/>`).join("")}
       ${[49.8,49.9,50.1,50.2].map(v=>{const a=ang(v)*Math.PI/180;return `<text x="${(100+62*Math.sin(a)).toFixed(1)}" y="${(104-62*Math.cos(a)).toFixed(1)}" class="lgt">${f(v,1)}</text>`}).join("")}
       <g id="ltneedle" style="transform:rotate(0deg)"><line x1="100" y1="100" x2="100" y2="44" style="stroke:#fff;stroke-width:3;stroke-linecap:round"/></g><circle cx="100" cy="100" r="6" style="fill:${K.yellow}"/></svg>
-    <div class="ltfv"><b id="ltfhz">–</b><small> Hz</small></div><p class="ltfs" id="ltfs">&nbsp;</p>
+    <div class="ltfv"><b id="ltfhz">–</b><small> Hz</small></div><p class="ltfs" id="ltfs">&nbsp;</p><canvas class="ltsine" id="ltsine" aria-label="Drei Phasen des Wechselstroms, Tempo folgt der Netzfrequenz"></canvas>
     <svg viewBox="0 0 300 70" preserveAspectRatio="none" class="ltfline" aria-label="Netzfrequenz letzte 30 Minuten"><line x1="0" x2="300" y1="35" y2="35" style="stroke:${K.line};stroke-dasharray:4 4"/><polyline id="ltfpl" points="" style="fill:none;stroke:#fff;stroke-width:1.6" vector-effect="non-scaling-stroke"/></svg>
     <div class="ltfx"><span>vor 30 min</span><span id="ltfmm">&nbsp;</span><span>jetzt</span></div></div>`}
 function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;const cur=pts[pts.length-1][1],dev=(cur-50)*1000;
@@ -374,11 +387,25 @@ function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;cons
   const mm=q("#ltfmm");if(mm)mm.textContent=`${f(mn,3)} bis ${f(mx,3)} Hz`;
   if(HUM.on)humSet(cur)}
 
+/* Drehstrom als laufende Sinuskurven (L1, L2, L3). 50 Hz ist zu schnell fürs Auge: gezeigt wird 1/100 des Tempos,
+   Abweichungen von 50 Hz werden 20-fach verstärkt, damit man sie sieht. Läuft nur, wenn der Reiter sichtbar ist. */
+let SIN={ph:0,t:0,raf:0};
+function sineLoop(ts){SIN.raf=0;const c=q("#ltsine");if(!c||view!="netz"||document.hidden)return;
+  const dpr=Math.min(2,window.devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(!w||!h){SIN.raf=requestAnimationFrame(sineLoop);return}
+  if(c.width!=Math.round(w*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}
+  const g=c.getContext("2d"),dt=SIN.t?Math.min(.1,(ts-SIN.t)/1000):0;SIN.t=ts;
+  const pts=D.live&&D.live.freq,hz=pts&&pts.length?pts[pts.length-1][1]:50,sp=(50+(hz-50)*20)/100;SIN.ph+=dt*sp*2*Math.PI;
+  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.lineWidth=2.2;g.lineCap="round";
+  [["#f6c344",0],["#46c6ef",2.094],["#ff6159",4.189]].forEach(([col,o])=>{g.strokeStyle=col;g.globalAlpha=.9;g.beginPath();
+    for(let x=0;x<=w;x+=3){const y=h/2-(h*.4)*Math.sin(x/w*4*Math.PI-SIN.ph+o);x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()});
+  g.globalAlpha=1;SIN.raf=requestAnimationFrame(t=>setTimeout(()=>sineLoop(t),25))}
+function sineStart(){if(!SIN.raf&&!matchMedia("(prefers-reduced-motion: reduce)").matches)SIN.raf=requestAnimationFrame(sineLoop)}
+
 /* ---------- Infofeld (wechselnd) ---------- */
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
-  return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="eingr")return eingrInfo();
+  if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -429,7 +456,7 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
   return""}
 
 /* ---------- Bühne + Infofeld wechseln ---------- */
-function dots(n,i,attr){let s="";for(let j=0;j<n;j++)s+=`<button class="ltdot${j==i?" on":""}" ${attr}="${j}" aria-label="Ansicht ${j+1}"></button>`;return s}
+function dots(n,i,attr){return `<button class="ltbtn ltnav" ${attr}="${(i-1+n)%n}" aria-label="Vorherige Ansicht">‹</button><span class="ltcnt">${i+1} / ${n}</span><button class="ltbtn ltnav" ${attr}="${(i+1)%n}" aria-label="Nächste Ansicht">›</button>`}
 function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;if(!S.paused){el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
 function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;
   return""}
@@ -445,7 +472,13 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
 function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
-  q("#ltinb").innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;restartBar(q("#ltinp"),INFO_MS)}
+  const b=q("#ltinb");b.innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;fitInfo(b,it[0]);restartBar(q("#ltinp"),INFO_MS)}
+/* Großer Schirm: Info-Kachel endet bündig mit der Bühne. Ist der Inhalt zu hoch, wird nur die Grafik flacher gezeichnet (nie gestaucht). */
+let FIT_H=0;
+function fitInfo(b,k){const st=q("#v-netz .ltstage"),svg=b.querySelector(".ltchart");if(!st||!svg||innerWidth<1100)return;
+  const nv=document.querySelector("body>nav"),room=Math.min(st.getBoundingClientRect().bottom,nv?nv.getBoundingClientRect().top-8:1e4)-b.getBoundingClientRect().top-16,over=b.firstElementChild.offsetHeight-room,cur=svg.viewBox.baseVal.height;
+  if(Math.abs(over)<6||(over<0&&cur>=300))return;FIT_H=Math.max(80,Math.min(300,Math.round(cur-over)));
+  if(Math.abs(FIT_H-cur)>4)b.innerHTML=`<div class="ltfade">${infoHtml(k)}</div>`;FIT_H=0}
 function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true)},STAGE_MS)}
 function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;
@@ -490,12 +523,13 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
   if(Date.now()-D.hT>5*60e3){D.hT=Date.now();const d0=new Date();d0.setHours(0,0,0,0);
     tasks.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
-  if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
+  if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
   if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
-async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}
+async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
   const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`}
 
+window.netzGo=(st,inf)=>{if(st!=null){showStage(st,true);armStage()}if(inf!=null){showInfo(inf);armInfo()}};
 window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.documentElement.classList.add("lt-on");
   if(!D.flows)v.innerHTML=`<div class="lt"><p class="ltmuted" style="padding:30px">Lade Stromnetz-Daten…</p></div>`;
   const changed=await loadSlow();if(!D.flows){v.innerHTML=`<div class="lt"><p class="ltmuted" style="padding:30px">Stromnetz-Daten gerade nicht erreichbar.</p></div>`;return}
@@ -509,7 +543,7 @@ window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.do
     <div class="ltp" id="ltperbox">${perHtml()}</div>
     <button class="ltp ltlink" data-nmix>🌍 Strommix je Stunde und alle Dunkelflauten seit 2015 <span>›</span></button>
     <p class="ltsrc">Daten: Fraunhofer ISE Energy-Charts (mit ENTSO-E), SMARD (Bundesnetzagentur), Netzfrequenz vom eigenen Wechselrichter. Karten: diva-gis / map-of-europe, vereinfacht.</p></div>`;
-  showStage(S.stage,false);showInfo(S.info);armStage();armInfo();updFreq();bindPer();
+  showStage(S.stage,false);showInfo(S.info);armStage();armInfo();updFreq();sineStart();bindPer();
   v.querySelector("[data-ltpause]").onclick=togglePause;
   v.querySelector("[data-nmix]").onclick=()=>{document.documentElement.classList.remove("lt-on");openPage("mix")};
   const hb=v.querySelector("[data-nhum]");if(hb)hb.onclick=()=>humToggle(hb,true);

@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 import requests
 from fastapi import APIRouter, HTTPException
 
+from factsx import mark
 from energy import EU_NAMES, FOSSIL, MIX, TZ, VM, archive_rows, co2_g_kwh, eu_days, mix_daily, vm_instant, vm_range
 
 router = APIRouter(prefix="/api/grid")
@@ -299,8 +300,12 @@ def facts():
     for yr in (y0 - 1, y0):
         try:
             neg[yr] = _neg_hours(yr)
-        except Exception:
-            pass
+            mark("Börsenpreise (Energy-Charts)", True)
+        except Exception as e:
+            mark("Börsenpreise (Energy-Charts)", False, e)
+            old = _FACTS["neg"].get(yr)
+            if old:
+                neg[yr] = old["res"]
     res = {"years": rows, "neg": neg,
            "price_parts": {"source": "BDEW-Strompreisanalyse 10/2026, Haushalt 3.500 kWh/Jahr", "total": 37.3,
                            "parts": [["Beschaffung und Vertrieb", 15.41], ["Netzentgelte", 9.24], ["Mehrwertsteuer", 5.95],

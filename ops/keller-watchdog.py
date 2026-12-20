@@ -279,6 +279,23 @@ def keller_failsafe():
             subprocess.run(["pinctrl", "set", str(int(pin)), "op", "dl"], timeout=10)
 
 
+def check_sources(st):
+    """Externe Quellen des Energie-Leitstands (Gasspeicher, Netzeingriffe, Boersenpreise ...). Die Web-App versucht es
+    selbst alle 15 min erneut und zeigt in der Kachel den letzten Stand. Push erst, wenn eine Quelle seit 24 h
+    (bzw. 6 Versuchen ohne jeden Erfolg) nicht geht, hoechstens einmal je Cooldown."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1/api/grid/health", timeout=15) as r:
+            srcs = json.loads(r.read()).get("sources", [])
+    except Exception as e:
+        log(f"check_sources: Web-App nicht erreichbar ({e})")
+        return
+    for x in srcs:
+        bad = x.get("ok") is False and ((x.get("age_h") or 0) >= 24 or (x.get("last_ok") is None and x.get("fails", 0) >= 6))
+        if bad:
+            push(st, "src_" + x["name"], f"⚠️ Keller-Pi: Datenquelle {x['name']} fällt aus",
+                 f"Seit {x.get('age_h') or '?'} h keine neuen Daten ({x.get('error') or 'Fehler'}). Die Anzeige zeigt den letzten Stand.")
+
+
 def main():
     os.makedirs(STATE_DIR, exist_ok=True)
     try:
@@ -298,7 +315,7 @@ def main():
                 run("systemctl", "restart", "docker", timeout=300)
                 st.setdefault("restart", {})["docker"] = now
             return
-        for step in (check_unhealthy, check_missing, check_fresh, check_disk):
+        for step in (check_unhealthy, check_missing, check_fresh, check_disk, check_sources):
             try:
                 step(st)
             except Exception as e:   # ein Pruefschritt darf die anderen nicht stoppen
