@@ -210,3 +210,31 @@ def freq():
         return {"hz": None, "t": None}
     t, v = res[0]["value"]
     return {"hz": round(float(v), 4), "t": float(t)}
+
+
+_LIVE = {"t": 0, "res": None}
+
+
+@router.get("/live")
+def live():
+    """Leitstand: Verbrauch Deutschland (Energy-Charts "Load") jetzt + je Stunde heute, Netzfrequenz am Haus der letzten
+    30 min in 5-s-Schritten mit Trend. Frequenz frisch, Verbrauch 60 s zwischengespeichert."""
+    now = time.time()
+    res = {}
+    if _LIVE["res"] and now - _LIVE["t"] < 60:
+        res.update(_LIVE["res"])
+    else:
+        ld = vm_instant('last_over_time(energy_charts_power_load[3h])')
+        lt = vm_instant('tlast_over_time(energy_charts_power_load[3h])')
+        d0 = _day_ts(datetime.now(TZ).date())
+        hrs = vm_range('avg_over_time(energy_charts_power_load[1h])', d0 + 3600, now + 3600, 3600)
+        res = {"load": round(float(ld[0]["value"][1])) if ld else None,
+               "load_t": float(lt[0]["value"][1]) if lt else None,
+               "load_hours": [[int(float(t)) - 3600, round(float(v))] for t, v in (hrs[0]["values"] if hrs else [])]}
+        _LIVE.update(t=now, res=dict(res))
+    fr = vm_range("deye_grid_frequency", now - 1800, now, 5)
+    pts = [[int(float(t)), round(float(v), 4)] for t, v in (fr[0]["values"] if fr else [])]
+    res["freq"] = pts
+    tail = [p for p in pts if p[0] >= now - 60]
+    res["freq_trend"] = round((tail[-1][1] - tail[0][1]) * 1000 / max(1, tail[-1][0] - tail[0][0]), 2) if len(tail) >= 2 else None
+    return res
