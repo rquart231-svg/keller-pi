@@ -239,6 +239,10 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .nline{fill:none;opacity:.22;stroke-linecap:round}.ndots{fill:none;stroke-linecap:round;stroke-dasharray:0 17;animation:nflow 2s linear infinite}@keyframes nflow{to{stroke-dashoffset:-34}}
 .ncirc{stroke:var(--card);stroke-width:2.5}.nctry{cursor:pointer}.nctry:focus{outline:none}.ncirc.nsel{stroke:var(--text);stroke-width:3.5}.ncname{font-size:13px;font-weight:700;fill:var(--text);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:3px}
 .ninfo{background:var(--card2);border-radius:12px;padding:8px 12px;margin-top:8px}.ninfh{display:flex;justify-content:space-between;align-items:center}.ninfh .chip{padding:4px 10px}.ninfo .row2{font-size:13.5px;gap:10px}.ninfo .row2 b{text-align:right}.ncc{font-size:13px;font-weight:800;fill:#fff;text-anchor:middle}.nval{font-size:15px;font-weight:750;fill:var(--text);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:3.5px}
+.ntiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media (min-width:600px){.ntiles{grid-template-columns:repeat(4,1fr)}}.ntiles div{background:var(--card2);border-radius:12px;padding:8px 10px;line-height:1.25}.ntiles span{font-size:15px}.ntiles b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.ntiles b small{font-size:12px;color:var(--dim);font-weight:600}.ntiles em{font-style:normal;font-size:12px;color:var(--dim)}
+.nsrc td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.nbarw{display:inline-block;width:46px;height:7px;border-radius:4px;background:var(--line);margin-right:6px;vertical-align:1px;overflow:hidden}.nbarw span{display:block;height:100%}
+.namp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px}.nampd{width:14px;height:14px;border-radius:50%}.namp b{font-size:22px;font-variant-numeric:tabular-nums}.namp span:last-child{color:var(--dim);font-size:13px}.nfreq{display:block;width:100%;height:90px}
+.nsum{font-size:13px;line-height:1.5;margin:4px 0 2px;font-variant-numeric:tabular-nums}.nsum span{display:inline-block;min-width:86px;color:var(--dim);font-weight:650}
 .nnow{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin:0 0 8px}.nnow div{background:var(--card2);border-radius:12px;padding:6px 9px;line-height:1.2}.nnow span{font-size:13px;margin-right:3px}.nnow b{font-size:16px;font-variant-numeric:tabular-nums}.nnow small{display:block;font-size:11.5px;color:var(--dim)}
 @media (max-width:599px){.ncname{font-size:16px}.ncapn{font-size:17px}.nstn{font-size:19px}.nval{font-size:19px}.ncc{font-size:15px}}
 @media (prefers-reduced-motion:reduce){.ndots{animation:none;stroke-dasharray:none;opacity:.8}}
@@ -279,7 +283,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="cam.js?v=5" defer></script>
 <script src="pi.js?v=1" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=3" defer></script>
+<script src="netz.js?v=4" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
