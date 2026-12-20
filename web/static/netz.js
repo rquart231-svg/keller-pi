@@ -62,7 +62,7 @@ function svgAsp(){const svg=q("#v-netz .ltmap");return svg&&svg.clientWidth&&svg
 function fit(x0,y0,x1,y1){const a=svgAsp();let w=x1-x0,h=y1-y0,cx=(x0+x1)/2,cy=(y0+y1)/2;if(w/h<a)w=h*a;else h=w/a;return[cx-w/2,cy-h/2,w,h]}
 function vbFor(sc){if(!sc||!sc.z){const pad=30;return fit(-pad,-pad,W()+pad,H()+pad)}const [lo,la,h]=sc.z,vh=h*GP().k,vw=vh*.8;
   let x0=X(lo)-vw/2,x1=X(lo)+vw/2,y0=Y(la)-vh/2,y1=Y(la)+vh/2;
-  (sc.nb||[]).forEach(k=>{const [[a,b]]=PT[k],px=X(a),py=Y(b);x0=Math.min(x0,px-55);x1=Math.max(x1,px+55);y0=Math.min(y0,py-45);y1=Math.max(y1,py+50)});
+  (sc.nb||[]).forEach(k=>{const [[a,b]]=PT[k],px=X(a),py=Y(b);x0=Math.min(x0,px-(SIDE[k]<0?140:55));x1=Math.max(x1,px+(SIDE[k]>0?140:55));y0=Math.min(y0,py-45);y1=Math.max(y1,py+50)});
   return fit(x0,y0,x1,y1)}
 function topCat(r){return r&&r.own&&r.own.top}
 
