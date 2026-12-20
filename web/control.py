@@ -35,10 +35,10 @@ def ccfg():
         "mode": c.get("mode", "anzeigen"),
         "min_pct": c.get("min_pct", 15), "max_pct": c.get("max_pct", 100),
         "floor_pct": c.get("floor_pct", 12), "floor_target_pct": c.get("floor_target_pct", 15),
-        "weather_pct": c.get("weather_pct", 90), "weather_max_h": c.get("weather_max_h", 48),
+        "weather_pct": c.get("weather_pct", 100), "weather_max_h": c.get("weather_max_h", 48),
         "full_months": c.get("full_months", [3, 4, 5, 6, 7, 8, 9, 10]),
         "full_min_pv_kwh": c.get("full_min_pv_kwh", 25), "full_every_days": c.get("full_every_days", 30),
-        "grid_targets": c.get("grid_targets", [50, 80, 100]),
+        "grid_targets": c.get("grid_targets", [50, 80, 100]), "grid_max_normal_pct": c.get("grid_max_normal_pct", 80),
         "max_writes_day": c.get("max_writes_day", 20), "stale_min": c.get("stale_min", 30),
     }
 
@@ -184,6 +184,8 @@ def gridcharge(body: Charge):
     c = ccfg()
     if body.target not in c["grid_targets"]:
         raise HTTPException(400, f"Ziel nur {c['grid_targets']} %")
+    if body.target > c["grid_max_normal_pct"] and (kv_get(["soll"]).get("soll") or {}).get("rule") != "unwetter":
+        raise HTTPException(400, f"Über {c['grid_max_normal_pct']} % aus dem Netz nur bei Unwetterwarnung")
     kv_set("grid", {"active": True, "target": body.target, "requested": time.time()})
     return {"ok": True, "mode": c["mode"]}
 
@@ -217,7 +219,8 @@ def rules():
             "Fällt der Pi aus, bleibt die zuletzt geschriebene Reserve stehen. Zu hoch kostet etwas Geld, zu niedrig etwas Notstrom. Dem Akku schadet beides nicht."]},
         {"title": "Reserve je Monat (Untergrenze beim Entladen)", "table": [[names[i], f"{mon[i]} %"] for i in range(12)],
          "items": ["Unter die Reserve gibt der Akku nichts ans Haus ab. Solarstrom lädt darüber immer weiter.",
-                   "Liegt der Akku unter der Reserve, wird er nur mit Sonne aufgefüllt, nicht aus dem Netz."]},
+                   "Liegt der Akku unter der Reserve, wird er nur mit Sonne aufgefüllt, nicht aus dem Netz.",
+                   f"Über {c['grid_max_normal_pct']} % lädt nur die Sonne. Das lohnt sich immer, weil der Solar-Verkauf aus ist und der Strom sonst verloren ginge. Aus dem Netz geht es über {c['grid_max_normal_pct']} % nur bei Unwetter."]},
         {"title": "Unwetter", "items": [
             f"Bei einer DWD-Warnung der Stufe Unwetter oder höher, oder bei Sturm, Glatteis, Schnee, Gewitter oder Frost ab Stufe „markant“: Reserve {c['weather_pct']} %.",
             f"Gilt bis zum Ende der Warnung, höchstens {c['weather_max_h']} Stunden, danach automatisch zurück zur Monatsreserve.",
@@ -229,6 +232,7 @@ def rules():
         {"title": "Knopf „Akku mit Netz laden“ (Seite Schalten)", "items": [
             f"Ziel wählbar: {', '.join(str(x) for x in c['grid_targets'])} %.",
             "Der Pi schaltet Netzladen ein und setzt den Netz-Haken nur im gerade laufenden Zeitfenster (höchstens 4 Stunden).",
+            f"Über {c['grid_max_normal_pct']} % lädt der Knopf nur, wenn sich das lohnt: bei einer aktiven Unwetterwarnung. Sonst sind höchstens {c['grid_max_normal_pct']} % wählbar.",
             "Ende: Ziel erreicht, Zeitfenster vorbei oder Knopf „Stopp“. Endet das Zeitfenster, hört der Wechselrichter auch ohne Pi auf.",
             "Danach setzt der Pi alles zurück auf Netzladen aus.",
             "Offener Punkt: Fällt der Pi genau während des Netzladens aus, bleibt Netzladen am Wechselrichter an. Ob er dann bis zur Reserve weiter aus dem Netz nachlädt, klärt noch ein kurzer Test."]},
