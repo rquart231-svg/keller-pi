@@ -50,7 +50,7 @@ const STAGE=[
   {t:"Norden · Skandinavien",z:[10.4,55.0,4.6],nb:["dk","se","no","nl"],hl:["SH","MV","HH","HB","NI"]},
   {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
   {t:"Süden und Osten",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
-  {t:"Brandenburg · Zuhause",z:[13.35,52.4,2.9],hl:["BB","BE"],home:1},
+  {t:"Brandenburg · Zuhause",z:[14.25,52.4,3.2],hl:["BB","BE"],home:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
@@ -111,7 +111,7 @@ function sankey(){const m=D.mix,n=m&&m.now,fl=D.flows&&D.flows.now&&D.flows.now.
   const gen=L.reduce((a,b)=>a+b.v,0),load=D.live&&D.live.load;
   R.push({l:nar?"Verbrauch":"Verbrauch Deutschland",v:load||Math.max(0,gen-exp.reduce((a,b)=>a+b[1],0)),c:"#5b6b7d",big:1});R.push(...grp(exp,nar?"→":"Export",K.green));
   const sl=L.reduce((a,b)=>a+b.v,0),sr=R.reduce((a,b)=>a+b.v,0);
-  if(sr-sl>200)L.push({l:nar?"Sonstige":"Eigenerzeugung u. a.",v:sr-sl,c:"#3a4757",hatch:1});else if(sl-sr>200)R.push({l:nar?"Rest":"Speicher, Verluste u. a.",v:sl-sr,c:"#3a4757"});
+  if(sr-sl>200)L.push({l:nar?"Sonstige":"Eigenerzeugung u. a.",v:sr-sl,c:"#3a4757",hatch:1});else if(sl-sr>200)R.push({l:nar?"Rest":"Speicher, Netzverluste u. a.",v:sl-sr,c:"#3a4757"});
   const bw=box&&box.clientWidth||760,bh=box&&box.clientHeight||560,Wv=Math.max(320,bw),Hv=Math.max(260,bh-90),fr=nar?[.31,.45,.475,.6]:[.31,.49,.515,.7],
     T=Math.max(sl,sr),gap=4,[x1,x2,x3,x4]=fr.map(x=>Math.round(x*Wv)),kL=(Hv-gap*(L.length-1))/T,kR=(Hv-gap*(R.length-1))/T,kM=Hv/T;
   let s=`<svg viewBox="0 0 ${Wv} ${Hv+40}" class="ltsk${nar?" ltskn":""}" role="img" aria-label="Strom-Bilanz Deutschland jetzt"><text x="${(x2+x3)/2}" y="12" class="lskh" text-anchor="middle">Stromnetz DE</text><text x="${(x2+x3)/2}" y="31" class="lskv" text-anchor="middle">${gw(T)}</text>`;
@@ -239,10 +239,10 @@ function priceWhy(){const p=priceNow(),n=D.mix&&D.mix.now,ld=D.live&&D.live.load
   else{col=K.yellow;head="Mischlage";why=`Nach Wind und Solar fehlen ${gw(res)}, gedeckt aus Kohle (${gw(coal)}), Gas (${gw(gas)}) und Biomasse/Wasser.`}
   if(imp<-3000)why+=` Gleichzeitig gehen ${gw(-imp)} ins Ausland.`;
   if(imp>3000)why+=` Dazu ${gw(imp)} Import: Strom aus dem Ausland war günstiger als eigene Kraftwerke.`;
-  const mx=Math.max(ld,ws+1),bar=(l,v,c)=>`<div class="ltu"><span>${l}</span><div class="ltut"><i style="width:${Math.min(100,100*Math.max(0,v)/mx)}%;background:${c}"></i></div><b>${f(Math.max(0,v)/1000,1)}</b></div>`;
+  const mx=Math.max(ld,ws+1),bar=(l,v,c)=>`<div class="ltu"><span>${l}</span><div class="ltut"><i style="width:${Math.min(100,100*Math.max(0,v)/mx)}%;background:${c}"></i></div><b>${f(Math.max(0,v)/1000,1)} GW</b></div>`;
   return `<div class="ltwhy" style="border-color:${col}"><small>Börsenpreis jetzt ${f(p,1)} ct/kWh</small><b style="color:${col}">${head}</b></div>
-    ${bar("Verbrauch",ld,"#5b6b7d")}${bar("Wind + Solar",ws,K.green)}${bar("Rest",res,K.yellow)}${bar("davon Gas",gas,K.gas)}${bar("davon Kohle",coal,"#b07a4f")}
-    <p class="ltexp">${why}</p><p class="ltfoot">GW. Vereinfachte Einordnung: Die Börse rechnet europaweit gekoppelt.</p>`}
+    ${bar("Verbrauch",ld,"#5b6b7d")}${bar("Wind + Solar",ws,K.green)}${bar("Restbedarf",res,K.yellow)}${bar("Gaskraftwerke",gas,K.gas)}${bar("Kohlekraftwerke",coal,"#b07a4f")}
+    <p class="ltexp">${why}</p><p class="ltfoot">Restbedarf = Verbrauch minus Wind und Solar. Liefern Kraftwerke mehr, geht der Überschuss ins Ausland. Vereinfacht: Die Börse rechnet europaweit.</p>`}
 
 function negInfo(){const F=D.facts,N=F&&F.neg;if(!N)return`<p class="ltmuted">Börsendaten werden geladen.</p>`;const ys=Object.keys(N).map(Number).sort();if(!ys.length)return`<p class="ltmuted">Keine Preisdaten.</p>`;
   const cur=ys[ys.length-1],prev=ys.length>1?ys[0]:null,a=N[cur],b=prev?N[prev]:null,[w,h]=chartWH(140),bw=(w-10)/12,mx=Math.max(10,...a.neg,...(b?b.neg:[0]));
@@ -285,12 +285,12 @@ function eingrInfo(){const E0=D.eingr,M=E0&&E0.months;if(!M||!M.length)return`<p
   M.forEach((x,i)=>{let y=h-18;const x0=4+i*bw;[[x.curtail,"#46c6ef"],[x.rd_down_ee,K.green],[x.rd_down_conv,"#9aa6b4"],[x.rd_down_other,"#5b6b7d"]].forEach(([v,c])=>{const hh=(h-30)*v/mx;y-=hh;
       s+=`<rect x="${(x0+1).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${hh.toFixed(1)}" style="fill:${c}${x.partial?";opacity:.55":""}"/>`});
     if(i%(w<380?4:2)==0||i==M.length-1)s+=`<text x="${(x0+bw/2).toFixed(1)}" y="${h-4}" class="lax" text-anchor="middle">${new Date(x.month+"-15").toLocaleDateString("de-DE",{month:"short"})}</text>`});
-  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx)} GWh</text></svg>`;
+  s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">max. ${f(mx)} GWh im Monat</text></svg>`;
   const full=M.filter(x=>!x.partial),sum=k=>full.reduce((a,x)=>a+x[k],0),ee=sum("rd_down_ee")+sum("curtail");
-  return s+`<div class="ltleg"><span><i style="background:#46c6ef"></i>Abregelung</span><span><i style="background:${K.green}"></i>Redispatch Ökostrom</span><span><i style="background:#9aa6b4"></i>Redispatch konventionell</span></div>
-    <div class="ltr"><span>Ökostrom gedrosselt</span><b>${f(ee)} GWh</b><em>${f(ee/3.5)} Tsd. Haushalte/Jahr</em></div>
-    <div class="ltr"><span>Kraftwerke dafür hochgefahren</span><b>${f(sum("rd_up"))} GWh</b><em></em></div>
-    ${staleNote(E0)}${E0.error&&!E0.stale?`<p class="ltstale">⚠️ Netzbetreiber-Daten gerade nicht vollständig abrufbar. Neuer Versuch läuft automatisch.</p>`:""}<p class="ltfoot">Bei Netzengpässen drosseln die Netzbetreiber Anlagen und fahren andere hoch. Bezahlt wird das über die Netzentgelte. Summen: letzte ${full.length} volle Monate. Quelle: netztransparenz.de.</p>`}
+  return s+`<div class="ltleg"><span><i style="background:#46c6ef"></i>Ökostrom abgeregelt</span><span><i style="background:${K.green}"></i>Ökostrom gedrosselt (Redispatch)</span><span><i style="background:#9aa6b4"></i>Kohle/Gas gedrosselt (Redispatch)</span><span><i style="background:#5b6b7d"></i>Sonstige</span></div>
+    <div class="ltr"><span>Ökostrom gedrosselt</span><b>${f(ee)} GWh</b><em>${ee/3.5>=1000?f(ee/3500,1)+" Mio.":f(ee/3.5)+" Tsd."} Haushalte ein Jahr lang</em></div>
+    <div class="ltr"><span>Ersatz-Kraftwerke hochgefahren</span><b>${f(sum("rd_up"))} GWh</b><em></em></div>
+    ${staleNote(E0)}${E0.error&&!E0.stale?`<p class="ltstale">⚠️ Netzbetreiber-Daten gerade nicht vollständig abrufbar. Neuer Versuch läuft automatisch.</p>`:""}<p class="ltfoot">Redispatch: Droht eine Leitung zu überlasten, drosseln die Netzbetreiber Anlagen vor dem Engpass und fahren Ersatz-Kraftwerke dahinter hoch. Blasse Säule = laufender Monat. Bezahlt wird das über die Netzentgelte. Summen: letzte ${full.length} volle Monate. Quelle: netztransparenz.de.</p>`}
 
 function storInfo(){const S0=D.stor,Y=S0&&S0.years;if(!Y||!Y.length)return staleNote(S0)||`<p class="ltmuted">Speicherdaten werden geladen.</p>`;
   const z=Y[Y.length-1],ld=(D.live&&D.live.load)||55000,mins=z.gwh/(ld/1000)*60,L=D.lows&&D.lows.runs&&D.lows.runs[0];
@@ -381,7 +381,7 @@ function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;cons
   const nd=q("#ltneedle");if(nd)nd.style.transform=`rotate(${ang(cur).toFixed(2)}deg)`;
   const hz=q("#ltfhz");if(hz)hz.textContent=f(cur,3);
   const tr=L.freq_trend,st=Math.abs(dev)<10?"Im Gleichgewicht: Erzeugung = Verbrauch":dev>0?(dev>50?"Deutlich mehr Erzeugung als Verbrauch":"Erzeugung leicht über dem Verbrauch"):(dev<-50?"Deutlich weniger Erzeugung als Verbrauch":"Verbrauch leicht über der Erzeugung");
-  const fs=q("#ltfs");if(fs)fs.textContent=st+(tr!=null?` · Trend ${sgn(tr)}${f(Math.abs(tr),1)} mHz/s`:"");
+  const fs=q("#ltfs");if(fs)fs.textContent=st+(tr!=null?(Math.abs(tr)<0.05?" · gerade stabil":tr>0?" · steigt gerade":" · fällt gerade"):"");
   const v=pts.map(p=>p[1]),mn=Math.min(...v),mx=Math.max(...v),r=Math.max(.03,Math.abs(mn-50),Math.abs(mx-50)),t0=pts[0][0],t1=pts[pts.length-1][0];
   const pl=q("#ltfpl");if(pl)pl.setAttribute("points",pts.map(p=>`${((p[0]-t0)/(t1-t0||1)*300).toFixed(1)},${(35-(p[1]-50)/r*32).toFixed(1)}`).join(" "));
   const mm=q("#ltfmm");if(mm)mm.textContent=`${f(mn,3)} bis ${f(mx,3)} Hz`;
@@ -450,7 +450,7 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
   if(k=="low"){const L=D.lows&&D.lows.runs&&D.lows.runs[0];if(!L)return`<p class="ltmuted">Dunkelflauten-Liste wird geladen.</p>`;
     const r2=D.lows.runs.slice(1,4);
     return `<div class="ltlow"><b>${L.days} Tage</b><span>${new Date(L.from+"T12:00").toLocaleDateString("de-DE")} bis ${new Date(L.to+"T12:00").toLocaleDateString("de-DE")}</span>
-      <em>Wind + Solar lieferten im Schnitt nur ${f(L.avg,1)} % ihrer Leistung</em></div>
+      <em>Wind + Solar lieferten im Schnitt nur ${f(L.avg,1)} % ihrer installierten Leistung</em></div>
       <div class="ltr"><span>🏭 Fossil erzeugt</span><b>${f(L.fossil_gwh)} GWh</b><em>${tons(L.co2_sum_t)} CO₂</em></div>
       ${r2.map(x=>`<div class="ltr"><span>${new Date(x.from+"T12:00").toLocaleDateString("de-DE",{month:"short",year:"numeric"})}</span><b>${x.days} Tage</b><em>Ø ${f(x.avg,1)} %</em></div>`).join("")}`}
   return""}
@@ -472,13 +472,16 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
 function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
-  const b=q("#ltinb");b.innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;fitInfo(b,it[0]);restartBar(q("#ltinp"),INFO_MS)}
+  const b=q("#ltinb");b.style.fontSize="";b.innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;fitInfo(b,it[0]);restartBar(q("#ltinp"),INFO_MS)}
 /* Großer Schirm: Info-Kachel endet bündig mit der Bühne. Ist der Inhalt zu hoch, wird nur die Grafik flacher gezeichnet (nie gestaucht). */
 let FIT_H=0;
-function fitInfo(b,k){const st=q("#v-netz .ltstage"),svg=b.querySelector(".ltchart");if(!st||!svg||innerWidth<1100)return;
-  const nv=document.querySelector("body>nav"),room=Math.min(st.getBoundingClientRect().bottom,nv?nv.getBoundingClientRect().top-8:1e4)-b.getBoundingClientRect().top-16,over=b.firstElementChild.offsetHeight-room,cur=svg.viewBox.baseVal.height;
-  if(Math.abs(over)<6||(over<0&&cur>=300))return;FIT_H=Math.max(80,Math.min(300,Math.round(cur-over)));
-  if(Math.abs(FIT_H-cur)>4)b.innerHTML=`<div class="ltfade">${infoHtml(k)}</div>`;FIT_H=0}
+function fitInfo(b,k){const st=q("#v-netz .ltstage");if(!st||innerWidth<1100)return;
+  const nv=document.querySelector("body>nav"),room=Math.min(st.getBoundingClientRect().bottom,nv?nv.getBoundingClientRect().top-8:1e4)-b.getBoundingClientRect().top-16,
+    hh=()=>b.firstElementChild.offsetHeight,svg=b.querySelector(".ltchart");
+  if(svg){const over=hh()-room,cur=svg.viewBox.baseVal.height;
+    if(Math.abs(over)>=6&&!(over<0&&cur>=300)){FIT_H=Math.max(70,Math.min(300,Math.round(cur-over)));if(Math.abs(FIT_H-cur)>4)b.innerHTML=`<div class="ltfade">${infoHtml(k)}</div>`;FIT_H=0}}
+  /* reicht das nicht (kleiner Fernseher), Schrift dieser Ansicht stufenweise etwas kleiner */
+  let fs=parseFloat(getComputedStyle(b).fontSize);const min=fs*.84;while(hh()>room+2&&fs>min){fs-=.5;b.style.fontSize=fs+"px"}}
 function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true)},STAGE_MS)}
 function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;

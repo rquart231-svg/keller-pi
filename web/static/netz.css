@@ -136,7 +136,7 @@ html.lt-on header h1{color:#e9eef4}
 .ltbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#16212d;margin:2px 0 8px}.ltbar i{display:block;height:100%}
 .ltr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid #1c2836;font-size:.92em}
 .ltr:first-of-type{border-top:0}
-.ltr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltr span{min-width:0}
 .ltr b{white-space:nowrap;text-align:right}.ltr em{font-style:normal;color:var(--d);text-align:right;font-size:.88em;white-space:nowrap}
 .ltr.ltsum{font-weight:700}.ltr.ltsum span{color:var(--d)}
 .ltnb{display:flex;flex-direction:column;gap:5px}
@@ -148,10 +148,10 @@ html.lt-on header h1{color:#e9eef4}
 .ltnbx{display:flex;justify-content:space-between;font-size:.85em;color:var(--d);padding:2px 3.6em 0 9.2em}
 .ltchart{display:block;width:100%;height:auto;margin-bottom:6px}
 .lax{font-size:.85em;fill:#8b99a9}.lax2{fill:#c9d6e3;font-weight:700}
-.ltu{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:4px 10px;align-items:center;padding:4px 0;font-size:.9em}
+.ltu{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:4px 0;font-size:.9em}
 .ltu span{white-space:nowrap}.ltu span i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .ltut{height:10px;background:#16212d;border-radius:5px;overflow:hidden}.ltut i{display:block;height:100%;border-radius:5px}
-.ltu b{text-align:right}.ltu em{grid-column:2/4;font-style:normal;font-size:.85em;color:var(--d);margin-top:-4px}
+.ltu b{text-align:right;white-space:nowrap}.ltu em{grid-column:2/4;font-style:normal;font-size:.85em;color:var(--d);margin-top:-4px}
 .lthome{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .lthome div{background:#131c26;border-radius:10px;padding:8px 10px;line-height:1.25}
 .lthome span{display:block;font-size:.85em;color:var(--d)}.lthome b{font-size:1.3em}.lthome em{font-style:normal;color:var(--d);font-size:.8em;margin-left:6px}
@@ -176,11 +176,11 @@ html.lt-on header h1{color:#e9eef4}
 .ltsrc{color:#6f8091;font-size:.85em;margin:0 4px}
 
 /* niedrige TV-Auflösung (1280 x 720): alles auf einen Schirm */
-@media (min-width:1100px) and (max-height:820px){
+@media (min-width:1100px) and (max-height:950px){
   html.lt-on main{padding-top:6px}
-  .ltstb{height:calc(100vh - 232px);min-height:400px}
+  .ltstb{height:calc(100vh - 372px);min-height:330px}
   .ltstrip{display:none}
-  .ltgauge{max-width:190px}.ltfv b{font-size:1.6em}.ltfline{max-height:70px}
+  .ltgauge{max-width:150px}.ltfv b{font-size:1.5em}.ltfline,.ltfx{display:none}.ltinfo .ltinb{font-size:.84em}.ltinfo .ltfoot{font-size:.8em;margin-top:4px}.ltinfo .ltexp{margin:4px 0}.ltinfo .ltwx b{font-size:1.6em}
   .ltinb{min-height:0}.ltgsegs{height:40px}.ltp{padding:10px 12px}.lt{gap:10px}.ltmain,.ltright,.ltrow2{gap:10px}
 }
 /* Handy und Tablet: Kopf der App ist sichtbar, daher kein zweiter Titel */
@@ -235,4 +235,9 @@ html.lt-on header h1{color:#e9eef4}
 .ltcnt{min-width:3.6em;text-align:center;font-size:.85em;color:var(--d);font-variant-numeric:tabular-nums}
 .ltdots{align-items:center;gap:4px}
 .ltsine{display:block;width:100%;height:56px;margin:2px 0 6px}
+@media (min-width:1100px) and (max-height:950px){.ltsine{height:44px}}
 .ltstale{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:#2d2410;color:#f6c344;font-size:.85em}
+
+@media (max-width:599px){.ltr{grid-template-columns:minmax(0,1fr) auto}.ltr em{grid-column:1/-1;text-align:left;margin-top:-4px}}
+/* Fernseher (Sofa-Abstand): Überschriften und Fußnoten größer und heller */
+@media (min-width:1600px){.lt h3{font-size:.9em;color:#a9b6c4}.ltfoot{font-size:.92em}.ltleg{font-size:.95em}}
