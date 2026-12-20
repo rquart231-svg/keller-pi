@@ -40,6 +40,9 @@ def ccfg():
         "full_min_pv_kwh": c.get("full_min_pv_kwh", 25), "full_every_days": c.get("full_every_days", 30),
         "grid_targets": c.get("grid_targets", [50, 80, 100]), "grid_max_normal_pct": c.get("grid_max_normal_pct", 80),
         "max_writes_day": c.get("max_writes_day", 20), "stale_min": c.get("stale_min", 30),
+        "smart": c.get("smart", True), "outage_days": c.get("outage_days", 2),
+        "outage_load_factor": c.get("outage_load_factor", 0.5), "pv_trust": c.get("pv_trust", 0.5),
+        "smart_min_pct": c.get("smart_min_pct", 30),
     }
 
 
@@ -109,6 +112,25 @@ def pv_today_kwh():
     return sum(v for t, v in plan.pv_forecast_slots().items() if now.timestamp() <= t <= end)
 
 
+def smart_reserve(c, base, now, pv_slots=None):
+    """Monatsreserve als Obergrenze, abgesenkt um das, was die Sonne der naechsten 48 h bei einem Stromausfall nachliefert.
+    Rueckgabe (pct, Erklaerung, Einzelwerte)."""
+    bat = cfg().get("battery", {})
+    cap, low = bat.get("capacity_kwh", 20.48), bat.get("offgrid_min_soc", 20)
+    day = plan.month_day_kwh(now.month, now.year)
+    need = day * c["outage_load_factor"] * c["outage_days"]
+    slots = pv_slots if pv_slots is not None else plan.pv_forecast_slots()
+    t0 = now.timestamp()
+    pv = sum(v for t, v in slots.items() if t0 <= t < t0 + c["outage_days"] * 86400) * c["pv_trust"]
+    kwh = max(0.0, need - pv)
+    pct = int(round(low + kwh / cap * 100))
+    pct = min(base, max(c["smart_min_pct"], pct))
+    info = {"bedarf_kwh": round(need, 1), "sonne_kwh": round(pv, 1), "akku_kwh": round(kwh, 1), "pct": pct}
+    why = (f"Kluge Reserve {pct} %: Stromausfall {c['outage_days']} Tage im Sparbetrieb braucht {need:.0f} kWh, "
+           f"die Sonne bringt sicher etwa {pv:.0f} kWh, der Akku muss {kwh:.0f} kWh halten (Monatsgrenze {base} %)")
+    return pct, why, info
+
+
 def compute(state=None):
     """Soll-Reserve nach den Regeln. Rueckgabe: dict mit pct, rule, why, until (Unix) und den Einzelpruefungen."""
     c, now = ccfg(), datetime.now(TZ)
@@ -116,6 +138,20 @@ def compute(state=None):
     base = plan.reserve_for(now.month)
     out = {"pct": base, "rule": "monat", "why": f"Monatsreserve {MONATE[now.month - 1]}: {base} %", "until": None,
            "base": base, "checks": {}, "t": time.time()}
+    if c["smart"]:
+        # einmal am Tag um 15 Uhr neu rechnen (vor dem Abend, nach der Sonne): hoechstens ein Schreibvorgang am Tag
+        k = state.get("klug") or {}
+        if not k or k.get("base") != base or (k.get("day") != now.strftime("%Y-%m-%d") and now.hour >= 15):
+            try:
+                pct, why, info = smart_reserve(c, base, now)
+                k = {"day": now.strftime("%Y-%m-%d"), "base": base, "pct": pct, "why": why, "info": info}
+            except Exception as e:
+                out["checks"]["klug"] = {"fehler": str(e)[:120]}
+                k = {}
+        if k:
+            out["klug"] = k
+            out["checks"]["klug"] = k["info"]
+            out.update(pct=k["pct"], rule="klug", why=k["why"])
     # Unwetter: hoehere Reserve, hoechstens weather_max_h ab Beginn
     try:
         al = weather_alert()
@@ -221,6 +257,12 @@ def rules():
          "items": ["Unter die Reserve gibt der Akku nichts ans Haus ab. Solarstrom lädt darüber immer weiter.",
                    "Liegt der Akku unter der Reserve, wird er nur mit Sonne aufgefüllt, nicht aus dem Netz.",
                    f"Über {c['grid_max_normal_pct']} % lädt nur die Sonne. Das lohnt sich immer, weil der Solar-Verkauf aus ist und der Strom sonst verloren ginge. Aus dem Netz geht es über {c['grid_max_normal_pct']} % nur bei Unwetter."]},
+        {"title": "Kluge Reserve (Sonnenprognose)", "items": [
+            "Die Monatsreserve ist die Obergrenze. Der Pi rechnet einmal am Tag um 15 Uhr, ob er sie für die Nacht und den nächsten Tag senken kann.",
+            f"Rechnung: Ein Stromausfall von {c['outage_days']} Tagen im Sparbetrieb ({int(c['outage_load_factor'] * 100)} % vom normalen Verbrauch) braucht so viel Strom. "
+            f"Davon zieht der Pi die Hälfte der Sonnenprognose für die nächsten {c['outage_days'] * 24} Stunden ab. Den Rest muss der Akku als Reserve halten.",
+            f"Kommt viel Sonne, sinkt die Reserve und der Akku versorgt mehr das Haus. Kommt wenig Sonne, bleibt die Monatsreserve. Nie unter {c['smart_min_pct']} % (eine Nacht).",
+            "Klappt die Prognose nicht, gilt einfach die Monatsreserve."]},
         {"title": "Unwetter", "items": [
             f"Bei einer DWD-Warnung der Stufe Unwetter oder höher, oder bei Sturm, Glatteis, Schnee, Gewitter oder Frost ab Stufe „markant“: Reserve {c['weather_pct']} %.",
             f"Gilt bis zum Ende der Warnung, höchstens {c['weather_max_h']} Stunden, danach automatisch zurück zur Monatsreserve.",

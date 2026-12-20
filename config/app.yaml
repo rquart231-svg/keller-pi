@@ -120,6 +120,13 @@ control:
   floor_target_pct: 15     # ... bis hierhin
   weather_pct: 100         # Reserve bei DWD-Unwetterwarnung (Nutzer 10.12.: bis 100 %)
   weather_max_h: 48        # hoechstens so lange
+  # Kluge Reserve: Monatswert ist die OBERGRENZE. Der Pi senkt sie, wenn die Sonne der naechsten 48 h
+  # einen Stromausfall mit Sparbetrieb ohnehin mittraegt (Nutzer 20.12.).
+  smart: true
+  outage_days: 2           # so lange soll der Akku bei Stromausfall reichen (mit Sonne)
+  outage_load_factor: 0.5  # Sparbetrieb bei Stromausfall: halber normaler Tagesverbrauch
+  pv_trust: 0.5            # nur die Haelfte der Sonnenprognose einrechnen (Prognose kann daneben liegen)
+  smart_min_pct: 30        # nie weniger als das (eine Nacht), ausser die Monatsreserve ist niedriger
   full_months: [3, 4, 5, 6, 7, 8, 9, 10]   # monatliche Vollladung nur in diesen Monaten
   full_min_pv_kwh: 25      # ... und nur bei so viel Sonnenprognose fuer den Rest des Tages
   full_every_days: 30
