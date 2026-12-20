@@ -372,7 +372,7 @@ function pumpInfo(){const P=D.pump,S=P&&P.series;if(!S||!S.length)return`<p clas
     <div class="ltr"><span>Alle Pumpspeicher fassen</span><b>≈ ${f(P.cap_gwh)} GWh</b><em>≈ 6 h volle Leistung</em></div>
     <p class="ltexp">Pumpspeicher pumpen Wasser bergauf, wenn Strom übrig ist, und machen später wieder Strom daraus. Etwa 75 % kommen zurück.</p><p class="ltfoot">Füllstand wird nicht veröffentlicht, nur geschätzt. Quelle: Energy-Charts (Fraunhofer ISE).</p>`}
 
-function lngInfo(){const G=D.lng,L=G&&G.latest;if(!L)return staleNote(G)||`<p class="ltmuted">LNG-Daten werden geladen.</p>`;
+function lngInfo(){const G=D.lng,L=G&&G.latest;if(!L&&G&&G.nokey)return`<p class="ltmuted">Für die LNG-Daten braucht es einen eigenen Schlüssel von alsi.gie.eu. Sobald er eingetragen ist, erscheint hier die Einspeisung der Terminals.</p>`;if(!L)return staleNote(G)||`<p class="ltmuted">LNG-Daten werden geladen.</p>`;
   const S=G.series||[],[w,h]=chartWH(100),mx=Math.max(100,...S.map(x=>x[1]))*1.1,xx=i=>4+i*(w-8)/Math.max(1,S.length-1),yy=v=>h-18-(h-30)*v/mx;
   let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="LNG-Einspeisung 90 Tage"><polyline points="${S.map((x,i)=>`${xx(i).toFixed(1)},${yy(x[1]).toFixed(1)}`).join(" ")}" style="fill:none;stroke:${K.gas};stroke-width:2.4"/>`;
   [0,Math.floor(S.length/2),S.length-1].forEach(i=>S[i]&&(s+=`<text x="${xx(i).toFixed(1)}" y="${h-4}" class="lax" text-anchor="${i?i==S.length-1?"end":"middle":"start"}">${new Date(S[i][0]).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</text>`));

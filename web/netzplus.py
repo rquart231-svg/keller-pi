@@ -209,7 +209,8 @@ def _num(x):
 
 @router.get("/lng")
 def lng():
-    return _lng()
+    res = _lng()
+    return {**res, "nokey": True} if _LNG.get("nokey") and "latest" not in res else res
 
 
 @guarded("LNG-Terminals (ALSI)", _LNG)
@@ -220,11 +221,15 @@ def _lng():
     if time.time() - _LNG.get("fail_t", 0) < 900:
         raise RuntimeError("Pause nach Fehler")
     _LNG["fail_t"] = time.time()          # wird bei Erfolg unten zurueckgesetzt
-    key = os.environ.get("GIE_API_KEY", "")
+    key = os.environ.get("ALSI_API_KEY") or os.environ.get("GIE_API_KEY", "")   # ALSI hat einen eigenen Schluessel
     frm = (datetime.now(TZ).date() - timedelta(days=95)).isoformat()
     r = requests.get(ALSI, timeout=30, headers={"x-key": key} if key else {},
                      params={"country": "de", "from": frm, "size": 120})
+    if r.status_code in (401, 403) or "invalid or missing api key" in r.text[:300].lower():
+        _LNG["nokey"] = True
+        raise PermissionError("ALSI-Schluessel fehlt oder gilt nicht")
     r.raise_for_status()
+    _LNG["nokey"] = False
     rows = r.json().get("data") or []
     pts = []
     for x in rows:
