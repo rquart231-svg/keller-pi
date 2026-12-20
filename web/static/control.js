@@ -43,8 +43,8 @@ async function akkuCard(){
     <p class="small" style="margin:4px 0 10px">${on?`Netzladen läuft: Ziel ${g.target} %${g.until?", spätestens bis "+tt(g.until):""}.`:"Der Akku lädt nur mit Sonne."}
     ${akt?"":"<br><b>Steuerung steht auf „Nur anzeigen“: Die Knöpfe werden vorgemerkt, am Wechselrichter ändert sich nichts.</b>"}</p>
     ${on?`<button class="btn" data-stop>Netzladen stoppen</button>`
-       :`<div style="display:flex;gap:8px;flex-wrap:wrap">${(d.cfg.grid_targets||[]).map(t=>`<button class="btn" data-t="${t}">Mit Netz laden auf ${t} %</button>`).join("")}</div>
-         <p class="small" style="margin:6px 0 0">Lädt höchstens bis zum Ende des laufenden Zeitfensters (max. 4 h). Regeln: Details → Regeln.</p>`}</div>`;
+       :`<div style="display:flex;gap:8px;flex-wrap:wrap">${(d.cfg.grid_targets||[]).filter(t=>t<=(d.cfg.grid_max_normal_pct||80)||(d.soll&&d.soll.rule=="unwetter")).map(t=>`<button class="btn" data-t="${t}">Mit Netz laden auf ${t} %</button>`).join("")}</div>
+         <p class="small" style="margin:6px 0 0">Lädt höchstens bis zum Ende des laufenden Zeitfensters (max. 4 h). Über ${d.cfg.grid_max_normal_pct||80} % nur bei Unwetterwarnung. Regeln: Details → Regeln.</p>`}</div>`;
   const old=document.getElementById("akku-ctl");
   if(old)old.outerHTML=html;else box.insertAdjacentHTML("afterbegin",html);
   const c=document.getElementById("akku-ctl");

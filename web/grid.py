@@ -176,3 +176,37 @@ def flows(start: str | None = None, end: str | None = None):
     _CACHE.clear() if len(_CACHE) > 50 else None
     _CACHE[key] = (time.time(), res)
     return res
+
+
+@router.get("/capacity")
+def capacity():
+    """Installierte Leistung Deutschland je Mix-Kategorie (MW, juengstes Jahr im Archiv, Energy-Charts) fuer die
+    Auslastung je Quelle. Leer, wenn das Archiv keine Tabelle cap hat."""
+    try:
+        rows = archive_rows("SELECT year, key, mw FROM cap WHERE cc='de'")
+    except Exception:
+        rows = []
+    if not rows:
+        return {"year": None, "mw": {}}
+    y = max(r[0] for r in rows if r[0] <= datetime.now(TZ).year)
+    out = {}
+    for yr, key, mw in rows:
+        if yr != y:
+            continue
+        k = "solar" if key == "solar_ac" else key
+        if key == "solar" and any(r[1] == "solar_ac" and r[0] == y for r in rows):
+            continue      # Wechselrichter-Leistung (AC) passt zur gemessenen Einspeisung
+        m = next((m for m in MIX if k in m[4]), None)
+        if m and mw > 0:
+            out[m[0]] = out.get(m[0], 0) + mw
+    return {"year": y, "mw": {k: round(v) for k, v in out.items()}}
+
+
+@router.get("/freq")
+def freq():
+    """Juengste gemessene Netzfrequenz am Hausanschluss (Deye, ~2 s) fuer das Netzbrummen. Nur ein Wert, sehr leicht."""
+    res = vm_instant("last_over_time(deye_grid_frequency[30s])")
+    if not res:
+        return {"hz": None, "t": None}
+    t, v = res[0]["value"]
+    return {"hz": round(float(v), 4), "t": float(t)}
