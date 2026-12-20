@@ -32,32 +32,38 @@ const GP=()=>window.NETZPROJ||{lo0:2.6,la1:57.9,k:60,cx:.62479};
 const X=lo=>+((lo-GP().lo0)*GP().cx*GP().k).toFixed(1),Y=la=>+((GP().la1-la)*GP().k).toFixed(1);
 const W=()=>window.NETZGEO?NETZGEO.W:593,H=()=>window.NETZGEO?NETZGEO.H:750;
 // Nachbar: [Kreis lon,lat], [Grenzpunkt lon,lat]
-const PT={dk:[[9.3,56.05],[9.4,54.85]],se:[[14.2,56.45],[13.3,54.55]],no:[[6.4,57.25],[8.7,54.2]],nl:[[5.5,52.45],[6.9,52.3]],be:[[4.2,51.05],[6.2,50.55]],
+const PT={dk:[[9.3,56.05],[9.4,54.85]],se:[[14.2,56.45],[13.3,54.55]],no:[[6.4,57.25],[8.7,54.2]],nl:[[5.3,52.75],[6.9,52.3]],be:[[4.2,51.05],[6.2,50.55]],
   lu:[[5.0,49.55],[6.4,49.75]],fr:[[4.4,48.05],[7.6,48.6]],ch:[[7.7,46.75],[8.4,47.65]],at:[[14.4,47.35],[12.9,47.75]],cz:[[15.3,49.75],[13.2,50.3]],pl:[[17.1,52.2],[14.65,52.4]]};
 // Bundesland: Hauptstadt, lon, lat, [Kürzel lon, lat]
-const CAP={SH:["Kiel",10.14,54.32,9.55,54.05],HH:["Hamburg",10.0,53.55],MV:["Schwerin",11.41,53.63,12.8,54.0],HB:["Bremen",8.8,53.08],NI:["Hannover",9.73,52.37,8.9,52.85],
-  BE:["Berlin",13.40,52.52],BB:["Potsdam",13.06,52.39,13.85,51.85],ST:["Magdeburg",11.63,52.13,11.55,51.65],NW:["Düsseldorf",6.77,51.23,7.55,51.65],HE:["Wiesbaden",8.24,50.08,9.05,50.65],
+const CAP={SH:["Kiel",10.14,54.32,9.55,54.05],HH:["Hamburg",10.0,53.55],MV:["Schwerin",11.41,53.63,12.8,54.0],HB:["Bremen",8.8,53.08],NI:["Hannover",9.73,52.37,9.3,52.72],
+  BE:["Berlin",13.40,52.52],BB:["Potsdam",13.06,52.39,13.9,51.7],ST:["Magdeburg",11.63,52.13,11.9,51.75],NW:["Düsseldorf",6.77,51.23,7.55,51.65],HE:["Wiesbaden",8.24,50.08,9.05,50.65],
   TH:["Erfurt",11.03,50.98,10.95,50.55],SN:["Dresden",13.74,51.05,12.85,50.75],RP:["Mainz",8.27,50.0,7.25,49.85],SL:["Saarbrücken",7.0,49.24,6.75,49.5],BW:["Stuttgart",9.18,48.78,9.0,48.3],BY:["München",11.58,48.14,11.6,49.15]};
+const SIDE={nl:-1,be:-1,lu:-1,fr:-1,pl:1,cz:1,at:1};
 const CITY={HH:1,HB:1,BE:1},ABBR={NI:"NDS",NW:"NRW",RP:"RLP"};
-const LBL={BE:[-1,-9],BB:[1,15],HH:[-1,-7],HB:[-1,-7],SL:[1,15],RP:[-1,-6],HE:[1,10],ST:[1,15],BW:[1,15]};
+const LBL={BE:[-1,-9],BB:[1,24],HH:[-1,-7],HB:[-1,-7],SL:[1,15],RP:[-1,-6],HE:[1,10],ST:[-1,13],BW:[1,15]};
 const HOME=[13.59,52.68],DEC=[10.4,51.2];
 // Bühne: Szenen. z = Ausschnitt [lon, lat, Höhe in Breitengraden], nb = Nachbarn der Region, hl = hervorgehobene Länder
 const STAGE=[
   {t:"Deutschland · Stromflüsse jetzt",z:null},
-  {t:"Norden · Wind und Skandinavien",z:[10.4,55.0,4.6],nb:["dk","se","no","nl"],hl:["SH","MV","HH","HB","NI"]},
-  {t:"Westen · Niederlande, Belgien, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
-  {t:"Süden und Osten · Alpen, Tschechien, Polen",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
-  {t:"Brandenburg · dein Zuhause",z:[13.35,52.4,2.9],hl:["BB","BE"],home:1},
+  {t:"Norden · Skandinavien",z:[10.4,55.0,4.6],nb:["dk","se","no","nl"],hl:["SH","MV","HH","HB","NI"]},
+  {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
+  {t:"Süden und Osten",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
+  {t:"Brandenburg · Zuhause",z:[13.35,52.4,2.9],hl:["BB","BE"],home:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1}];
-const INFO=[["imp","Import nach Herkunft · heute"],["nb","Nachbarländer · jetzt"],["price","Börsenpreis · heute + morgen"],
-  ["gen","Erzeugung und Verbrauch · heute"],["src","Kraftwerke · Auslastung jetzt"],["home","Dein Haus und Deutschland"],["low","Längste Dunkelflaute"]];
+const INFO=[["imp","Import · heute"],["nb","Nachbarn · jetzt"],["price","Börsenpreis"],
+  ["gen","Erzeugung · heute"],["src","Auslastung · jetzt"],["home","Dein Haus"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
 let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
-function vbFor(sc){if(!sc||!sc.z)return[0,0,W(),H()];const [lo,la,h]=sc.z,vh=h*GP().k,vw=vh*W()/H();return[X(lo)-vw/2,Y(la)-vh/2,vw,vh]}
+function svgAsp(){const svg=q("#v-netz .ltmap");return svg&&svg.clientWidth&&svg.clientHeight?svg.clientWidth/svg.clientHeight:W()/H()}
+function fit(x0,y0,x1,y1){const a=svgAsp();let w=x1-x0,h=y1-y0,cx=(x0+x1)/2,cy=(y0+y1)/2;if(w/h<a)w=h*a;else h=w/a;return[cx-w/2,cy-h/2,w,h]}
+function vbFor(sc){if(!sc||!sc.z){const pad=30;return fit(-pad,-pad,W()+pad,H()+pad)}const [lo,la,h]=sc.z,vh=h*GP().k,vw=vh*.8;
+  let x0=X(lo)-vw/2,x1=X(lo)+vw/2,y0=Y(la)-vh/2,y1=Y(la)+vh/2;
+  (sc.nb||[]).forEach(k=>{const [[a,b]]=PT[k],px=X(a),py=Y(b);x0=Math.min(x0,px-55);x1=Math.max(x1,px+55);y0=Math.min(y0,py-45);y1=Math.max(y1,py+50)});
+  return fit(x0,y0,x1,y1)}
 function topCat(r){return r&&r.own&&r.own.top}
 
 function mapSvg(){const d=D.flows,G=window.NETZGEO;if(!d)return"";const fl=(d.now&&d.now.flows)||{},rows={};d.countries.forEach(r=>rows[r.cc]=r);
@@ -67,20 +73,23 @@ function mapSvg(){const d=D.flows,G=window.NETZGEO;if(!d)return"";const fl=(d.no
     for(const k in G.states)s+=`<path d="${G.states[k].d}" class="lst" data-st="${k}"/>`}
   for(const k in CAP){const c=CAP[k];if(c[3]&&!CITY[k])s+=`<g transform="translate(${X(c[3])} ${Y(c[4])})"><g class="lmk"><text class="lstn">${ABBR[k]||k}</text></g></g>`}
   for(const k in CAP){const c=CAP[k],l=LBL[k]||[1,-7];
-    s+=`<g transform="translate(${X(c[1])} ${Y(c[2])})"><g class="lmk"><circle r="${CITY[k]?4.2:3.2}" class="lcap${CITY[k]?" lcs":""}"/><text x="${l[0]>0?6:-6}" y="${l[1]}" class="lcapn" text-anchor="${l[0]>0?"start":"end"}">${c[0]}</text></g></g>`}
+    s+=`<g transform="translate(${X(c[1])} ${Y(c[2])})"><g class="lmk"><circle r="${CITY[k]?4.2:3.2}" class="lcap${CITY[k]?" lcs":""}"/><text x="${l[0]>0?6:-6}" y="${l[1]}" class="lcapn${k=="BE"?" lcb":""}" text-anchor="${l[0]>0?"start":"end"}">${c[0]}</text></g></g>`}
   s+=`<g transform="translate(${X(HOME[0])} ${Y(HOME[1])})"><g class="lmk"><circle r="9" class="lhomec"/><text y="4.5" class="lhome">🏠</text></g></g>`;
   for(const k in PT){const [[lo,la],[blo,bla]]=PT[k],v=fl[k];if(v==null||Math.abs(v)<20)continue;
     const col=v>0?cc(topCat(rows[k])):K.exp,ox=X(lo),oy=Y(la),bx=X(blo+(DEC[0]-blo)*.12),by=Y(bla+(DEC[1]-bla)*.12),
       a=v>0?[ox,oy,bx,by]:[bx,by,ox,oy],qx=(a[0]+a[2])/2-(a[3]-a[1])*.15,qy=(a[1]+a[3])/2+(a[2]-a[0])*.15,
       w=2+8*Math.abs(v)/mx,dur=Math.max(.7,3.2-2.4*Math.abs(v)/mx).toFixed(2),dp=`M${a[0]},${a[1]} Q${qx.toFixed(1)},${qy.toFixed(1)} ${a[2]},${a[3]}`;
     s+=`<path d="${dp}" class="lline" style="stroke:${col};stroke-width:${w.toFixed(1)}px"/><path d="${dp}" class="ldots" style="stroke:${col};stroke-width:${(w*.7+2.5).toFixed(1)}px;animation-duration:${dur}s"/>`}
-  for(const k in PT){const [[lo,la]]=PT[k],v=fl[k],r=rows[k];
+  const wide=(q("#ltstb")&&q("#ltstb").clientWidth||900)>=480;
+  for(const k in PT){const [[lo,la]]=PT[k],v=fl[k],r=rows[k],vt=v==null?"–":sgn(v)+f(Math.abs(v)/1000,1)+" GW";
     s+=`<g transform="translate(${X(lo)} ${Y(la)})" class="lnb" data-cc="${k}"><g class="lmk"><circle r="20" class="lnbc${S.sel==k?" lsel":""}" style="fill:${cc(topCat(r))}"/><text y="5" class="lncc">${k.toUpperCase()}</text>
-      <text y="-27" class="lnn">${NAME[k]}</text><text y="38" class="lnv">${v==null?"–":sgn(v)+f(Math.abs(v)/1000,1)+" GW"}</text></g></g>`}
+      ${wide&&SIDE[k]?`<text x="${SIDE[k]*27}" y="-3" class="lnn" style="text-anchor:${SIDE[k]<0?"end":"start"}">${NAME[k]}</text><text x="${SIDE[k]*27}" y="17" class="lnv" style="text-anchor:${SIDE[k]<0?"end":"start"}">${vt}</text>`
+        :`<text y="-27" class="lnn">${NAME[k]}</text><text y="38" class="lnv">${vt}</text>`}</g></g>`}
   return s+`</svg>`}
 
 function setVB(vb){const svg=q("#v-netz .ltmap");if(!svg)return;svg.setAttribute("viewBox",vb.map(x=>x.toFixed(1)).join(" "));
-  svg.style.setProperty("--iz",Math.pow(vb[3]/H(),.9).toFixed(3));S.vb=vb}
+  const w=svg.clientWidth||W(),lt=q("#v-netz .lt"),fs=lt?parseFloat(getComputedStyle(lt).fontSize):15,k=w<480?.8:fs/14;
+  svg.style.setProperty("--iz",(vb[2]/w*k).toFixed(4));svg.classList.toggle("lzm",vb[3]<H()*.7);svg.classList.toggle("lsm",w<700);S.vb=vb}
 function zoomTo(vb,ms){const from=S.vb||[0,0,W(),H()],t0=performance.now();
   if(!ms||matchMedia("(prefers-reduced-motion: reduce)").matches){setVB(vb);return}
   const step=now=>{const p=Math.min(1,(now-t0)/ms),k=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;setVB(from.map((a,i)=>a+(vb[i]-a)*k));if(p<1)requestAnimationFrame(step)};
@@ -97,15 +106,16 @@ function sankey(){const m=D.mix,n=m&&m.now,fl=D.flows&&D.flows.now&&D.flows.now.
     if(rest>30)out.push({l:nar?`${word} +${arr.length-3}`:`${word} ${arr.length-3} weitere`,v:rest,c:col,dash});return out};
   L.push(...grp(imp,"Import","#a78bfa"));
   const gen=L.reduce((a,b)=>a+b.v,0),load=D.live&&D.live.load;
-  R.push({l:nar?"Verbrauch":"Verbrauch Deutschland",v:load||Math.max(0,gen-exp.reduce((a,b)=>a+b[1],0)),c:"#5b6b7d",big:1});R.push(...grp(exp,"Export",K.green));
+  R.push({l:nar?"Verbrauch":"Verbrauch Deutschland",v:load||Math.max(0,gen-exp.reduce((a,b)=>a+b[1],0)),c:"#5b6b7d",big:1});R.push(...grp(exp,nar?"→":"Export",K.green));
   const sl=L.reduce((a,b)=>a+b.v,0),sr=R.reduce((a,b)=>a+b.v,0);
-  if(sr-sl>200)L.push({l:nar?"Sonstige":"Eigenerzeugung u. a.",v:sr-sl,c:"#3a4757",hatch:1});else if(sl-sr>200)R.push({l:nar?"Speicher u. a.":"Speicher, Verluste u. a.",v:sl-sr,c:"#3a4757"});
-  const T=Math.max(sl,sr),Wv=nar?440:760,Hv=nar?460:520,gap=4,[x1,x2,x3,x4]=nar?[150,214,226,290]:[236,370,390,530],kL=(Hv-gap*(L.length-1))/T,kR=(Hv-gap*(R.length-1))/T,kM=Hv/T;
-  let s=`<svg viewBox="0 0 ${Wv} ${Hv+40}" class="ltsk${nar?" ltskn":""}" role="img" aria-label="Strom-Bilanz Deutschland jetzt"><text x="${(x2+x3)/2}" y="14" class="lskh" text-anchor="middle">Stromnetz DE</text><text x="${(x2+x3)/2}" y="30" class="lskv" text-anchor="middle">${gw(T)}</text>`;
+  if(sr-sl>200)L.push({l:nar?"Sonstige":"Eigenerzeugung u. a.",v:sr-sl,c:"#3a4757",hatch:1});else if(sl-sr>200)R.push({l:nar?"Rest":"Speicher, Verluste u. a.",v:sl-sr,c:"#3a4757"});
+  const bw=box&&box.clientWidth||760,bh=box&&box.clientHeight||560,Wv=Math.max(320,bw),Hv=Math.max(260,bh-90),fr=nar?[.31,.45,.475,.6]:[.31,.49,.515,.7],
+    T=Math.max(sl,sr),gap=4,[x1,x2,x3,x4]=fr.map(x=>Math.round(x*Wv)),kL=(Hv-gap*(L.length-1))/T,kR=(Hv-gap*(R.length-1))/T,kM=Hv/T;
+  let s=`<svg viewBox="0 0 ${Wv} ${Hv+40}" class="ltsk${nar?" ltskn":""}" role="img" aria-label="Strom-Bilanz Deutschland jetzt"><text x="${(x2+x3)/2}" y="12" class="lskh" text-anchor="middle">Stromnetz DE</text><text x="${(x2+x3)/2}" y="31" class="lskv" text-anchor="middle">${gw(T)}</text>`;
   let yl=36,ym=36;const mid=[];
   L.forEach(it=>{const h=it.v*kL,hm2=it.v*kM;const p=`M${x1},${yl} C${(x1+x2)/2},${yl} ${(x1+x2)/2},${ym} ${x2},${ym} L${x2},${ym+hm2} C${(x1+x2)/2},${ym+hm2} ${(x1+x2)/2},${yl+h} ${x1},${yl+h} Z`;
     s+=`<path d="${p}" style="fill:${it.c}" class="lskr"/><rect x="${x1-8}" y="${yl}" width="8" height="${Math.max(1,h)}" style="fill:${it.c}"/>`;
-    if(h>=9)s+=`<text x="${x1-14}" y="${yl+h/2+5}" class="lskl" text-anchor="end">${e(it.l)} <tspan class="lskn">${gw(it.v)}</tspan></text>`;
+    if(h>=9)s+=`<text x="${x1-14}" y="${yl+h/2+5}" class="lskl" text-anchor="end">${e(it.l)} <tspan class="lskn">${nar?f(it.v/1000,1):gw(it.v)}</tspan></text>`;
     yl+=h+gap;ym+=hm2});
   s+=`<rect x="${x2}" y="36" width="${x3-x2}" height="${Hv}" class="lskm"/>`;
   let yr=36;ym=36;
@@ -114,7 +124,7 @@ function sankey(){const m=D.mix,n=m&&m.now,fl=D.flows&&D.flows.now&&D.flows.now.
     if(it.big)s+=`<text x="${x4+16}" y="${yr+Math.min(h/2,60)-4}" class="lskl"><tspan class="lskn">${gw(it.v)}</tspan><tspan x="${x4+16}" dy="18">${e(it.l)}</tspan></text>`;
     else if(h>=9)s+=`<text x="${x4+16}" y="${yr+h/2+5}" class="lskl"><tspan class="lskn">${gw(it.v)}</tspan> ${e(it.l)}</text>`;
     yr+=h+gap;ym+=hm2});
-  return s+`</svg><p class="ltfoot">Erzeugung ${hm(n.t)}–${hm(n.t+3600)} Uhr, Grenzflüsse ${D.flows.now&&D.flows.now.t?hm(D.flows.now.t):"–"} Uhr. Wer wen beliefert, ist nicht messbar: alles läuft über das Netz.</p>`}
+  return s+`</svg><p class="ltfoot">${nar?"Werte in GW. ":""}Erzeugung ${hm(n.t)}–${hm(n.t+3600)} Uhr, Grenzflüsse ${D.flows.now&&D.flows.now.t?hm(D.flows.now.t):"–"} Uhr. Wer wen beliefert, ist nicht messbar: alles läuft über das Netz.</p>`}
 
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
@@ -129,7 +139,7 @@ function ampel(){const ws=wsNow(),ld=D.live&&D.live.load||genNow();if(ws==null||
 
 function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),now=new Date();
   return `<div class="lttop"><div class="ltbrand"><b>Stromnetz</b><span>live · Deutschland</span></div>
-    ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w} · Wind + Solar ${f(a.p)} % vom Verbrauch</div>`:""}
+    ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w}</div>`:""}
     ${s!=null?`<div class="ltchip"><i style="background:${s>0?"#a78bfa":K.green}"></i>${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW</div>`:""}
     ${p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse ${f(p,1)} ct/kWh</div>`:""}
     <div class="ltticker" id="ltticker">${e(ticker()[0]||"")}</div>
@@ -147,10 +157,10 @@ function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
 function kpis(){const ld=D.live&&D.live.load,g=genNow(),s=saldoNow(),p=priceNow(),ws=wsNow(),hrs=hourly(D.price&&D.price.slots),b=hrs.length>=3&&cheapest(hrs,3);
   const sp=hrs.length>1?spark(hrs.map(x=>x.v),p):"";
   return `<div class="ltkpis">
-    <div class="ltp ltk"><h3>Stromverbrauch Deutschland</h3><div class="ltbig">${ld?f(ld/1000,1):"–"}<small> GW</small></div>
-      <p>Erzeugung ${g?gw(g):"–"}${s!=null?` · ${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW`:""}</p></div>
+    <div class="ltp ltk"><h3>Verbrauch Deutschland</h3><div class="ltbig">${ld?f(ld/1000,1):"–"}<small> GW</small></div>
+      <p>Erzeugung ${g?gw(g):"–"}</p></div>
     <div class="ltp ltk"><h3>Börsenstrompreis</h3><div class="ltrow"><div class="ltbig" style="color:${p==null?K.text:p<=5?K.green:p>=15?K.red:K.yellow}">${f(p,1)}<small> ct/kWh</small></div>${sp}</div>
-      <p>${b?`Günstigst ${hm(b.t)}–${hm(b.t+3*3600)} Uhr · Ø ${f(b.v,1)} ct`:"&nbsp;"}</p></div>
+      <p>${b?`Heute günstig ${hourOf(b.t)}–${hourOf(b.t+3*3600)||24} Uhr`:"&nbsp;"}</p></div>
     <div class="ltp ltk"><h3>Wind + Solar</h3><div class="ltbig" style="color:${K.green}">${g&&ws!=null?f(100*ws/g):"–"}<small> % der Erzeugung</small></div>
       <p>${ld&&ws!=null?`= ${f(100*ws/ld)} % des Verbrauchs`:"&nbsp;"}</p></div></div>`}
 function spark(v,now){const w=120,h=40,mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1,x=i=>i*w/(v.length-1),y=a=>h-3-(a-mn)/r*(h-6);
@@ -161,26 +171,26 @@ function spark(v,now){const w=120,h=40,mn=Math.min(...v),mx=Math.max(...v),r=mx-
 function todayStrip(){const m=D.mix,p=D.price;if(!m||!m.hours||!m.hours.length||m.fallback)return"";
   let gen=0,co2=0,val=0,vh=0;const sp={};hourly(p&&p.slots).forEach(x=>sp[x.t]=x.v);
   for(const h of m.hours){const g=Object.values(h.mw).reduce((a,b)=>a+b,0);gen+=g;co2+=g*h.co2;if(sp[h.t]!=null){val+=g*sp[h.t]*10;vh+=g}}
-  return `<div class="ltp ltstrip"><span class="lttag">Heute seit 00:00</span><b>${f(gen/1000)}</b> GWh Erzeugung<em>·</em><b>${f(val/1e6,1)}</b> Mio. € Börsenwert<em>·</em><b>${tons(co2/1000)}</b> CO₂<em>·</em>Ø <b>${f(vh?val/vh/10:null,1)}</b> ct/kWh</div>`}
+  return `<div class="ltp ltstrip"><span class="lttag">Heute seit 00:00</span><span><b>${f(gen/1000)}</b> GWh Erzeugung</span><span><b>${f(val/1e6,1)}</b> Mio. € Börsenwert</span><span><b>${tons(co2/1000)}</b> CO₂</span><span>Ø <b>${f(vh?val/vh/10:null,1)}</b> ct/kWh</span></div>`}
 
-function genBar(){const n=D.mix&&D.mix.now;if(!n)return"";const tot=Object.values(n.mw).reduce((a,b)=>a+b,0)||1,s=saldoNow();
+function genBar(){const n=D.mix&&D.mix.now;if(!n)return"";const tot=Object.values(n.mw).reduce((a,b)=>a+b,0)||1;
   const grp=[["Wind + Solar",["Wind","Solar"],K.green],["Biomasse, Wasser",["Biomasse","Wasser","Pumpspeicher"],"#7ccf5a"],["Fossil & Sonstige",["Gas","Braunkohle","Steinkohle","Sonstige","Kernkraft"],K.gas]];
   let head="",segs="",leg="";
   for(const [lab,ks,col] of grp){const v=ks.reduce((a,k)=>a+(n.mw[k]||0),0);if(v<=0)continue;const w=100*v/tot;
-    head+=`<div style="width:${w}%;border-color:${col}"><span>${w>=16?`${lab} ${f(w)} %`:`${f(w)} %`}</span></div>`;
+    const one=ks.filter(k=>(n.mw[k]||0)>0).length<2;head+=`<div style="width:${w}%;border-color:${col}"><span>${one?"&nbsp;":w>=22?`${lab} ${f(w)} %`:w>=8?`${f(w)} %`:"&nbsp;"}</span></div>`;
     for(const k of ks){const x=n.mw[k]||0;if(x<=0)continue;const ww=100*x/tot;
-      segs+=`<div style="width:${ww}%;background:${cc(k)}" title="${k} ${gw(x)}">${ww>=9?`<span>${k}<b>${f(ww)} %</b></span>`:ww>=3.5?`<span><b>${f(ww)}</b></span>`:""}</div>`;
+      segs+=`<div style="width:${ww}%;background:${cc(k)}" title="${k} ${gw(x)}">${ww>=11?`<span>${k}<b>${f(ww)} %</b></span>`:ww>=5?`<span><b>${f(ww)} %</b></span>`:""}</div>`;
       leg+=`<span><i style="background:${cc(k)}"></i>${k} <b>${gw(x)}</b></span>`}}
   return `<div class="ltp ltgen"><div class="lth"><h3>Erzeugung Deutschland jetzt</h3><span>Stand ${hm(n.t)}–${hm(n.t+3600)} Uhr</span></div>
     <div class="ltgrow"><div class="ltgb"><div class="ltghead">${head}</div><div class="ltgsegs">${segs}</div></div>
-    ${s!=null?`<div class="lttrade" style="border-color:${s>0?"#a78bfa":K.green}"><small>Handel</small><b>${sgn(s)}${f(Math.abs(s)/1000,1)} GW</b><small>${s>0?"Import":"Export"}</small></div>`:""}</div>
+</div>
     <div class="ltleg">${leg}</div></div>`}
 
 /* ---------- Netzfrequenz (Tacho + Verlauf, live alle 5 s) ---------- */
 const ang=hz=>Math.max(-90,Math.min(90,(hz-50)/.3*90));
 function arc(a0,a1,r){const p=a=>[100+r*Math.sin(a*Math.PI/180),100-r*Math.cos(a*Math.PI/180)],s=p(a0),t=p(a1);return `M${s[0].toFixed(1)},${s[1].toFixed(1)} A${r},${r} 0 0 1 ${t[0].toFixed(1)},${t[1].toFixed(1)}`}
 function freqPanel(){const segs=[[49.7,49.8,K.red],[49.8,49.95,K.yellow],[49.95,50.05,K.green],[50.05,50.2,K.yellow],[50.2,50.3,K.red]];
-  return `<div class="ltp ltfreq"><div class="lth"><h3>Netzfrequenz am Haus</h3><button class="ltbtn" data-nhum aria-pressed="${HUM.on}">${HUM.on?"🔊 Brummen an":"🔈 Brummen aus"}</button></div>
+  return `<div class="ltp ltfreq"><div class="lth"><h3>Netzfrequenz</h3><button class="ltbtn" data-nhum aria-pressed="${HUM.on}">${HUM.on?"🔊 Brummen an":"🔈 Brummen aus"}</button></div>
     <svg viewBox="0 0 200 118" class="ltgauge" role="img" aria-label="Tacho Netzfrequenz">
       ${segs.map(([a,b,c])=>`<path d="${arc(ang(a),ang(b),82)}" style="fill:none;stroke:${c};stroke-width:11"/>`).join("")}
       ${[49.8,49.9,50.1,50.2].map(v=>{const a=ang(v)*Math.PI/180;return `<text x="${(100+62*Math.sin(a)).toFixed(1)}" y="${(104-62*Math.cos(a)).toFixed(1)}" class="lgt">${f(v,1)}</text>`}).join("")}
@@ -199,33 +209,40 @@ function updFreq(){const L=D.live,pts=L&&L.freq;if(!pts||!pts.length)return;cons
   if(HUM.on)humSet(cur)}
 
 /* ---------- Infofeld (wechselnd) ---------- */
+// Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
+function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
+  return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
 function infoHtml(k){const d=D.flows;
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">Heute noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
     return `<div class="ltbar">${bar}</div>${row("☢️","Kernkraft",t.nuclear)}${row("🏭","Kohle",t.coal)}${row("🔥","Gas",t.gas)}${row("🌬️","Wind + Solar",t.ws)}
-      <div class="ltr ltsum"><span>Import gesamt · CO₂ ${tons(t.co2_t)}</span><b>${gwh(t.imp)}</b><em>&nbsp;</em></div>`}
+      <div class="ltr ltsum"><span>Import gesamt</span><b>${gwh(t.imp)}</b><em>${tons(t.co2_t)} CO₂</em></div>`}
   if(k=="nb"){const fl=d&&d.now&&d.now.flows||{},ks=Object.keys(fl).filter(x=>NAME[x]).sort((a,b)=>fl[b]-fl[a]),mx=Math.max(500,...ks.map(x=>Math.abs(fl[x])));
     return `<div class="ltnb">${ks.map(x=>{const v=fl[x],w=50*Math.abs(v)/mx,r=d.countries.find(c=>c.cc==x);
       return `<div class="ltnbr"><span>${FLAG[x]} ${NAME[x]}</span><div class="ltnbt"><i style="${v>0?`left:50%;width:${w}%;background:${cc(topCat(r))}`:`right:50%;width:${w}%;background:${K.exp}`}"></i></div><b>${sgn(v)}${f(Math.abs(v)/1000,1)}</b></div>`}).join("")}
       <div class="ltnbx"><span>← Export</span><span>GW</span><span>Import →</span></div></div>`}
   if(k=="price"){const a=(D.price&&D.price.slots||[]).concat(D.priceTom&&D.priceTom.slots||[]).filter(x=>x.spot!=null);if(a.length<8)return`<p class="ltmuted">Noch keine Preise.</p>`;
-    const w=420,h=150,mn=Math.min(0,...a.map(x=>x.spot)),mx=Math.max(...a.map(x=>x.spot)),t0=a[0].t,t1=a[a.length-1].t+900,xx=t=>(t-t0)/(t1-t0)*w,yy=v=>h-18-(v-mn)/(mx-mn||1)*(h-30);
+    const [w,h]=chartWH(150),mn=Math.min(0,...a.map(x=>x.spot)),mx=Math.max(...a.map(x=>x.spot)),t0=a[0].t,t1=a[a.length-1].t+900,xx=t=>(t-t0)/(t1-t0)*w,yy=v=>h-22-(v-mn)/(mx-mn||1)*(h-40);
     const hrs=hourly(a),b=cheapest(hrs,3),top=hrs.reduce((p,c)=>c.v>p.v?c:p),nw=Date.now()/1000;
     let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Börsenstrompreis heute und morgen">`;
-    if(b)s+=`<rect x="${xx(b.t)}" y="0" width="${xx(b.t+3*3600)-xx(b.t)}" height="${h-18}" style="fill:${K.green};opacity:.16"/>`;
+    if(b)s+=`<rect x="${xx(b.t)}" y="0" width="${xx(b.t+3*3600)-xx(b.t)}" height="${h-22}" style="fill:${K.green};opacity:.16"/>`;
     s+=`<polyline points="${a.map(x=>`${xx(x.t).toFixed(1)},${yy(x.spot).toFixed(1)}`).join(" ")}" style="fill:none;stroke:${K.yellow};stroke-width:2"/>`;
     if(mn<0)s+=`<line x1="0" x2="${w}" y1="${yy(0)}" y2="${yy(0)}" style="stroke:${K.line}"/>`;
-    if(nw>t0&&nw<t1)s+=`<line x1="${xx(nw)}" x2="${xx(nw)}" y1="0" y2="${h-18}" style="stroke:#fff;stroke-dasharray:3 3"/>`;
-    for(let t=Math.ceil(t0/21600)*21600;t<t1;t+=21600){const x=xx(t);if(x>18&&x<w-18)s+=`<text x="${x}" y="${h-3}" class="lax" text-anchor="middle">${hourOf(t)} Uhr</text>`};
-    s+=`<text x="2" y="11" class="lax">${f(mx,0)} ct</text></svg>`;
-    return s+`<div class="ltr"><span>🟢 Günstigste 3 Stunden</span><b>${hm(b.t)}–${hm(b.t+3*3600)}</b><em>Ø ${f(b.v,1)} ct</em></div><div class="ltr"><span>🔴 Teuerste Stunde</span><b>${hm(top.t)} Uhr</b><em>${f(top.v,1)} ct</em></div>`}
+    if(nw>t0&&nw<t1)s+=`<line x1="${xx(nw)}" x2="${xx(nw)}" y1="0" y2="${h-22}" style="stroke:#fff;stroke-dasharray:3 3"/>`;
+    s+=`<line x1="0" x2="${w}" y1="${yy(mn)}" y2="${yy(mn)}" style="stroke:${K.line}"/>`;
+    const stp=w>=460?21600:43200;
+    for(let t=Math.ceil(t0/3600)*3600;t<t1;t+=3600){const hr=hourOf(t),x=xx(t);
+      if(hr==0){s+=`<line x1="${x}" x2="${x}" y1="0" y2="${h-22}" style="stroke:#3a4b5e"/>`;if(x>30&&x<w-30)s+=`<text x="${x}" y="${h-4}" class="lax lax2" text-anchor="middle">morgen</text>`}
+      else if((hr*3600)%stp==0&&x>30&&x<w-30&&Math.abs(x-xx(t-hr*3600+86400))>50&&Math.abs(x-xx(t-hr*3600))>50)s+=`<text x="${x}" y="${h-4}" class="lax" text-anchor="middle">${hr} Uhr</text>`}
+    s+=`<text x="2" y="14" class="lax">${f(mx,0)} ct</text></svg>`;
+    return s+`<div class="ltr"><span>🟢 Günstigste 3 h</span><b>${hm(b.t)}–${hm(b.t+3*3600)}</b><em>Ø ${f(b.v,1)} ct</em></div><div class="ltr"><span>🔴 Teuerste Stunde</span><b>${hm(top.t)} Uhr</b><em>${f(top.v,1)} ct</em></div>`}
   if(k=="gen"){const m=D.mix;if(!m||!m.hours||m.hours.length<2)return`<p class="ltmuted">Noch keine Stundenwerte.</p>`;
-    const w=420,h=170,ld=(D.live&&D.live.load_hours)||[],mx=Math.max(...m.hours.map(x=>Object.values(x.mw).reduce((a,b)=>a+b,0)),...ld.map(x=>x[1]))*1.05,bw=w/24;
+    const [w,h]=chartWH(170),ld=(D.live&&D.live.load_hours)||[],mx=Math.max(...m.hours.map(x=>Object.values(x.mw).reduce((a,b)=>a+b,0)),...ld.map(x=>x[1]))*1.05,bw=w/24;
     const ord=["Wind","Solar","Biomasse","Wasser","Pumpspeicher","Gas","Steinkohle","Braunkohle","Sonstige"];let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Erzeugung und Verbrauch je Stunde">`;
-    for(const x of m.hours){let y=h-16;const x0=hourOf(x.t)*bw;for(const k of ord){const v=x.mw[k]||0;if(!v)continue;const hh=v/mx*(h-26);y-=hh;s+=`<rect x="${(x0+.6).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-1.2).toFixed(1)}" height="${hh.toFixed(1)}" style="fill:${cc(k)}"/>`}}
-    if(ld.length>1)s+=`<polyline points="${ld.map(x=>`${(hourOf(x[0])*bw+bw/2).toFixed(1)},${(h-16-x[1]/mx*(h-26)).toFixed(1)}`).join(" ")}" style="fill:none;stroke:#fff;stroke-width:2.2;stroke-dasharray:6 3"/>`;
-    s+=[0,6,12,18].map(t=>`<text x="${t*bw+1}" y="${h-3}" class="lax">${t} Uhr</text>`).join("")+`<text x="${w}" y="11" class="lax" text-anchor="end">${f(mx/1000)} GW</text></svg>`;
+    for(const x of m.hours){let y=h-22;const x0=hourOf(x.t)*bw;for(const k of ord){const v=x.mw[k]||0;if(!v)continue;const hh=v/mx*(h-34);y-=hh;s+=`<rect x="${(x0+.6).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-1.2).toFixed(1)}" height="${hh.toFixed(1)}" style="fill:${cc(k)}"/>`}}
+    if(ld.length>1)s+=`<polyline points="${ld.map(x=>`${(hourOf(x[0])*bw+bw/2).toFixed(1)},${(h-22-x[1]/mx*(h-34)).toFixed(1)}`).join(" ")}" style="fill:none;stroke:#fff;stroke-width:2.2;stroke-dasharray:6 3"/>`;
+    s+=[0,6,12,18].map(t=>`<text x="${t*bw+1}" y="${h-4}" class="lax">${t} Uhr</text>`).join("")+`<text x="${w}" y="14" class="lax" text-anchor="end">${f(mx/1000)} GW</text></svg>`;
     return s+`<div class="ltleg">${ord.filter(k=>m.hours.some(x=>x.mw[k]>0)).map(k=>`<span><i style="background:${cc(k)}"></i>${k}</span>`).join("")}${ld.length>1?`<span><i class="ltdash"></i>Verbrauch</span>`:""}</div>`}
   if(k=="src"){const n=D.mix&&D.mix.now,cap=D.cap&&D.cap.mw||{};if(!n)return"";const ks=Object.keys(n.mw).filter(x=>n.mw[x]>0&&cap[x]).sort((a,b)=>n.mw[b]/cap[b]-n.mw[a]/cap[a]);
     if(!ks.length)return`<p class="ltmuted">Installierte Leistung noch nicht geladen.</p>`;
@@ -249,16 +266,15 @@ function infoHtml(k){const d=D.flows;
 function dots(n,i,attr){let s="";for(let j=0;j<n;j++)s+=`<button class="ltdot${j==i?" on":""}" ${attr}="${j}" aria-label="Ansicht ${j+1}"></button>`;return s}
 function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;if(!S.paused){el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
 function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;
-  if(!sc.nb||!D.flows)return"";const fl=D.flows.now&&D.flows.now.flows||{};
-  return `<div class="ltov ltovs">${sc.nb.map(k=>{const v=fl[k];return v==null?"":`<div><span>${FLAG[k]} ${NAME[k]}</span><b style="color:${v>0?"#c4b5fd":K.green}">${v>0?"liefert":"bekommt"} ${f(Math.abs(v)/1000,1)} GW</b></div>`}).join("")}</div>`}
+  return""}
 function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
   if(sc.sankey){body.innerHTML=`<div class="ltfade">${sankey()}</div>`;S.vb=null}
-  else{if(!body.querySelector(".ltmap")){body.innerHTML=mapSvg()+`<div id="ltovw"></div><div class="ltmleg"><span>Punkte wandern in Flussrichtung · Kreisfarbe = größte Quelle des Landes</span></div>`;setVB([0,0,W(),H()]);bindMap()}
+  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg">Punkte wandern in Flussrichtung · Kreisfarbe = größte Quelle des Landes</div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
-    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov)ov.innerHTML=overlay(sc)}
+    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility=S.stage==0?"visible":"hidden"}
   restartBar(q("#ltstp"),STAGE_MS)}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
@@ -267,15 +283,17 @@ function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(
 function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;
   document.querySelectorAll("#v-netz .lnbc").forEach(c=>c.classList.toggle("lsel",c.parentNode.parentNode.dataset.cc==S.sel));
-  const ov=q("#ltovw");if(ov)ov.innerHTML=S.sel?countryCard(S.sel):overlay(STAGE[S.stage]);if(S.sel&&!S.paused)togglePause()})}
+  const ov=q("#ltovw");if(ov)ov.innerHTML=S.sel?countryCard(S.sel):overlay(STAGE[S.stage]);
+  if(S.sel&&!S.paused){togglePause();S.autoP=true}else if(!S.sel&&S.autoP){S.autoP=false;if(S.paused)togglePause()}})}
 function countryCard(k){const r=D.flows&&D.flows.countries.find(x=>x.cc==k),o=r&&r.own||{},v=D.flows.now&&D.flows.now.flows[k];if(!r)return"";
   return `<div class="ltov"><div class="ltovh"><b>${FLAG[k]} ${NAME[k]}</b><button class="ltbtn" data-ovx aria-label="Schließen">✕</button></div>
     <div class="ltr"><span>Jetzt</span><b>${v==null?"–":v>0?`liefert ${f(v/1000,1)} GW`:`bekommt ${f(-v/1000,1)} GW`}</b><em>&nbsp;</em></div>
     <div class="ltr"><span>Heute</span><b>${r.imp?"Import "+gwh(r.imp):"Export "+gwh(r.exp)}</b><em>&nbsp;</em></div>
-    <div class="ltr"><span>Größte Quelle</span><b>${e(o.top||"–")}</b><em>${f(o.g_kwh)} g CO₂/kWh</em></div>
-    <div class="ltr"><span>☢️ Kern · 🏭 Kohle · 🌬️ W+S</span><b>${f(o.nuclear)} · ${f(o.coal)} · ${f(o.ws)} %</b><em>&nbsp;</em></div></div>`}
-function togglePause(){S.paused=!S.paused;const b=q("[data-ltpause]");if(b){b.textContent=S.paused?"▶":"❚❚";b.setAttribute("aria-label",S.paused?"Wechsel fortsetzen":"Wechsel anhalten")}
-  if(S.paused){clearInterval(S.stT);clearInterval(S.inT);["#ltstp","#ltinp"].forEach(s=>{const el=q(s);if(el){el.style.transition="none";el.style.width="0"}})}
+    <div class="ltr"><span>Größte Quelle</span><b>${e(o.top||"–")}</b><em></em></div>
+    <div class="ltr"><span>☢️ Kernkraft</span><b>${f(o.nuclear)} %</b><em></em></div><div class="ltr"><span>🏭 Kohle</span><b>${f(o.coal)} %</b><em></em></div>
+    <div class="ltr"><span>🌬️ Wind + Solar</span><b>${f(o.ws)} %</b><em></em></div><div class="ltr"><span>CO₂ je kWh</span><b>${f(o.g_kwh)} g</b><em></em></div></div>`}
+function togglePause(){S.paused=!S.paused;if(!S.paused)S.autoP=false;const b=q("[data-ltpause]");if(b){b.textContent=S.paused?"▶":"❚❚";b.setAttribute("aria-label",S.paused?"Wechsel fortsetzen":"Wechsel anhalten")}
+  if(S.paused){clearInterval(S.stT);clearInterval(S.inT);["#ltstp","#ltinp"].forEach(s=>{const el=q(s);if(el){const w=getComputedStyle(el).width;el.style.transition="none";el.style.width=w}})}
   else{armStage();armInfo();restartBar(q("#ltstp"),STAGE_MS);restartBar(q("#ltinp"),INFO_MS)}}
 
 /* ---------- Auswertung je Zeitraum (unten) ---------- */
@@ -322,7 +340,7 @@ window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.do
   v.querySelector("[data-ltpause]").onclick=togglePause;
   v.querySelector("[data-nmix]").onclick=()=>{document.documentElement.classList.remove("lt-on");openPage("mix")};
   const hb=v.querySelector("[data-nhum]");if(hb)hb.onclick=()=>humToggle(hb,true);
-  v.addEventListener("click",ev=>{if(ev.target.closest("[data-ovx]")){S.sel=null;document.querySelectorAll("#v-netz .lnbc").forEach(c=>c.classList.remove("lsel"));const ov=q("#ltovw");if(ov)ov.innerHTML=overlay(STAGE[S.stage])}});
+  v.addEventListener("click",ev=>{if(ev.target.closest("[data-ovx]")){S.sel=null;document.querySelectorAll("#v-netz .lnbc").forEach(c=>c.classList.remove("lsel"));const ov=q("#ltovw");if(ov)ov.innerHTML=overlay(STAGE[S.stage]);if(S.autoP){S.autoP=false;if(S.paused)togglePause()}}});
   if(changed)chime()};
 
 // Uhr, Laufschrift, Live-Frequenz, Datenstand
@@ -331,6 +349,8 @@ setInterval(()=>{if(view!="netz"||document.hidden)return;tick++;const c=q("#ltcl
   if(tick%2==0){const t=ticker(),el=q("#ltticker");if(el&&t.length){el.classList.remove("in");void el.offsetWidth;el.textContent=t[(tick/2)%t.length];el.classList.add("in")}}},5000);
 setInterval(()=>{if(view=="netz"&&!document.hidden)loadLive()},5000);
 setInterval(async()=>{if(view=="netz"&&!document.hidden&&await loadSlow())renderNetz()},60e3);
+let rsT=0;window.addEventListener("resize",()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(view!="netz"||!q("#ltstb"))return;const sc=STAGE[S.stage];
+  if(sc.sankey)q("#ltstb").innerHTML=`<div class="ltfade">${sankey()}</div>`;else setVB(vbFor(sc));q("#ltinb").innerHTML=infoHtml(INFO[S.info][0])},300)});
 document.addEventListener("kp:render",ev=>{if(ev.detail.view!="netz"){document.documentElement.classList.remove("lt-on");clearInterval(S.stT);clearInterval(S.inT);if(HUM.on)humToggle(null)}});
 
 /* ---------- Netzbrummen und Gong (Web Audio) ----------
