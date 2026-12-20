@@ -257,8 +257,34 @@ def pi_status():
         log(f"pi_status: {e}")
 
 
+def keller_failsafe():
+    """Keller-Relais (Pumpe, Lüfter) aus, wenn der Dienst "keller" nicht läuft.
+
+    Normal schaltet der Dienst beim Beenden selbst ab. Stirbt er hart, bleiben die Pins sonst im letzten
+    Zustand; die Pumpe soll aber nur Strom haben, solange die Überwachung läuft (fail-safe).
+    Läuft auch im Wartungsmodus (pause), weil es Sicherheit ist und keine Heilung.
+    """
+    f = "/run/keller-pi/keller-outputs.json"
+    try:
+        outs = json.load(open(f)).get("outputs") or []
+    except (OSError, ValueError):
+        return
+    r = subprocess.run(["docker", "ps", "-q", "--filter", "label=com.docker.compose.service=keller",
+                        "--filter", "status=running"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0 or r.stdout.strip():
+        return
+    for pin in outs:
+        log(f"Dienst keller laeuft nicht -> GPIO {pin} aus")
+        if not DRY:
+            subprocess.run(["pinctrl", "set", str(int(pin)), "op", "dl"], timeout=10)
+
+
 def main():
     os.makedirs(STATE_DIR, exist_ok=True)
+    try:
+        keller_failsafe()
+    except Exception as e:   # darf die Selbstheilung nie stoeren
+        log(f"keller_failsafe: {e}")
     pi_status()
     if os.path.exists(PAUSE_FILE):
         log(f"Pausiert ({PAUSE_FILE} vorhanden), keine Eingriffe")

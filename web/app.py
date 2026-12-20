@@ -17,6 +17,7 @@ import camera
 import control
 import energy
 import heat
+import keller
 import pistatus
 import ereignisse
 import grid
@@ -32,6 +33,7 @@ app.include_router(control.router)
 app.include_router(camera.router)
 app.include_router(pistatus.router)
 app.include_router(grid.router)
+app.include_router(keller.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"

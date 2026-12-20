@@ -134,3 +134,25 @@ control:
   grid_max_normal_pct: 80  # ueber 80 % nur aus dem Netz laden, wenn es sich lohnt (Unwetterwarnung aktiv)
   max_writes_day: 20
   stale_min: 30            # aelter = Monatsreserve, Netzladen aus
+
+# Keller: Wasserfühler, Gartenpumpe, Lüfter, BME280 (Dienst "keller", keller/main.py). Plan: Schaltplan vom 19.12.2026.
+# Lüfter-Regel (Nutzer 19.12.): nur lüften, wenn die Außenluft (DWD) trockener UND nicht wärmer ist als der Keller.
+keller:
+  enabled: true
+  gpio: {water: 17, fan: 24, pump: 23}   # BCM-Nummern (Pin 11, 18, 16); Relais mit Jumper "H"
+  pump_enabled: false      # erst auf true, wenn das Pumpenrelais angeschlossen ist (vorher bleibt GPIO 23 unberührt)
+  water_debounce_s: 3      # so lange durchgehend nass, bevor Alarm
+  fan:
+    rh_on: 55              # trocknen: Keller feuchter als das ...
+    rh_off: 50             # ... und weiter, bis darunter
+    dew_margin_k: 3        # Taupunkt draußen mindestens so viel unter drinnen (an) ...
+    dew_margin_off_k: 1.5  # ... aus, wenn der Abstand kleiner wird
+    min_temp_c: 12         # Frostschutz Akkus: darunter nie lüften (auch nicht von Hand)
+    hot_on_c: 28           # Wärme abführen ab ...
+    hot_off_c: 26          # ... bis darunter
+    hot_margin_k: 2        # draußen mindestens so viel kühler
+    max_run_min: 60        # danach Pause
+    pause_min: 30
+    min_run_min: 15        # gegen Takten
+    manual_min: 60         # Knopf "1 h lüften"
+    stop_min: 120          # Knopf "Stopp": so lange keine Automatik

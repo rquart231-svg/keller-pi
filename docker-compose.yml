@@ -113,6 +113,39 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  # Keller: Wasserfühler, Gartenpumpe (fail-safe), Lüfter, BME280 (keller/main.py, Schaltplan 19.12.2026).
+  # Eigener Dienst: ein Fehler hier stört nie den Wechselrichter-Sammler. Stoppen = alle Relais aus.
+  keller:
+    build: ./keller
+    env_file: .env
+    environment:
+      DB_HOST: mariadb
+      MQTT_HOST: mosquitto
+      TSDB_URL: http://victoriametrics:8428
+      WEB_URL: http://web:8000
+    volumes:
+      - ./config:/app/config:ro
+      - ./data/keller:/app/data          # Wasseralarm bleibt über Neustarts gesperrt
+      - /etc/localtime:/etc/localtime:ro  # Uhrzeiten in Meldungen in Ortszeit
+      - /run/keller-pi:/app/run          # welche Pins Ausgänge sind (Host-Watchdog schaltet sie notfalls aus)
+    devices:
+      - /dev/gpiochip0                   # Stiftleiste (RP1) am Pi 5
+      - /dev/i2c-1                       # BME280 (config.txt: dtparam=i2c_arm=on)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Push über Home Assistant
+    stop_grace_period: 10s
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import time,sys; sys.exit(time.time()-int(open('/tmp/heartbeat').read())>60)"]
+      interval: 30s
+      timeout: 10s
+      retries: 2
+      start_period: 1m
+    depends_on:
+      mosquitto: {condition: service_started}
+    logging: *logging
+    restart: unless-stopped
+
   web:
     build: ./web
     env_file: .env
