@@ -113,7 +113,7 @@ notify:
 # mode: aus = nichts, anzeigen = nur zeigen, was geschrieben wuerde, aktiv = an den Wechselrichter schreiben.
 # Die Reserve je Monat steht oben unter plan.reserve_monthly_pct.
 control:
-  mode: anzeigen
+  mode: aktiv              # Nutzer 20.12. freigegeben
   min_pct: 15              # Reserve nie darunter
   max_pct: 100
   floor_pct: 12            # Notfall-Boden: darunter laedt der Pi kurz aus dem Netz ...
