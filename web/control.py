@@ -124,10 +124,20 @@ def smart_reserve(c, base, now, pv_slots=None):
     pv = sum(v for t, v in slots.items() if t0 <= t < t0 + c["outage_days"] * 86400) * c["pv_trust"]
     kwh = max(0.0, need - pv)
     pct = int(round(low + kwh / cap * 100))
-    pct = min(base, max(c["smart_min_pct"], pct))
-    info = {"bedarf_kwh": round(need, 1), "sonne_kwh": round(pv, 1), "akku_kwh": round(kwh, 1), "pct": pct}
+    # Platz fuer morgen: der Sonnenueberschuss von morgen (volle Prognose minus Tagverbrauch) muss ganz in den Akku passen
+    tm = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    pv_tm = sum(v for t, v in slots.items() if tm <= t < tm + 86400)
+    surplus = max(0.0, pv_tm - day * 0.6)            # ca. 60 % des Verbrauchs fallen tagsueber an
+    room_max = max(0, int(100 - surplus / cap * 100))
+    pct = min(base, room_max, max(c["smart_min_pct"], pct))
+    pct = max(pct, min(base, c["smart_min_pct"]))
+    info = {"bedarf_kwh": round(need, 1), "sonne_kwh": round(pv, 1), "akku_kwh": round(kwh, 1),
+            "ueberschuss_morgen_kwh": round(surplus, 1), "platz_max_pct": room_max, "pct": pct}
     why = (f"Kluge Reserve {pct} %: Stromausfall {c['outage_days']} Tage im Sparbetrieb braucht {need:.0f} kWh, "
            f"die Sonne bringt sicher etwa {pv:.0f} kWh, der Akku muss {kwh:.0f} kWh halten (Monatsgrenze {base} %)")
+    if room_max < base:
+        why += (f". Morgen kommen {surplus:.0f} kWh Sonnenüberschuss, dafür bleibt Platz (höchstens {room_max} %)" if room_max >= pct
+                else f". Morgen kommen {surplus:.0f} kWh Sonnenüberschuss, deshalb so tief wie erlaubt")
     return pct, why, info
 
 
@@ -262,6 +272,7 @@ def rules():
             f"Rechnung: Ein Stromausfall von {c['outage_days']} Tagen im Sparbetrieb ({int(c['outage_load_factor'] * 100)} % vom normalen Verbrauch) braucht so viel Strom. "
             f"Davon zieht der Pi die Hälfte der Sonnenprognose für die nächsten {c['outage_days'] * 24} Stunden ab. Den Rest muss der Akku als Reserve halten.",
             f"Kommt viel Sonne, sinkt die Reserve und der Akku versorgt mehr das Haus. Kommt wenig Sonne, bleibt die Monatsreserve. Nie unter {c['smart_min_pct']} % (eine Nacht).",
+            "Platz für morgen: Der Sonnenüberschuss von morgen (volle Prognose minus Tagverbrauch) muss ganz in den Akku passen. Die Reserve wird so weit gesenkt, dass nichts verschenkt wird, aber nie unter die Mindestgrenze.",
             "Klappt die Prognose nicht, gilt einfach die Monatsreserve."]},
         {"title": "Unwetter", "items": [
             f"Bei einer DWD-Warnung der Stufe Unwetter oder höher, oder bei Sturm, Glatteis, Schnee, Gewitter oder Frost ab Stufe „markant“: Reserve {c['weather_pct']} %.",
