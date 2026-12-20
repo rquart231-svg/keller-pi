@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 import requests
 from fastapi import APIRouter, HTTPException
 
-from energy import EU_NAMES, FOSSIL, MIX, TZ, VM, archive_rows, co2_g_kwh, eu_days, vm_instant, vm_range
+from energy import EU_NAMES, FOSSIL, MIX, TZ, VM, archive_rows, co2_g_kwh, eu_days, mix_daily, vm_instant, vm_range
 
 router = APIRouter(prefix="/api/grid")
 NEIGH = ["fr", "pl", "cz", "at", "ch", "nl", "be", "dk", "se", "no", "lu"]
@@ -237,4 +237,73 @@ def live():
     res["freq"] = pts
     tail = [p for p in pts if p[0] >= now - 60]
     res["freq_trend"] = round((tail[-1][1] - tail[0][1]) * 1000 / max(1, tail[-1][0] - tail[0][0]), 2) if len(tail) >= 2 else None
+    return res
+
+
+# --------------------------------------------------------------------------- Faktencheck
+_FACTS = {"t": 0, "res": None, "neg": {}}
+EC_PRICE = "https://api.energy-charts.info/price"
+
+
+def _neg_hours(year):
+    """Stunden mit negativem bzw. sehr hohem Day-Ahead-Preis je Monat (Energy-Charts, DE-LU). Abgeschlossene Jahre
+    werden einmal geladen, das laufende Jahr hoechstens alle 12 h (je Jahr ein Abruf)."""
+    now = datetime.now(TZ)
+    c = _FACTS["neg"].get(year)
+    if c and (year < now.year or time.time() - c["t"] < 12 * 3600):
+        return c["res"]
+    r = requests.get(EC_PRICE, timeout=40, params={"bzn": "DE-LU", "start": f"{year}-01-01", "end": f"{year}-12-31"})
+    r.raise_for_status()
+    j = r.json()
+    ts, pr = j.get("unix_seconds") or [], j.get("price") or []
+    step = (ts[1] - ts[0]) / 3600 if len(ts) > 1 else 1
+    neg, high, n = [0.0] * 12, [0.0] * 12, [0.0] * 12
+    for t, p in zip(ts, pr):
+        if p is None:
+            continue
+        m = datetime.fromtimestamp(t, TZ).month - 1
+        n[m] += step
+        if p < 0:
+            neg[m] += step
+        elif p >= 200:          # 20 ct/kWh an der Boerse
+            high[m] += step
+    res = {"neg": [round(x) for x in neg], "high": [round(x) for x in high], "hours": [round(x) for x in n]}
+    _FACTS["neg"][year] = {"t": time.time(), "res": res}
+    return res
+
+
+@router.get("/facts")
+def facts():
+    """Faktencheck: je Jahr seit 2015 Anteil Wind+Solar, fossile Erzeugung, CO2 (aus dem Strommix-Archiv) und
+    Stunden mit negativem/sehr hohem Boersenpreis im laufenden und im Vorjahr. Cache 1 h."""
+    if _FACTS["res"] and time.time() - _FACTS["t"] < 3600:
+        return _FACTS["res"]
+    years = {}
+    for x in mix_daily():
+        y = years.setdefault(x[0].year, {"days": 0, "cats": {}})
+        y["days"] += 1
+        for k, v in x[4].items():
+            y["cats"][k] = y["cats"].get(k, 0) + v
+    rows = []
+    for yr in sorted(years):
+        c, n = years[yr]["cats"], years[yr]["days"]
+        tot = sum(c.values())
+        if n < 20 or not tot:
+            continue
+        g = co2_g_kwh(c) or 0
+        rows.append({"year": yr, "days": n, "twh": round(tot / 1e6, 1), "ws": round(100 * (c.get("Wind", 0) + c.get("Solar", 0)) / tot, 1),
+                     "fossil": round(100 * sum(c.get(k, 0) for k in FOSSIL) / tot, 1), "coal": round(100 * (c.get("Braunkohle", 0) + c.get("Steinkohle", 0)) / tot, 1),
+                     "nuclear": round(100 * c.get("Kernkraft", 0) / tot, 1), "g_kwh": round(g), "co2_mt": round(g * tot / 1e9, 1)})
+    y0 = datetime.now(TZ).year
+    neg = {}
+    for yr in (y0 - 1, y0):
+        try:
+            neg[yr] = _neg_hours(yr)
+        except Exception:
+            pass
+    res = {"years": rows, "neg": neg,
+           "price_parts": {"source": "BDEW-Strompreisanalyse 10/2026, Haushalt 3.500 kWh/Jahr", "total": 37.3,
+                           "parts": [["Beschaffung und Vertrieb", 15.41], ["Netzentgelte", 9.24], ["Mehrwertsteuer", 5.95],
+                                     ["Stromsteuer", 2.05], ["Konzessionsabgabe", 1.67], ["Umlagen (Netznutzung, Offshore, KWKG)", 2.95]]}}
+    _FACTS.update(t=time.time(), res=res)
     return res
