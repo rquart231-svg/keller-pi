@@ -213,7 +213,7 @@ def main():
     st.setdefault("alarm", False)
     wet_since, checked = None, False
     inside, pres, bme_fail_since, outside, out_t, out_ok, bme_pushed = None, None, None, None, 0.0, 0.0, False
-    last_slow, last_cmd, bme_err_logged = 0.0, 0.0, False
+    last_slow, last_cmd, bme_err_logged, last_sig = 0.0, 0.0, False, None
     if st["alarm"]:
         log.warning("Wasseralarm aus dem letzten Lauf noch nicht quittiert: Pumpe bleibt gesperrt")
 
@@ -309,8 +309,10 @@ def main():
             gpio.set(g["pump"], pump_on)
         open(HEARTBEAT, "w").write(str(int(now)))
 
-        # 5) Speichern/Melden alle 10 s
-        if slow:
+        # 5) Speichern/Melden alle 10 s, bei Änderung (Lüfter, Pumpe, Alarm, Knopf) sofort
+        sig = (fan_on, bool(pump_on), st["alarm"], bool(wet), json.dumps(man))
+        if slow or sig != last_sig:
+            last_sig = sig
             m = {"water_alarm": int(st["alarm"]), "water_wet": int(bool(wet)), "pump_locked": int(st["alarm"]),
                  "pump_on": int(bool(pump_on)), "fan_on": int(fan_on), "fan_auto": int(auto),
                  "sensor_ok": int(inside is not None),
