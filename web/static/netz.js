@@ -687,7 +687,9 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
 // Blasen im Hausbild: nie am Rand kleben, mindestens 14 Einheiten Abstand zum Bildrand
-function clampPills(root){const svg=root&&root.querySelector(".lthome3d svg");if(!svg||!svg.viewBox||!svg.viewBox.baseVal)return;const vb=svg.viewBox.baseVal,m=14;
+function clampPills(root){const svg=root&&root.querySelector(".lthome3d svg");if(!svg||!svg.viewBox||!svg.viewBox.baseVal)return;
+  // Uhrzeit, Frequenz und Wetter zeigt die Energie-Seite schon anderswo: im Hausbild hier weglassen (Startseite unverändert)
+  svg.querySelectorAll('.pill[data-go="frequenz"],.dial.wx').forEach(x=>x.remove());svg.querySelectorAll('.clk').forEach(t=>{const g=t.closest('.pill');if(g)g.remove()});const vb=svg.viewBox.baseVal,m=14;
   for(const g of svg.querySelectorAll(".pill")){let b;try{b=g.getBBox()}catch(err){continue}if(!b.width)continue;
     const dx=b.x+b.width>vb.x+vb.width-m?vb.x+vb.width-m-(b.x+b.width):b.x<vb.x+m?vb.x+m-b.x:0,dy=b.y+b.height>vb.y+vb.height-m?vb.y+vb.height-m-(b.y+b.height):b.y<vb.y+m?vb.y+m-b.y:0;
     if(dx||dy)g.setAttribute("transform",`translate(${dx.toFixed(1)} ${dy.toFixed(1)}) ${g.getAttribute("transform")||""}`)}}
