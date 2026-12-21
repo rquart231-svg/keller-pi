@@ -413,3 +413,87 @@ def _warn_raw():
     res = {"time": int((j.get("time") or time.time() * 1000) / 1000), "list": out}
     _WARN.update(t=time.time(), res=res, fail_t=0)
     return res
+
+
+# --------------------------------------------------------------------------- Wind je Netzgebiet (Regelzone)
+# SMARD (Bundesnetzagentur) liefert Erzeugung je Regelzone. Installierte Leistung je Gebiet gibt es dort nicht als
+# Schnittstelle: Wind an Land je Bundesland (MaStR-Auswertung, fakten.py wind_laender), die Laender grob ihrer
+# Regelzone zugeordnet (Grenzen verlaufen teils quer durch NI/HE/BY -> Auslastung je Gebiet "ca.").
+SMARD = "https://www.smard.de/app/chart_data"
+WIND_LAND = {"BW": 2058, "BY": 2760, "BE": 17, "BB": 9525, "HB": 198, "HH": 121, "HE": 2792, "MV": 3931, "NI": 13976,
+             "NW": 9074, "RP": 4327, "SL": 564, "SN": 1418, "ST": 5786, "SH": 9624, "TH": 1896}
+ZONE = {"50Hertz": ["BE", "BB", "HH", "MV", "SN", "ST", "TH"], "TenneT": ["SH", "NI", "HB", "HE", "BY"],
+        "Amprion": ["NW", "RP", "SL"], "TransnetBW": ["BW"]}
+OFFSHORE = {"TenneT": 7910, "50Hertz": 1831}          # Nordsee / Ostsee, MW Ende 2025
+WIND_2PCT_GW = 157                                    # UBA: 2 % der Landesflaeche reichen fuer 157 GW an Land
+_RG = {"t": 0, "res": None, "ttl": 3600}
+_RG_WEEK = {}                                         # abgeschlossene Wochendateien bleiben im Speicher
+_RG_LOCK = __import__("threading").Lock()
+
+
+def _smard_week(ses, f, zone, ts, final):
+    key = (f, zone, ts)
+    if key in _RG_WEEK:
+        return _RG_WEEK[key]
+    r = ses.get(f"{SMARD}/{f}/{zone}/{f}_{zone}_hour_{ts}.json", timeout=30)
+    r.raise_for_status()
+    s = {int(ms / 1000): v for ms, v in r.json().get("series", []) if v is not None}
+    if final:
+        _RG_WEEK[key] = s
+    time.sleep(0.3)
+    return s
+
+
+@router.get("/regions")
+def regions():
+    with _RG_LOCK:
+        return _regions()
+
+
+@guarded("Wind je Netzgebiet (SMARD)", _RG)
+def _regions():
+    """Wind an Land, auf See und Solar je Regelzone, Stundenwerte der letzten 14 Tage (SMARD), mit Auslastung."""
+    if _RG["res"] and time.time() - _RG["t"] < _RG["ttl"]:
+        return _RG["res"]
+    if time.time() - _RG.get("fail_t", 0) < 900:
+        raise RuntimeError("Pause nach Fehler")
+    _RG["fail_t"] = time.time()
+    ses = requests.Session()
+    ses.headers["User-Agent"] = "keller-pi/1.0"
+    t0 = time.time() - 14 * 86400
+    zones = {}
+    for zone, states in ZONE.items():
+        ser = {}
+        for f, k in ((4067, "on"), (1225, "off"), (4068, "pv")):
+            if k == "off" and zone not in OFFSHORE:
+                continue
+            r = ses.get(f"{SMARD}/{f}/{zone}/index_hour.json", timeout=30)
+            r.raise_for_status()
+            idx = r.json().get("timestamps") or []
+            time.sleep(0.3)
+            vals = {}
+            for i, ts in enumerate(idx[-3:]):
+                vals.update(_smard_week(ses, f, zone, ts, final=i < len(idx[-3:]) - 1))
+            ser[k] = {t: v for t, v in vals.items() if t >= t0}
+        hrs = sorted(ser["on"])
+        if not hrs:
+            raise ValueError(f"SMARD {zone}: keine Werte")
+        cap_on = sum(WIND_LAND[s] for s in states)
+        zones[zone] = {"states": states, "cap_on_mw": cap_on, "cap_off_mw": OFFSHORE.get(zone, 0),
+                       "hours": [[t, round(ser["on"].get(t, 0)), round(ser.get("off", {}).get(t, 0)),
+                                  round(ser["pv"].get(t, 0)) if t in ser["pv"] else None] for t in hrs]}
+    # juengste Stunde, fuer die alle vier Gebiete Wind an Land gemeldet haben
+    common = set.intersection(*[{h[0] for h in z["hours"]} for z in zones.values()])
+    last = max(common) if common else None
+    both_low = any_hi = n = 0
+    by = [({h[0]: h[1] for h in z["hours"]}, z["cap_on_mw"]) for z in zones.values()]
+    for t in sorted(common):
+        cf = [m[t] / c for m, c in by]
+        n += 1
+        both_low += all(c < .10 for c in cf)
+        any_hi += any(c >= .30 for c in cf)
+    res = {"last": last, "zones": zones, "hours_common": n, "all_low_h": both_low, "any_high_h": any_hi,
+           "cap_on_mw": sum(WIND_LAND.values()), "cap_off_mw": sum(OFFSHORE.values()), "wind_2pct_gw": WIND_2PCT_GW,
+           "source": "SMARD (Bundesnetzagentur), Erzeugung je Regelzone; installiert: MaStR-Auswertung FA Wind und Solar 2025"}
+    _RG.update(t=time.time(), res=res, fail_t=0)
+    return res

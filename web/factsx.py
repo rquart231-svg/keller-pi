@@ -220,6 +220,16 @@ def _storage():
         build[k] = [[int(str(y)[:4]), round(a[i], 1) if i < len(a) and a[i] is not None else None,
                      round(b[i], 1) if i < len(b) and b[i] is not None else None] for i, y in enumerate(t) if int(str(y)[:4]) >= 2019]
     res["build"] = build
+    # Installiert jetzt (juengstes Jahr, Energy-Charts aktualisiert monatlich aus dem Marktstammdatenregister)
+    inst = {}
+    for k, names in {"won": ("Wind onshore",), "woff": ("Wind offshore",), "solar": ("Solar AC", "Solar DC")}.items():
+        for nm in names:
+            a = pt.get(nm) or []
+            ix = [i for i, v in enumerate(a) if v is not None and i < len(t)]
+            if ix:
+                inst[k] = {"gw": round(a[ix[-1]], 1), "year": int(str(t[ix[-1]])[:4]), "name": nm}
+                break
+    res["inst"] = inst
     _STO.update(t=time.time(), res=res)
     return res
 
