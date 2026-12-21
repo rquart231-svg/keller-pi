@@ -133,7 +133,7 @@ def _fc_day(day, d0, fc):
         done = [x for x in rows if x[2] is not None]
         out[pt] = {"name": name, "hours": rows,
                    "fc_gwh": round(sum(x[1] for x in done) / 1000, 1), "act_gwh": round(sum(x[2] for x in done) / 1000, 1),
-                   "max_miss_mw": max((x[2] - x[1] for x in done), key=abs, default=0)}
+                   "max_miss_mw": max((x[2] - x[1] for x in done), key=abs, default=0), "h": len(done)}
     return out
 
 

@@ -40,9 +40,21 @@ def _day_ts(d: date):
     return datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp()
 
 
-def day_flows(a: date, b: date):
+def _hours(days, lastd):
+    """Abgedeckte Stunden: volle Tage mit ihrer echten Laenge, angefangene Tage bis zum juengsten Wert."""
+    h = 0.0
+    for d in days:
+        dd = date.fromisoformat(d)
+        t0, t1 = _day_ts(dd), _day_ts(dd + timedelta(days=1))
+        last = lastd.get(d)
+        h += ((min(t1, last + 900) if last and last + 900 < t1 - 1800 else t1) - t0) / 3600
+    return round(h, 2)
+
+
+def day_flows(a: date, b: date, last=None):
     """{(land, "JJJJ-MM-TT"): [Import MWh, Export MWh]} fuer [a, b]; VictoriaMetrics hat Vorrang vor dem Archiv."""
     out = {}
+    last = {} if last is None else last     # Tag -> juengster Zeitpunkt aus VictoriaMetrics
     r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
         "match[]": '{__name__=~"cbpf_flow_.*"}', "start": int(_day_ts(a)), "end": int(_day_ts(b) + 86400 - 1)})
     r.raise_for_status()
@@ -59,6 +71,7 @@ def day_flows(a: date, b: date):
                 continue
             seen.add(ts)
             d = datetime.fromtimestamp(ts / 1000, TZ).date().isoformat()
+            last[d] = max(last.get(d, 0), ts / 1000)
             x = out.setdefault((cc, d), [0.0, 0.0])
             x[0 if v > 0 else 1] += abs(v) * 0.25      # 15-min-Werte, MW -> MWh
     try:
@@ -114,11 +127,12 @@ def flows(start: str | None = None, end: str | None = None):
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < (600 if b >= today - timedelta(days=1) else 86400):
         return hit[1]
-    fl = day_flows(a, b)
+    lastd = {}
+    fl = day_flows(a, b, lastd)
     fallback = False
     if not start and not fl:          # kurz nach Mitternacht hat heute noch keine Werte (Quelle verzoegert): gestern zeigen
         a = b = today - timedelta(days=1)
-        fl, fallback = day_flows(a, b), True
+        fl, fallback = day_flows(a, b, lastd), True
     mixes = eu_days(a - timedelta(days=7), b)
     per = {}
     days_with = set()
@@ -158,7 +172,7 @@ def flows(start: str | None = None, end: str | None = None):
     rows.sort(key=lambda r: -r["net"])
     c = tot["cats"]
     g = co2_g_kwh(c) if c else None
-    res = {"start": a.isoformat(), "end": b.isoformat(), "days": (b - a).days + 1, "days_with_data": len(days_with), "fallback": fallback,
+    res = {"start": a.isoformat(), "end": b.isoformat(), "days": (b - a).days + 1, "days_with_data": len(days_with), "span_h": _hours(days_with, lastd), "fallback": fallback,
            "countries": rows,
            "total": {"imp": round(tot["imp"]), "exp": round(tot["exp"]), "net": round(tot["imp"] - tot["exp"]),
                      "nuclear": round(c.get("Kernkraft", 0)), "coal": round(sum(c.get(k, 0) for k in COAL)),
