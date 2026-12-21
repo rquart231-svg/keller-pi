@@ -10,7 +10,7 @@ import requests
 from fastapi import APIRouter
 
 from energy import TZ, vm_range
-from factsx import guarded
+from factsx import SRC, guarded
 
 router = APIRouter(prefix="/api/grid")
 DATA = os.environ.get("NETZPLUS_DIR", "/app/data")
@@ -209,7 +209,11 @@ def _num(x):
 
 @router.get("/lng")
 def lng():
-    return _lng()
+    if _LNG.get("nokey") and not os.environ.get("ALSI_API_KEY"):
+        SRC.pop("LNG-Terminals (ALSI)", None)     # kein Ausfall, nur noch kein Schluessel: Waechter nicht alarmieren
+        return {"nokey": True}
+    res = _lng()
+    return {**res, "nokey": True} if _LNG.get("nokey") and "latest" not in res else res
 
 
 @guarded("LNG-Terminals (ALSI)", _LNG)
@@ -220,11 +224,15 @@ def _lng():
     if time.time() - _LNG.get("fail_t", 0) < 900:
         raise RuntimeError("Pause nach Fehler")
     _LNG["fail_t"] = time.time()          # wird bei Erfolg unten zurueckgesetzt
-    key = os.environ.get("GIE_API_KEY", "")
+    key = os.environ.get("ALSI_API_KEY") or os.environ.get("GIE_API_KEY", "")   # ALSI hat einen eigenen Schluessel
     frm = (datetime.now(TZ).date() - timedelta(days=95)).isoformat()
     r = requests.get(ALSI, timeout=30, headers={"x-key": key} if key else {},
                      params={"country": "de", "from": frm, "size": 120})
+    if r.status_code in (401, 403) or "invalid or missing api key" in r.text[:300].lower():
+        _LNG["nokey"] = True
+        raise PermissionError("ALSI-Schluessel fehlt oder gilt nicht")
     r.raise_for_status()
+    _LNG["nokey"] = False
     rows = r.json().get("data") or []
     pts = []
     for x in rows:
