@@ -199,8 +199,8 @@ _LNG = {"t": 0, "res": None, "ttl": 6 * 3600}
 
 
 def _num(x):
-    if isinstance(x, dict):           # ALSI liefert Mengen teils als {"lng": .., "gas": ..}
-        x = x.get("lng")
+    if isinstance(x, dict):           # ALSI liefert Mengen teils als {"lng": .., "gas": ..} oder mit anderen Schluesseln
+        x = x.get("lng", next((v for v in x.values() if _num(v) is not None), None))
     try:
         return float(str(x).replace(",", "."))
     except (TypeError, ValueError):
@@ -237,6 +237,8 @@ def _lng():
     pts = []
     for x in rows:
         so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "lngInventory", "dtmi", "dtrs"))
+        if inv is not None and dtmi and inv > dtmi * 1.5:       # Einheiten passen nicht zusammen: kein Fuellstand
+            inv = None
         if x.get("gasDayStart") and so is not None:
             pts.append((x["gasDayStart"], so, inv, dtmi, dtrs))
     pts.sort()
