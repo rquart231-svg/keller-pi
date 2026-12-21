@@ -217,5 +217,6 @@ def test_abgebrochener_erster_lauf_meldet_keine_alten_tage(tmp_path, monkeypatch
     monkeypatch.setattr(dc.Check, "run", run)
     with pytest.raises(requests.ConnectionError):
         dc.step(jetzt)
+    assert len(dc.load()["days"]) == 2 and dc.alerts(dc.load()["days"]) == []      # auch mittendrin nicht
     dc.step(jetzt)
     assert len(dc.load()["days"]) == dc.BACKFILL and dc.alerts(dc.load()["days"]) == []

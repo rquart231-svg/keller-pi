@@ -279,7 +279,7 @@ def alerts(days):
     last, out = max(days), {}
     for k in sorted(days):
         x = days[k]
-        if k != last and (x.get("alt") or x.get("t", 0) < days[last].get("t", 0) - 3600):
+        if x.get("alt") or (k != last and x.get("t", 0) < days[last].get("t", 0) - 3600):
             continue
         prev = (date.fromisoformat(k) - timedelta(days=1)).isoformat()
         before = {f["id"] for f in days.get(prev, {}).get("findings", [])}
