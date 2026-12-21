@@ -1765,7 +1765,7 @@ function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view==
   const [sc,cf]=await Promise.all([api("schema"),api("config"),refresh()]);SCHEMA=sc;CFG=cf;
   if(cached){if(view=="home")renderHome();else if(view=="details")renderDetails()}else show(view,false);
   refreshMarket(true).then(()=>{saveCache();if(view=="home")renderHome()});
-  setInterval(async()=>{await refresh();await refreshMarket();saveCache();
+  setInterval(async()=>{if(document.hidden)return;await refresh();await refreshMarket();saveCache();
     if(view=="home")renderHome();
     else if(view=="pi"&&window.renderPi)renderPi();
     else if(view=="details"&&!(document.querySelector(".item.open")||document.activeElement?.classList.contains("search")))renderDetails()},10000)})();

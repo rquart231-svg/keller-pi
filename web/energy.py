@@ -143,7 +143,7 @@ def series(keys: str, start: float | None = None, end: float | None = None, hour
     """Verdichtete Zeitreihen: je Schluessel Liste [t, mittel, min, max]. Stufe richtet sich nach der Spanne
     (oder `step`, aber nie mehr als 1500 Punkte je Reihe)."""
     end = min(end or time.time(), time.time())
-    start = start or end - (hours or 24) * 3600
+    start = max(start or end - (hours or 24) * 3600, end - 400 * 86400)   # nie mehr als gut ein Jahr Rohdaten lesen
     span = max(60, end - start)
     step = max(60, int(step), int(span // 1500)) if step else pick_step(span)
     out = {"step": step, "start": start, "end": end, "series": {}}
@@ -533,13 +533,24 @@ ENERGY_KEYS = ["pv_energy_today", "load_energy_today", "import_today", "export_t
                "bat_charge_today", "bat_discharge_today", "inverter_loss_today"]
 
 
+_DAYS = {}        # Datum -> Tageszaehler abgeschlossener Tage
+
+
 def day_range(first: date, last: date):
     """Tageszaehler des Wechselrichters je Kalendertag (Maximum des Tageszaehlers kurz vor Mitternacht).
     EINE Abfrage fuer den ganzen Zeitraum; der laufende Tag kommt als Einzelabfrage dazu. -> {date: {key: kWh}}"""
     names = "{__name__=~\"deye_(" + "|".join(ENERGY_KEYS) + ")\"}"
     out = {}
-    s = datetime(first.year, first.month, first.day, tzinfo=TZ).timestamp() + 86400 - 60
     today = datetime.now(TZ).date()
+    # Abgeschlossene Tage aendern sich nicht mehr: im Speicher halten, VM nur fuer fehlende Tage fragen
+    final = today - timedelta(days=2)
+    past = [first + timedelta(days=i) for i in range((min(last, final) - first).days + 1)] if first <= final else []
+    miss = [d for d in past if d not in _DAYS]
+    for d in past:
+        if d in _DAYS and _DAYS[d]:
+            out[d] = dict(_DAYS[d])
+    q0 = miss[0] if miss else max(first, final + timedelta(days=1))
+    s = datetime(q0.year, q0.month, q0.day, tzinfo=TZ).timestamp() + 86400 - 60
     e = min(datetime(last.year, last.month, last.day, tzinfo=TZ).timestamp() + 86400 - 60, time.time())
     if s <= e:
         r = requests.get(f"{VM}/api/v1/query_range", timeout=30, params={
@@ -551,6 +562,8 @@ def day_range(first: date, last: date):
             for t, v in ser["values"]:
                 d = datetime.fromtimestamp(float(t) - 7200, TZ).date()   # -2 h: robust bei Sommerzeit
                 out.setdefault(d, {})[k] = float(v)
+        for d in miss:
+            _DAYS[d] = dict(out.get(d, {}))
     if first <= today <= last:
         st = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
         span = max(60, int(time.time() - st - 300))

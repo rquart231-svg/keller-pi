@@ -108,7 +108,7 @@ def flows(start: str | None = None, end: str | None = None):
         b = date.fromisoformat(end) if end else a
     except ValueError:
         raise HTTPException(400, "Datum als JJJJ-MM-TT")
-    if b < a or (b - a).days > 4000:
+    if b < a or (b - a).days > 400:
         raise HTTPException(400, "ungültiger Zeitraum")
     key = (a, b)
     hit = _CACHE.get(key)
