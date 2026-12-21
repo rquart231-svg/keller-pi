@@ -98,11 +98,22 @@ def weather_alert():
     return None
 
 
+_FULL = {"t": 0, "ts": None}
+
+
 def last_full_days():
-    """Tage seit der Akku zuletzt 99 % oder mehr hatte (aus dem Verlauf), None = nie."""
-    with _db() as c, c.cursor() as cur:
-        cur.execute("SELECT MAX(ts) t FROM measurements WHERE source='deye' AND metric='battery_soc' AND value>=99")
-        t = cur.fetchone()["t"]
+    """Tage seit der Akku zuletzt 99 % oder mehr hatte (aus dem Verlauf), None = nie.
+    Volle Tabelle nur einmal je Stunde lesen, danach nur die Zeilen seit dem letzten Treffer (wachsende Tabelle)."""
+    if time.time() - _FULL["t"] > 3600:
+        with _db() as c, c.cursor() as cur:
+            if _FULL["ts"] is None:
+                cur.execute("SELECT MAX(ts) t FROM measurements WHERE source='deye' AND metric='battery_soc' AND value>=99")
+            else:
+                cur.execute("SELECT MAX(ts) t FROM measurements WHERE source='deye' AND metric='battery_soc' AND value>=99 "
+                            "AND ts>%s", (_FULL["ts"],))
+            t = cur.fetchone()["t"]
+        _FULL.update(t=time.time(), ts=t or _FULL["ts"])
+    t = _FULL["ts"]
     return None if t is None else (datetime.now() - t).days
 
 

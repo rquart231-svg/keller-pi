@@ -5,6 +5,7 @@ Beschreibung der Werte (Gruppen, Texte, Einheiten): config/deye_registers.yaml.
 Schalten: ueber die Home-Assistant-API (HA ist die Geraeteschicht).
 """
 import os
+import time
 from functools import lru_cache
 
 import pymysql
@@ -18,6 +19,7 @@ import control
 import energy
 import factsx
 import netzplus
+import fakten
 import heat
 import keller
 import pistatus
@@ -48,6 +50,7 @@ app.include_router(pistatus.router)
 app.include_router(grid.router)
 app.include_router(factsx.router)
 app.include_router(netzplus.router)
+app.include_router(fakten.router)
 app.include_router(keller.router)
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
@@ -107,8 +110,18 @@ def latest():
     return {k: {"v": r["value"], "ts": r["ts"].isoformat()} for k, r in latest_values().items()}
 
 
+_SUM = {"t": 0, "res": None}
+
+
 @app.get("/api/summary")
 def summary():
+    """Mehrere Bildschirme (TV, Handy, PC) teilen sich ein Ergebnis fuer 3 s."""
+    if _SUM["res"] is None or time.time() - _SUM["t"] > 3:
+        _SUM.update(res=_summary(), t=time.time())
+    return _SUM["res"]
+
+
+def _summary():
     """Fuer Menschen wichtige Kennzahlen und Warnungen."""
     L = {k: r["value"] for k, r in latest_values().items()}
     g = L.get

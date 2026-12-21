@@ -199,8 +199,8 @@ _LNG = {"t": 0, "res": None, "ttl": 6 * 3600}
 
 
 def _num(x):
-    if isinstance(x, dict):           # ALSI liefert Mengen teils als {"lng": .., "gas": ..}
-        x = x.get("lng")
+    if isinstance(x, dict):           # ALSI liefert Mengen teils als {"lng": .., "gas": ..} oder mit anderen Schluesseln
+        x = x.get("lng", next((v for v in x.values() if _num(v) is not None), None))
     try:
         return float(str(x).replace(",", "."))
     except (TypeError, ValueError):
@@ -236,7 +236,10 @@ def _lng():
     rows = r.json().get("data") or []
     pts = []
     for x in rows:
-        so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "lngInventory", "dtmi", "dtrs"))
+        so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "inventory", "dtmi", "dtrs"))
+        inv = inv if inv is not None else _num(x.get("lngInventory"))
+        if inv is not None and dtmi and inv > dtmi * 1.5:       # Einheiten passen nicht zusammen: kein Fuellstand
+            inv = None
         if x.get("gasDayStart") and so is not None:
             pts.append((x["gasDayStart"], so, inv, dtmi, dtrs))
     pts.sort()
@@ -302,4 +305,221 @@ def events():
             out.append({**e, "t": int(e["t"])})
     res = {"from": int(now - 86400), "to": int(now), "events": out[-14:]}
     _EV.update(t=now, res=res)
+    return res
+
+
+# --------------------------------------------------------------------------- Netzqualitaet (eigene Messung)
+_FQ = {"t": 0, "res": None}
+
+
+@router.get("/freqstats")
+def freqstats():
+    """Netzfrequenz am Haus seit Mitternacht: Minuten ausserhalb +-50 / +-100 mHz, Extremwerte. Alle 10 min neu."""
+    if _FQ["res"] and time.time() - _FQ["t"] < 600:
+        return _FQ["res"]
+    now = datetime.now(TZ)
+    d0 = datetime(now.year, now.month, now.day, tzinfo=TZ).timestamp()
+    r = vm_range("deye_grid_frequency", d0, now.timestamp(), 10)
+    v = [(float(t), float(x)) for t, x in (r[0]["values"] if r else []) if 45 < float(x) < 55]
+    if not v:
+        return {"n": 0}
+    o50 = sum(1 for _, x in v if abs(x - 50) > 0.05)
+    o100 = sum(1 for _, x in v if abs(x - 50) > 0.1)
+    lo, hi = min(v, key=lambda p: p[1]), max(v, key=lambda p: p[1])
+    res = {"n": len(v), "minutes": round(len(v) / 6), "out50_min": round(o50 / 6), "out100_min": round(o100 / 6),
+           "in50_pct": round(100 - 100 * o50 / len(v), 1), "min": [int(lo[0]), round(lo[1], 3)], "max": [int(hi[0]), round(hi[1], 3)],
+           "mean": round(_mean([x for _, x in v]), 4)}
+    _FQ.update(t=time.time(), res=res)
+    return res
+
+
+# --------------------------------------------------------------------------- 5 DWD-Wetterwarnungen
+DWD_WARN = "https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json"
+HOME_REGION = os.environ.get("HOME_WARN_REGION", "Barnim")
+HOME_CELL = os.environ.get("HOME_WARN_CELL", "")          # optional: Warncell-ID des eigenen Kreises
+# DWD-Warnstufen im JSON: 1 Vorabinformation, 2 Wetterwarnung (gelb), 3 markant (orange), 4 Unwetter (rot), 5 extrem (violett)
+_WARN = {"t": 0, "res": None, "ttl": 600}
+
+
+@router.get("/warn")
+def warn():
+    """Bei jedem Aufruf aus den zwischengespeicherten Rohwarnungen neu berechnet: abgelaufene Warnungen fallen
+    auch dann weg, wenn der DWD gerade nicht erreichbar ist."""
+    raw = _warn_raw()
+    if raw.get("error"):
+        return raw
+    return {**_warn_sum(raw["list"], time.time()), "time": raw["time"], "home_region": HOME_REGION,
+            "stale": bool(raw.get("stale")) or time.time() - _WARN["t"] > 3 * 3600,
+            "source": "Deutscher Wetterdienst (DWD), amtliche Warnungen"}
+
+
+def _warn_sum(lst, now):
+    states, home, items = {}, [], {}
+    for w in lst:
+        if w["end"] is not None and w["end"] <= now:
+            continue
+        active = w["start"] <= now
+        if not active and w["start"] > now + 12 * 3600:
+            continue
+        if active:
+            states[w["st"]] = max(states.get(w["st"], 0), w["level"])
+        it = items.setdefault((w["event"], w["level"]), {"event": w["event"], "level": w["level"], "states": set(),
+                                                         "regions": set(), "active": False, "start": w["start"], "end": w["end"]})
+        it["states"].add(w["st"])
+        it["regions"].add(w["cell"])
+        it["active"] = it["active"] or active
+        it["start"] = min(it["start"], w["start"])
+        it["end"] = None if (w["end"] is None or it["end"] is None) else max(it["end"], w["end"])
+        if w["home"]:
+            home.append({k: w[k] for k in ("event", "level", "headline", "start", "end", "region")} | {"active": active})
+    lst2 = sorted(items.values(), key=lambda x: (-x["active"], -x["level"], -len(x["regions"])))[:8]
+    for x in lst2:
+        x["states"], x["regions"] = sorted(x["states"]), len(x["regions"])
+    home.sort(key=lambda x: (-x["active"], -x["level"], x["start"]))
+    return {"states": states, "items": lst2, "home": home[:4]}
+
+
+@guarded("Wetterwarnungen (DWD)", _WARN)
+def _warn_raw():
+    """Amtliche Warnungen des Deutschen Wetterdienstes je Landkreis (ab Stufe Gelb), Abruf hoechstens alle 10 min."""
+    if _WARN["res"] and time.time() - _WARN["t"] < _WARN["ttl"]:
+        return _WARN["res"]
+    if time.time() - _WARN.get("fail_t", 0) < 300:
+        raise RuntimeError("Pause nach Fehler")
+    _WARN["fail_t"] = time.time()
+    r = requests.get(DWD_WARN, timeout=30)
+    r.raise_for_status()
+    txt = r.text.strip().lstrip("\ufeff")
+    j = json.loads(txt if txt.startswith("{") else txt[txt.index("(") + 1:txt.rindex(")")])
+    if not isinstance(j, dict) or "warnings" not in j:
+        raise ValueError("DWD-Antwort ohne Warnungsliste")
+    out = []
+    for cid, cell in (j.get("warnings") or {}).items():
+        for w in cell if isinstance(cell, list) else []:
+            try:
+                lv = int(w.get("level") or 0)
+                st = w.get("stateShort")
+                if not st or not 2 <= lv <= 5:          # Vorabinformation und unbekannte Stufen nicht einfaerben
+                    continue
+                start = (w.get("start") or 0) / 1000
+                end = w["end"] / 1000 if w.get("end") else None
+                reg = w.get("regionName") or ""
+                hm = (cid == HOME_CELL) if HOME_CELL else HOME_REGION.lower() in reg.lower()
+                out.append({"cell": cid, "st": st, "level": lv, "event": (w.get("event") or "Warnung").title(),
+                            "headline": w.get("headline"), "start": int(start), "end": int(end) if end else None,
+                            "region": reg, "home": hm})
+            except (TypeError, ValueError, KeyError, AttributeError):
+                continue
+    res = {"time": int((j.get("time") or time.time() * 1000) / 1000), "list": out}
+    _WARN.update(t=time.time(), res=res, fail_t=0)
+    return res
+
+
+# --------------------------------------------------------------------------- Wind je Netzgebiet (Regelzone)
+# SMARD (Bundesnetzagentur) liefert Erzeugung je Regelzone. Installierte Leistung je Gebiet gibt es dort nicht als
+# Schnittstelle: Wind an Land je Bundesland (MaStR-Auswertung, fakten.py wind_laender), die Laender grob ihrer
+# Regelzone zugeordnet (Grenzen verlaufen teils quer durch NI/HE/BY -> Auslastung je Gebiet "ca.").
+SMARD = "https://www.smard.de/app/chart_data"
+WIND_LAND = {"BW": 2058, "BY": 2760, "BE": 17, "BB": 9525, "HB": 198, "HH": 121, "HE": 2792, "MV": 3931, "NI": 13976,
+             "NW": 9074, "RP": 4327, "SL": 564, "SN": 1418, "ST": 5786, "SH": 9624, "TH": 1896}
+ZONE = {"50Hertz": ["BE", "BB", "HH", "MV", "SN", "ST", "TH"], "TenneT": ["SH", "NI", "HB", "HE", "BY"],
+        "Amprion": ["NW", "RP", "SL"], "TransnetBW": ["BW"]}
+OFFSHORE = {"TenneT": 7910, "50Hertz": 1831}          # Nordsee / Ostsee, MW Ende 2025
+WIND_2PCT_GW = 157                                    # UBA: 2 % der Landesflaeche reichen fuer 157 GW an Land
+_RG = {"t": 0, "res": None, "ttl": 3600}
+_RG_WEEK = {}                                         # abgeschlossene Wochendateien bleiben im Speicher
+_RG_LOCK = __import__("threading").Lock()
+
+
+def _smard_week(ses, f, zone, ts, final):
+    key = (f, zone, ts)
+    if key in _RG_WEEK:
+        return _RG_WEEK[key]
+    r = ses.get(f"{SMARD}/{f}/{zone}/{f}_{zone}_hour_{ts}.json", timeout=30)
+    r.raise_for_status()
+    s = {int(ms / 1000): v for ms, v in r.json().get("series", []) if v is not None}
+    if final:
+        _RG_WEEK[key] = s
+    time.sleep(0.3)
+    return s
+
+
+def _zone(ses, zone, states, t0):
+    ser = {}
+    for f, k in ((4067, "on"), (1225, "off"), (4068, "pv")):
+        if k == "off" and zone not in OFFSHORE:
+            continue
+        r = ses.get(f"{SMARD}/{f}/{zone}/index_hour.json", timeout=30)
+        r.raise_for_status()
+        idx = (r.json().get("timestamps") or [])[-3:]
+        time.sleep(0.3)
+        vals = {}
+        for i, ts in enumerate(idx):
+            vals.update(_smard_week(ses, f, zone, ts, final=i < len(idx) - 1))
+        ser[k] = {t: v for t, v in vals.items() if t >= t0}
+    hrs = sorted(ser["on"])
+    if not hrs:
+        raise ValueError(f"SMARD {zone}: keine Werte")
+    off = ser.get("off", {})
+    return {"states": states, "cap_on_mw": sum(WIND_LAND[s] for s in states), "cap_off_mw": OFFSHORE.get(zone, 0),
+            "hours": [[t, round(ser["on"][t]), round(off[t]) if t in off else None,
+                       round(ser["pv"][t]) if t in ser["pv"] else None] for t in hrs]}
+
+
+@router.get("/regions")
+def regions():
+    if _RG["res"] and time.time() - _RG["t"] < _RG["ttl"]:
+        return _RG["res"]
+    if not _RG_LOCK.acquire(timeout=1):            # laeuft schon ein Abruf: alten Stand liefern, nicht warten
+        return {**_RG["res"], "stale": True} if _RG["res"] else {"error": "wird geladen", "stale": True}
+    try:
+        return _regions()
+    finally:
+        _RG_LOCK.release()
+
+
+@guarded("Wind je Netzgebiet (SMARD)", _RG)
+def _regions():
+    """Wind an Land, auf See und Solar je Regelzone, Stundenwerte der letzten 14 Tage (SMARD), mit Auslastung."""
+    if _RG["res"] and time.time() - _RG["t"] < _RG["ttl"]:
+        return _RG["res"]
+    if time.time() - _RG.get("fail_t", 0) < 900:
+        raise RuntimeError("Pause nach Fehler")
+    _RG["fail_t"] = time.time()
+    ses = requests.Session()
+    ses.headers["User-Agent"] = "keller-pi/1.0"
+    t0 = time.time() - 14 * 86400
+    zones, bad = {}, []
+    for k in [k for k in _RG_WEEK if k[2] / 1000 < t0 - 8 * 86400]:     # alte Wochen vergessen
+        del _RG_WEEK[k]
+    log_err = None
+    for zone, states in ZONE.items():
+        try:
+            zones[zone] = _zone(ses, zone, states, t0)
+        except Exception as e:
+            bad.append(zone)
+            log_err = e
+    # Laenderwerte (Stand fakten.py) auf den aktuellen Bundeswert von Energy-Charts hochrechnen, wenn vorhanden
+    import factsx
+    won = (((factsx._STO.get("res") or {}).get("inst") or {}).get("won") or {}).get("gw")
+    k = won * 1000 / sum(WIND_LAND.values()) if won else 1.0
+    k = k if 0.9 <= k <= 1.4 else 1.0
+    for z in zones.values():
+        z["cap_on_mw"] = round(z["cap_on_mw"] * k)
+    if not zones:
+        raise ValueError(f"SMARD: kein Netzgebiet lieferbar ({log_err})")
+    # juengste Stunde, fuer die alle vier Gebiete Wind an Land gemeldet haben
+    common = set.intersection(*[{h[0] for h in z["hours"]} for z in zones.values()])
+    last = max(common) if common else None
+    both_low = any_hi = n = 0
+    by = [({h[0]: h[1] for h in z["hours"]}, z["cap_on_mw"]) for z in zones.values()]
+    for t in sorted(common):
+        cf = [m[t] / c for m, c in by]
+        n += 1
+        both_low += all(c < .10 for c in cf)
+        any_hi += any(c >= .30 for c in cf)
+    res = {"last": last, "zones": zones, "missing": bad, "hours_common": n, "all_low_h": both_low, "any_high_h": any_hi,
+           "cap_on_mw": round(sum(WIND_LAND.values()) * k), "cap_scale": round(k, 3), "cap_off_mw": sum(OFFSHORE.values()), "wind_2pct_gw": WIND_2PCT_GW,
+           "source": "SMARD (Bundesnetzagentur), Erzeugung je Regelzone; installiert: MaStR-Auswertung FA Wind und Solar 2025"}
+    _RG.update(t=time.time(), res=res, fail_t=0)
     return res
