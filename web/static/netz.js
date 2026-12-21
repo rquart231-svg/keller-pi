@@ -515,12 +515,13 @@ function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
   const L=D.lows&&D.lows.runs&&D.lows.runs[0];if(L)out.push(`Längste Dunkelflaute seit 2015: ${L.days} Tage ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")}`);
   return out}
 
-function kpis(){const ld=D.live&&D.live.load,g=genNow(),s=saldoNow(),p=priceNow(),ws=wsNow(),hrs=hourly(D.price&&D.price.slots),b=hrs.length>=3&&cheapest(hrs,3);
+function kpis(){const ld=D.live&&D.live.load,g=genNow(),s=saldoNow(),p=priceNow(),bru=D.price&&D.price.now?D.price.now.dyn:null,fx=(D.price&&D.price.fixed)||28,ws=wsNow(),hrs=hourly(D.price&&D.price.slots),b=hrs.length>=3&&cheapest(hrs,3);
   const sp=hrs.length>1?spark(hrs.map(x=>x.v),p):"";
   return `<div class="ltkpis">
     <div class="ltp ltk"><h3>Verbrauch Deutschland</h3><div class="ltbig">${ld?f(ld/1000,1):"–"}<small> GW</small></div>
       <p>Erzeugung ${g?gw(g):"–"}</p></div>
-    <div class="ltp ltk"><h3>Börsenstrompreis</h3><div class="ltrow"><div class="ltbig" style="color:${p==null?K.text:p<=5?K.green:p>=15?K.red:K.yellow}">${f(p,1)}<small> ct/kWh</small></div>${sp}</div>
+    <div class="ltp ltk" title="Endpreis brutto mit dynamischem Tarif bei dir: Börsenpreis + Netzentgelt + Umlagen + Konzessionsabgabe + Stromsteuer, dazu 19 % MwSt. Der CO₂-Preis steckt schon im Börsenpreis."><h3>Strompreis brutto</h3><div class="ltrow"><div class="ltbig" style="color:${bru==null?K.text:bru<=fx*.85?K.green:bru>fx?K.red:K.yellow}">${f(bru,1)}<small> ct/kWh</small></div>${sp}</div>
+      <p class="ltnet">Börse netto <b>${f(p,1)}</b> ct/kWh</p>
       <p>${b?`Heute günstig ${hourOf(b.t)}–${hourOf(b.t+3*3600)||24} Uhr`:"&nbsp;"}</p></div>
     <div class="ltp ltk"><h3>Wind + Solar</h3><div class="ltbig" style="color:${K.green}">${g&&ws!=null?f(100*ws/g):"–"}<small> % der Erzeugung</small></div>
       <p>${ld&&ws!=null?`= ${f(100*ws/ld)} % des Verbrauchs`:"&nbsp;"}</p>${instLine(ws)}</div></div>`}
