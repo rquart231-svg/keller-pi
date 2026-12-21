@@ -1,0 +1,20 @@
+# Grün nur, wenn ein zweiter Agent genau den aktuellen Stand des PRs geprüft hat (Ablauf: CLAUDE.md).
+# In der PR-Beschreibung muss stehen:  Zweitprüfung: bestanden @<Commit>
+# Jeder neue Commit macht den Vermerk ungültig, dann ist neu zu prüfen.
+name: Zweitprüfung
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+permissions:
+  contents: read
+jobs:
+  zweitpruefung:
+    name: Zweitprüfung
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/zweitpruefung.py
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD: ${{ github.event.pull_request.head.sha }}

@@ -46,8 +46,24 @@ function warnings(d){const n=d.now,w=[];
   if(n.reboot_required)w.push(["info","Neustart nach Update empfohlen","Ein Sicherheitsupdate wird erst nach einem Neustart aktiv."]);
   return w}
 
+// Täglicher Datencheck (web/datencheck.py): Ergebnis des letzten geprüften Tages und Verlauf der letzten 14 Tage
+const dd=s=>s.slice(8,10)+"."+s.slice(5,7)+".";
+function dataCard(c){
+  if(!c)return `<div class="card" id="pi-data"><h2>Datencheck</h2><p class="muted" style="margin:0">Ergebnis gerade nicht abrufbar.</p></div>`;
+  const L=c.last;
+  if(!L)return `<div class="card" id="pi-data"><h2>Datencheck</h2><p class="muted" style="margin:0">Der erste Lauf steht noch aus.</p></div>`;
+  const old=c.age_h>54?`<div class="warn rot"><span class="b"></span><div>Der Datencheck läuft nicht mehr<span class="todo">Letzter geprüfter Tag: ${dd(L.day)}</span></div></div>`:"";
+  const F=L.findings.map(x=>`<div class="warn ${x.level=="rot"?"rot":"gelb"}"><span class="b"></span><div>${e(x.text)}<span class="since">${dd(x.day)}</span></div></div>`).join("");
+  return `<div class="card" id="pi-data"><h2>Datencheck <span class="go" style="font-size:12px">für ${dd(L.day)}</span></h2>
+    ${old}${F||(L.count?`<div class="okline">✓ ${L.count} Prüfungen, nichts Auffälliges</div>`:"")}
+    ${L.skipped.length?`<p class="small" style="margin:8px 0 0">Nicht prüfbar, weil Werte fehlen: ${e(L.skipped.join(", "))}</p>`:""}
+    <div class="pitab"><table><thead><tr><th>Tag</th><th>Falsch</th><th>Auffällig</th></tr></thead><tbody>
+    ${c.history.slice(-7).reverse().map(h=>`<tr><td>${dd(h.day)}</td><td class="${h.rot?"lbad":"lok"}">${h.rot}</td><td class="${h.gelb?"lwarn":"lok"}">${h.gelb}</td></tr>`).join("")}
+    </tbody></table></div><p class="small" style="margin:8px 0 0">Jeden Morgen: Lücken, unmögliche Werte, Sprünge, hängende Messung, SMARD gegen Energy-Charts. Strommarkt einen Tag später.</p></div>`}
+
 window.renderPi=async function(){
   const el=q("#v-pi");let d;
+  const dc=await fetch("api/datencheck").then(r=>r.ok?r.json():null).catch(()=>null);
   try{d=await fetch("api/pi").then(r=>r.json())}catch(x){d={ok:false,reason:"Pi nicht erreichbar"}}
   if(!d.ok){el.innerHTML=`<div class="card"><p class="muted" style="margin:0">${e(d.reason)}</p></div>`;return}
   const n=d.now,W=warnings(d),T=new Date(),Y=new Date(Date.now()-864e5);
@@ -74,6 +90,7 @@ window.renderPi=async function(){
     <div class="pisg"><div><div class="lvl">🌡️ Temperatur</div>${spark(d.hours,"temp","var(--loss)")}</div>
     <div><div class="lvl">⚙️ CPU</div>${spark(d.hours,"cpu","var(--load)")}</div>
     <div><div class="lvl">📊 Arbeitsspeicher</div>${spark(d.hours,"mem","var(--grid)")}</div></div></div>
+  ${dataCard(dc)}
   <div class="card" id="pi-svc"><h2>Dienste <span class="go" style="font-size:12px">${running} von ${cont.length} laufen</span></h2>
     <div class="pitab"><table><thead><tr><th>Dienst</th><th>Zustand</th><th>RAM</th><th>CPU</th><th title="Neustarts">↻</th></tr></thead><tbody>
     ${cont.map(c=>{const st=c.health=="unhealthy"?["lbad","gestört"]:c.state=="running"?["lok",c.health=="starting"?"startet":"läuft"]:c.state=="exited"?["","gestoppt"]:["lbad",c.state];

@@ -1,0 +1,166 @@
+"""Datencheck gegen einen echten Langzeitspeicher (VictoriaMetrics): gute Tage bleiben still, eingebaute Fehler fallen auf.
+Jeder Fall benutzt einen eigenen Tag. Geschrieben wird mit dem Code des Sammlers, damit auch die Metriknamen stimmen."""
+import json
+import os
+from datetime import date, datetime, timedelta
+
+import pytest
+import requests
+import yaml
+
+import datencheck as dc
+import tsdb
+from energy import TZ
+
+VM = os.environ.get("TEST_VM_URL")
+braucht_vm = pytest.mark.skipif(not VM, reason="TEST_VM_URL nicht gesetzt")
+
+
+# ------------------------------------------------------------------ ohne Speicher
+def test_metriknamen_gibt_es():
+    """Ein Tippfehler im Namen würde sonst still 'nicht prüfbar' ergeben."""
+    rm = yaml.safe_load(open("config/deye_registers.yaml"))
+    keys = {"deye_" + i["key"] for g in rm["groups"] for i in g["items"]}
+    used = ([s[1] for s in dc.SERIES] + [x[1] for x in dc.LIMITS] + [c[1] for c in dc.COUNTERS] + [m[1] for m in dc.MOVING]
+            + [e[1] for e in dc.ENERGY] + [p for e in dc.ENERGY for p in e[2]])
+    assert {u for u in used if u.startswith("deye_")} <= keys
+
+
+def tag(*f):
+    return {"findings": [{"id": i, "level": lv, "text": i} for i, lv in f]}
+
+
+def test_meldung_rot_sofort_gelb_am_zweiten_tag():
+    ids = lambda days: [a["id"] for a in dc.alerts(days)]
+    assert ids({}) == []
+    assert ids({"2026-12-01": tag(("a", "gelb"), ("b", "rot"))}) == ["b"]
+    assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-02": tag(("a", "gelb"), ("c", "gelb"))}) == ["a"]
+    assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-03": tag(("a", "gelb"))}) == []      # kein Folgetag
+    assert ids({"2026-12-01": tag(("b", "rot")), "2026-12-02": tag()}) == []
+
+
+def test_faellige_tage():
+    vor6, nach6 = datetime(2026, 12, 15, 5, 0, tzinfo=TZ), datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
+    assert dc.due({"days": {}}, vor6)[-1] == date(2026, 12, 13)
+    assert dc.due({"days": {}}, nach6)[-1] == date(2026, 12, 14)
+    assert len(dc.due({"days": {}}, nach6)) == dc.BACKFILL
+    alle = {"days": {(date(2026, 12, 14) - timedelta(days=i)).isoformat(): {} for i in range(dc.BACKFILL)}}
+    assert dc.due(alle, nach6) == []
+
+
+def test_speicher_weg_ist_kein_gutes_ergebnis(tmp_path, monkeypatch):
+    monkeypatch.setattr(dc, "FILE", str(tmp_path / "d.json"))
+
+    def weg(*a, **k):
+        raise requests.ConnectionError("weg")
+    monkeypatch.setattr(dc.energy.requests, "get", weg)
+    with pytest.raises(requests.ConnectionError):
+        dc.step(datetime(2026, 12, 15, 7, tzinfo=TZ))
+    assert dc.load() == {"days": {}}
+
+
+# ------------------------------------------------------------------ mit Speicher
+def guter_tag(day):
+    """Alle Reihen für einen fehlerfreien Lauf: {(quelle, wert): [(t, v), ...]}"""
+    s, e = dc._day(day)
+    ms, me = dc._day(day - timedelta(days=1))
+    d = {}
+    fein, markt = range(s, e, 30), range(ms, me, 900)
+
+    def put(src, name, ts, f):
+        d[(src, name)] = [(t, f(i, t)) for i, t in enumerate(ts)]
+    put("deye", "grid_frequency", fein, lambda i, t: 50 + (i % 7 - 3) / 100)
+    put("deye", "load_power", fein, lambda i, t: 990 + i % 21)                         # im Mittel 1000 W
+    put("deye", "grid_power", fein, lambda i, t: -5 + i % 11)
+    for n in (1, 2, 3):
+        put("deye", f"grid_l{n}_voltage", fein, lambda i, t: 230 + i % 3)
+    put("deye", "battery_soc", fein, lambda i, t: 60 + i * 30 // 7200)
+    put("deye", "battery_power", fein, lambda i, t: -400)
+    put("deye", "battery_voltage", fein, lambda i, t: 52.5)
+    put("deye", "battery_temp", fein, lambda i, t: 18)
+    put("deye", "pv1_power", fein, lambda i, t: 700)
+    put("deye", "pv2_power", fein, lambda i, t: 300)
+    for z in ("load_energy_total", "pv_energy_total"):
+        put("deye", z, fein, lambda i, t: round(500 + (t - s) / 3600, 1))
+    put("deye", "import_total", fein, lambda i, t: 900)
+    put("deye", "export_total", fein, lambda i, t: 10)
+    for ec, sm, v in (("power_load", "load_total", 55000), ("power_solar", "gen_solar", 3000),
+                      ("power_wind_onshore", "gen_wind_onshore", 15000), ("power_wind_offshore", "gen_wind_offshore", 4000),
+                      ("price_day_ahead", "price_day_ahead_de_lu", 17.962)):
+        put("energy_charts", ec, markt, lambda i, t, v=v: v)
+        put("smard", sm, markt, lambda i, t, v=v: v)
+    put("cbpf", "flow_fr", markt, lambda i, t: 1500)
+    put("cbpf", "flow_pl", markt, lambda i, t: -700)
+    put("cbpf", "flow_sum", markt, lambda i, t: 800)
+    return d
+
+
+def pruefe(day, aendern=lambda d: None):
+    d = guter_tag(day)
+    aendern(d)
+    w = tsdb.Writer()
+    w.url = VM + "/write"
+    for (src, name), pts in d.items():
+        for t, v in pts:
+            w.add(src, name, v, t)
+    assert w.flush()
+    requests.post(VM + "/internal/force_flush", timeout=30).raise_for_status()
+    requests.post(VM + "/internal/resetRollupResultCache", timeout=30).raise_for_status()
+    return dc.Check(day).run()
+
+
+@braucht_vm
+@pytest.mark.parametrize("day", [date(2026, 11, 3), date(2026, 10, 25), date(2026, 3, 29)], ids=["normal", "25h", "23h"])
+def test_guter_tag_bleibt_still(day):
+    r = pruefe(day)
+    assert (r["findings"], r["skipped"]) == ([], [])
+    json.dumps(r)
+
+
+def ersetze(key, f):
+    def aendern(d):
+        d[key] = [(t, f(i, t, v)) for i, (t, v) in enumerate(d[key])]
+    return aendern
+
+
+def loesche(key, a, b):
+    def aendern(d):
+        s = d[key][0][0]
+        d[key] = [(t, v) for t, v in d[key] if not a * 3600 <= t - s < b * 3600]
+    return aendern
+
+
+FAELLE = {
+    "frequenz_falsch": (ersetze(("deye", "grid_frequency"), lambda i, t, v: 57.3 if i == 500 else v), "grenze:deye_grid_frequency", "rot"),
+    "negative_erzeugung": (ersetze(("energy_charts", "power_solar"), lambda i, t, v: -2000 if i == 5 else v), "grenze:energy_charts_power_solar", "rot"),
+    "leistung_65528": (ersetze(("deye", "grid_power"), lambda i, t, v: 65528 if i == 9 else v), "grenze:deye_grid_power", "rot"),
+    "luecke_3h": (loesche(("deye", "load_power"), 5, 8), "luecke:deye_load_power", "gelb"),
+    "quelle_fehlt": (lambda d: d.pop(("cbpf", "flow_sum")), "luecke:cbpf_flow_sum", "rot"),
+    "zaehler_rueckwaerts": (ersetze(("deye", "import_total"), lambda i, t, v: 850 if i > 1500 else v), "zaehler:deye_import_total", "rot"),
+    "zaehler_zu_schnell": (ersetze(("deye", "export_total"), lambda i, t, v: 6563 if i > 1500 else v), "zaehler:deye_export_total", "rot"),
+    "messung_haengt": (ersetze(("deye", "grid_frequency"), lambda i, t, v: 50.0 if i > 1500 else v), "haengt:deye_grid_frequency", "gelb"),
+    "ladestand_springt": (ersetze(("deye", "battery_soc"), lambda i, t, v: 95 if i > 1500 else v), "sprung:deye_battery_soc", "gelb"),
+    "preis_falsche_einheit": (ersetze(("smard", "price_day_ahead_de_lu"), lambda i, t, v: v * 10), "vergleich:energy_charts_price_day_ahead", "gelb"),
+    "last_viertel": (ersetze(("smard", "load_total"), lambda i, t, v: v / 4), "vergleich:energy_charts_power_load", "gelb"),
+    "zaehler_gegen_leistung": (ersetze(("deye", "load_power"), lambda i, t, v: v * 2), "energie:deye_load_energy_total", "gelb"),
+    "land_fehlt": (lambda d: d.pop(("cbpf", "flow_pl")), "summe:cbpf_flow_sum", "gelb"),
+}
+
+
+@braucht_vm
+@pytest.mark.parametrize("fall", FAELLE)
+def test_eingebauter_fehler_faellt_auf(fall):
+    aendern, kennung, stufe = FAELLE[fall]
+    r = pruefe(date(2026, 7, 1) + timedelta(days=3 * list(FAELLE).index(fall)), aendern)
+    assert [(f["id"], f["level"]) for f in r["findings"]] == [(kennung, stufe)]
+
+
+@braucht_vm
+def test_stromausfall_ist_kein_messfehler():
+    aus = lambda i, t, v: 0 if 1000 < i < 1200 else v
+
+    def aendern(d):
+        for k in ("grid_frequency", "grid_l1_voltage", "grid_l2_voltage", "grid_l3_voltage"):
+            ersetze(("deye", k), aus)(d)
+    r = pruefe(date(2026, 9, 1), aendern)
+    assert [f for f in r["findings"] if f["id"].startswith("grenze")] == []

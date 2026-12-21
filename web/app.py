@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 import camera
 import control
+import datencheck
 import energy
 import factsx
 import netzplus
@@ -52,6 +53,8 @@ app.include_router(factsx.router)
 app.include_router(netzplus.router)
 app.include_router(fakten.router)
 app.include_router(keller.router)
+app.include_router(datencheck.router)
+datencheck.start()
 HA_URL = os.environ.get("HA_URL", "http://host.docker.internal:8123")
 HA_HEADERS = {"Authorization": f"Bearer {os.environ.get('HA_TOKEN', '')}"}
 SOURCE = "deye"

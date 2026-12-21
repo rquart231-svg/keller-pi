@@ -1,0 +1,37 @@
+# Automatische Tests bei jedem PR und nach jedem Merge. Grün ist Voraussetzung, bevor der Nutzer nach einer Freigabe gefragt wird.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      victoriametrics:               # echter Langzeitspeicher für den Datencheck, gleiche Version wie auf dem Pi (latest)
+        image: victoriametrics/victoria-metrics:latest
+        ports: ["8428:8428"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"     # wie in web/Dockerfile und collector/Dockerfile
+          cache: pip
+          cache-dependency-path: "**/requirements.txt"
+      - run: pip install -q -r tests/requirements.txt
+      - run: tests/run.sh
+        env:
+          TEST_VM_URL: http://127.0.0.1:8428
+  bauen:
+    name: Container bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose config -q
+      - run: docker compose build web collector keller
