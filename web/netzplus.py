@@ -499,6 +499,13 @@ def _regions():
         except Exception as e:
             bad.append(zone)
             log_err = e
+    # Laenderwerte (Stand fakten.py) auf den aktuellen Bundeswert von Energy-Charts hochrechnen, wenn vorhanden
+    import factsx
+    won = (((factsx._STO.get("res") or {}).get("inst") or {}).get("won") or {}).get("gw")
+    k = won * 1000 / sum(WIND_LAND.values()) if won else 1.0
+    k = k if 0.9 <= k <= 1.4 else 1.0
+    for z in zones.values():
+        z["cap_on_mw"] = round(z["cap_on_mw"] * k)
     if not zones:
         raise ValueError(f"SMARD: kein Netzgebiet lieferbar ({log_err})")
     # juengste Stunde, fuer die alle vier Gebiete Wind an Land gemeldet haben
@@ -512,7 +519,7 @@ def _regions():
         both_low += all(c < .10 for c in cf)
         any_hi += any(c >= .30 for c in cf)
     res = {"last": last, "zones": zones, "missing": bad, "hours_common": n, "all_low_h": both_low, "any_high_h": any_hi,
-           "cap_on_mw": sum(WIND_LAND.values()), "cap_off_mw": sum(OFFSHORE.values()), "wind_2pct_gw": WIND_2PCT_GW,
+           "cap_on_mw": round(sum(WIND_LAND.values()) * k), "cap_scale": round(k, 3), "cap_off_mw": sum(OFFSHORE.values()), "wind_2pct_gw": WIND_2PCT_GW,
            "source": "SMARD (Bundesnetzagentur), Erzeugung je Regelzone; installiert: MaStR-Auswertung FA Wind und Solar 2025"}
     _RG.update(t=time.time(), res=res, fail_t=0)
     return res
