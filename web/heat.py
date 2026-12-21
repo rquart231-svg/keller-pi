@@ -104,6 +104,31 @@ def _daily7(entities):
     return d
 
 
+def _is_err(s):
+    """0 / 0.0 / ok / kein Fehler = kein Fehler (HA liefert Zahlencodes als '0.0')."""
+    st = str(s.get("state", "")).strip().lower()
+    if s["entity_id"].startswith("binary_sensor."):
+        return st == "on"
+    try:
+        return float(st) != 0
+    except ValueError:
+        return st not in ("", "0", "ok", "kein fehler", "no error", "normal", "none")
+
+
+_CODES = None
+
+
+def _code_text(hx):
+    global _CODES
+    if _CODES is None:
+        try:
+            with open("/app/config/vicare-codes.yaml", encoding="utf-8") as f:
+                _CODES = {str(k).upper(): v for k, v in (yaml.safe_load(f) or {}).items()}
+        except Exception:
+            _CODES = {}
+    return _CODES.get(hx.upper(), "Bedeutung nicht hinterlegt, im Display bzw. ViCare-App nachsehen")
+
+
 @router.get("/heat")
 def heat():
     t, d = _cache["heat"]
@@ -126,9 +151,9 @@ def heat():
         av = [s for s in ss if s.get("state") not in ("unavailable", "unknown")]
         avail += len(av)
         if key == "error":
+            # sensor.*burner_error_code ist unsere eigene MQTT-Weiterleitung des Brennercodes (kommt unten direkt aus VM)
             out["errors"] = [{"name": s["attributes"].get("friendly_name", s["entity_id"]), "state": s["state"]}
-                             for s in av if (s["state"] == "on" if s["entity_id"].startswith("binary_sensor.")
-                                             else str(s["state"]).lower() not in ("0", "ok", "kein fehler", "no error", "normal"))]
+                             for s in av if "burner_error_code" not in s["entity_id"] and _is_err(s)]
             continue
         vals = [v for v in (_num(s["state"]) if s["state"] not in ("on", "off") else float(s["state"] == "on")
                             for s in av) if v is not None]
@@ -162,8 +187,10 @@ def heat():
         import energy
         ec = energy.one("last_over_time(vicare_burner_error_code[20m])")
         out["error_code"] = ec
-        if ec not in (None, 0):
-            out.setdefault("errors", []).append({"name": "Brenner-Fehlercode", "state": f"{ec:.0f}"})
+        if ec is not None and ec != 0:
+            hx = format(int(ec), "X") if ec > 0 else "?"
+            out["error_text"] = _code_text(hx)
+            out.setdefault("errors", []).append({"name": "Brenner-Fehlercode", "state": f"{hx} – {out['error_text']}"})
     except Exception:
         pass
     p = out["values"].get("pressure")

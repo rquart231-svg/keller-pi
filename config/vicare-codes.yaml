@@ -1,0 +1,27 @@
+# Bedeutung der Viessmann-Stoercodes (Vitodens 200 / Regelung Vitotronic, Anzeige am Display hexadezimal).
+# Quelle: Viessmann Serviceanleitung Vitodens 200-W, Kapitel Stoermeldungen. Kurzfassung, ohne Gewaehr.
+# Unbekannte Codes zeigt das Dashboard trotzdem an ("Bedeutung nicht hinterlegt").
+"10": Außentemperaturfühler Kurzschluss
+"18": Außentemperaturfühler Unterbrechung
+"20": Vorlauftemperaturfühler (Anlage) Kurzschluss
+"28": Vorlauftemperaturfühler (Anlage) Unterbrechung
+"30": Kesseltemperaturfühler Kurzschluss
+"38": Kesseltemperaturfühler Unterbrechung
+"50": Speichertemperaturfühler Warmwasser Kurzschluss
+"58": Speichertemperaturfühler Warmwasser Unterbrechung
+"A8": Luft in der Umwälzpumpe oder zu wenig Wasserdurchfluss (Anlage entlüften, Druck prüfen)
+"B0": Abgastemperaturfühler Kurzschluss
+"E3": Zu wenig Wärmeabnahme beim Kalibrieren (Heizkörperventile öffnen)
+"E5": Flammenverstärker interner Fehler
+"E7": Ionisationsstrom zu klein (Gaszufuhr, Elektrode prüfen)
+"E8": Ionisationsstrom außerhalb des Bereichs (Gaszufuhr prüfen)
+"EB": Wiederholter Flammenverlust
+"EE": Kein Flammensignal beim Brennerstart (Gashahn offen? Gasversorgung prüfen)
+"F2": Temperaturbegrenzer hat ausgelöst (Wasserdruck/Durchfluss prüfen)
+"F4": Kein Flammensignal (Gaszufuhr, Zündung prüfen)
+"F8": Brennstoffventil schließt zu spät
+"F9": Gebläsedrehzahl beim Brennerstart zu niedrig
+"FA": Gebläse steht nicht still
+"FC": Gaskombiregler defekt
+"FD": Fehler Feuerungsautomat
+"FF": Interner Fehler oder Entstörtaste lange gedrückt
