@@ -188,7 +188,7 @@ def heat():
         ec = energy.one("last_over_time(vicare_burner_error_code[20m])")
         out["error_code"] = ec
         if ec is not None and ec != 0:
-            hx = format(int(ec), "X") if ec > 0 else "?"
+            hx = format(int(ec), "02X") if ec > 0 else "?"
             out["error_text"] = _code_text(hx)
             out.setdefault("errors", []).append({"name": "Brenner-Fehlercode", "state": f"{hx} – {out['error_text']}"})
     except Exception:
