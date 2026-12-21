@@ -714,18 +714,21 @@ function bindPer(){document.querySelectorAll("#v-netz [data-np]").forEach(b=>b.o
 
 /* ---------- Laden ---------- */
 async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return false;D.t=Date.now();const tom=isoD(new Date(Date.now()+864e5)),old=JSON.stringify(D.flows&&D.flows.now);
-  const tasks=[api("grid/flows").then(x=>D.flows=x),api("mix").then(x=>D.mix=x),api("prices").then(x=>D.price=x),api("prices?day="+tom).then(x=>D.priceTom=x).catch(()=>{}),api("grid/live").then(x=>D.live=x)];
-  if(Date.now()-D.capT>3600e3)tasks.push(api("grid/capacity").then(x=>{D.cap=x;D.capT=Date.now()}));
-  if(Date.now()-D.lowsT>6*3600e3)tasks.push(api("mix/lows?max_share=10&mode=cf").then(x=>{(x.runs||[]).sort((a,b)=>b.days-a.days||a.avg-b.avg);D.lows=x;D.lowsT=Date.now()}).catch(()=>{}));
+  const tasks=[api("grid/flows").then(x=>D.flows=x),api("mix").then(x=>D.mix=x),api("prices").then(x=>D.price=x),api("prices?day="+tom).then(x=>D.priceTom=x).catch(()=>{}),api("grid/live").then(x=>D.live=x)],bg=[];
+  if(Date.now()-D.capT>3600e3)bg.push(api("grid/capacity").then(x=>{D.cap=x;D.capT=Date.now()}));
+  if(Date.now()-D.lowsT>6*3600e3)bg.push(api("mix/lows?max_share=10&mode=cf").then(x=>{(x.runs||[]).sort((a,b)=>b.days-a.days||a.avg-b.avg);D.lows=x;D.lowsT=Date.now()}).catch(()=>{}));
   if(Date.now()-D.hT>5*60e3){D.hT=Date.now();const d0=new Date();d0.setHours(0,0,0,0);
-    tasks.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
+    bg.push(api(`series?keys=pv,load_power,battery_soc&start=${d0/1000}&end=${Date.now()/1000}&step=600`).then(x=>D.hs=x).catch(()=>{}),
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
-  if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
-  if(Date.now()-D.xT>3600e3){D.xT=Date.now();const bad=x=>{if(!x||x.stale||x.error)D.xT=Date.now()-3000e3;return x};tasks.push(api("grid/forecast").then(x=>D.fc=bad(x)).catch(()=>bad()),api("grid/lng").then(x=>D.lng=bad(x)).catch(()=>bad()))}
-  if(Date.now()-(D.wT||0)>10*60e3){D.wT=Date.now();tasks.push(api("grid/warn").then(x=>{if(x&&!x.error)D.warn=x;else D.wT=Date.now()-8*60e3}).catch(()=>{D.wT=Date.now()-8*60e3}))}
-  tasks.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);tasks.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
-  tasks.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
-  if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
+  if(Date.now()-D.gT>3600e3){D.gT=Date.now();bg.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
+  if(Date.now()-D.xT>3600e3){D.xT=Date.now();const bad=x=>{if(!x||x.stale||x.error)D.xT=Date.now()-3000e3;return x};bg.push(api("grid/forecast").then(x=>D.fc=bad(x)).catch(()=>bad()),api("grid/lng").then(x=>D.lng=bad(x)).catch(()=>bad()))}
+  if(Date.now()-(D.wT||0)>10*60e3){D.wT=Date.now();bg.push(api("grid/warn").then(x=>{if(x&&!x.error)D.warn=x;else D.wT=Date.now()-8*60e3}).catch(()=>{D.wT=Date.now()-8*60e3}))}
+  bg.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);bg.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
+  bg.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
+  if(Date.now()-D.fT>3600e3)bg.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
+  // Seite erscheint, sobald die Kerndaten da sind; alles andere läuft im Hintergrund nach und erscheint beim nächsten Wechsel
+  D.bg=Promise.allSettled(bg).then(()=>{if(view!="netz")return;try{mapLayers();const b=q("#ltinb"),it=INFO[S.info];if(b&&it){b.style.fontSize="";b.innerHTML=`<div>${infoHtml(it[0])}</div>`;fitInfo(b,it[0])}
+    const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`}catch(err){}});
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
   const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`}
