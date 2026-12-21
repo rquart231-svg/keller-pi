@@ -681,11 +681,16 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
-  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d&&window.fitPills)fitPills(body)}
+  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d){if(window.fitPills)fitPills(body);clampPills(body)}}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     const nf=sc.nofos?noFossil():null;document.querySelectorAll("#v-netz .lst").forEach(p=>{p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0));p.classList.toggle("lshed",!!(nf&&nf.shed.indexOf(p.dataset.st)>=0))});const wl=q("#ltwarn");if(wl)wl.style.display=sc.nofos?"none":"";
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
+// Blasen im Hausbild: nie am Rand kleben, mindestens 14 Einheiten Abstand zum Bildrand
+function clampPills(root){const svg=root&&root.querySelector(".lthome3d svg");if(!svg||!svg.viewBox||!svg.viewBox.baseVal)return;const vb=svg.viewBox.baseVal,m=14;
+  for(const g of svg.querySelectorAll(".pill")){let b;try{b=g.getBBox()}catch(err){continue}if(!b.width)continue;
+    const dx=b.x+b.width>vb.x+vb.width-m?vb.x+vb.width-m-(b.x+b.width):b.x<vb.x+m?vb.x+m-b.x:0,dy=b.y+b.height>vb.y+vb.height-m?vb.y+vb.height-m-(b.y+b.height):b.y<vb.y+m?vb.y+m-b.y:0;
+    if(dx||dy)g.setAttribute("transform",`translate(${dx.toFixed(1)} ${dy.toFixed(1)}) ${g.getAttribute("transform")||""}`)}}
 // Das große Hausbild der Startseite (sceneSVG aus index.html), IDs umbenannt, damit es neben der Startseite nicht kollidiert
 function homeScene(){try{if(typeof sceneSVG!="function"||!SUM||!SUM.flow)return`<p class="ltmuted">Hausbild lädt…</p>`;
   const h=sceneSVG(SUM.flow),ids=[...new Set([...h.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))];let o=h;
@@ -762,7 +767,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
     const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`}catch(err){}});
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
-  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b){const k=JSON.stringify(SUM&&SUM.flow);if(k!=S.h3k&&Date.now()-(S.h3t||0)>30e3){S.h3k=k;S.h3t=Date.now();b.innerHTML=`<div>${homeScene()}</div>`;if(window.fitPills)fitPills(b)}}}
+  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b){const k=JSON.stringify(SUM&&SUM.flow);if(k!=S.h3k&&Date.now()-(S.h3t||0)>30e3){S.h3k=k;S.h3t=Date.now();b.innerHTML=`<div>${homeScene()}</div>`;if(window.fitPills)fitPills(b);clampPills(b)}}}
 
 window.netzNF=()=>noFossil();
 window.netzGo=(st,inf)=>{if(st!=null){showStage(st,true);armStage()}if(inf!=null){showInfo(inf);armInfo()}};
