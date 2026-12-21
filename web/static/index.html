@@ -1460,7 +1460,7 @@ const PAGES={
   geld:{t:"💰 Geld",custom:pageMoney},
   jahr:{t:"📅 Jahresprognose",custom:pageYear,noPer:true},
 };
-function openPage(id){if(id=="wetter"){document.getElementById("wetter")?.scrollIntoView({behavior:"smooth",block:"center"});return}if(!PAGES[id])return;PG={id,per:PG.id==id?PG.per:"day",anchor:new Date()};show("page")}
+function openPage(id){if(id=="wetter"){document.getElementById("wetter")?.scrollIntoView({behavior:"smooth",block:"center"});return}if(!PAGES[id])return;PG={id,per:PG.id==id?PG.per:(id=="mix"?"year":"day"),anchor:new Date()};show("page")}
 async function renderPage(){
   const pg=PAGES[PG.id];const root=$("#v-page");$("#title").textContent=pg.t.replace(/^\S+\s/,"");
   const [s,e]=range(PG.per,PG.anchor);const future=s>new Date();
@@ -1520,7 +1520,9 @@ function dynEnd(spot){const d=CFG.tariff.dynamic;return(spot+d.netzentgelt+d.uml
 function priceNote(){const d=CFG.tariff.dynamic;return`<p class="note">Dynamischer Endpreis = (Börsenpreis + Netzentgelt ${fmt(d.netzentgelt,2)} + Umlagen ${fmt(d.umlagen,2)} + Konzessionsabgabe ${fmt(d.konzessionsabgabe,2)} + Stromsteuer ${fmt(d.stromsteuer,2)} + Marge ${fmt(d.marge||0,2)} ct) × ${fmt(1+d.mwst/100,2)} MwSt. Netzentgelt E.DIS ist noch eine Schätzung. Grundpreise nicht enthalten. Börsenpreis: Energy-Charts (Fraunhofer ISE), Rückfall SMARD (Bundesnetzagentur).</p>`}
 async function pageMix(s,e){
   // Tag: Stundenmix; Woche/Monat/Jahr: Tageswerte. Die Dunkelflauten folgen dem gewählten Zeitraum (umschaltbar auf alle Jahre).
-  LOWS.range=PG.per=="day"?null:[iso(s),iso(e),perLabel(PG.per,s,e).replace(/<small>.*<\/small>/,"")];
+  // Ansicht „Tag“: Dunkelflauten des laufenden Jahres vorausgewählt (Nutzer 21.12.), „Alle Jahre“ als Reiter
+  if(PG.per=="day"){const y=new Date(s).getFullYear(),y0=new Date(y,0,1),y1=new Date(y+1,0,1);LOWS.range=[iso(y0),iso(y1),String(y)]}
+  else LOWS.range=[iso(s),iso(e),perLabel(PG.per,s,e).replace(/<small>.*<\/small>/,"")];
   const top=PG.per=="day"?await pageMixDay(s,e):await pageMixPeriod(s,e);
   setTimeout(lowsLoad,0);   // nach dem Einsetzen der Seite (renderPage setzt das HTML synchron nach diesem await)
   return top+`<div class="card" id="lows"><h2>Dunkelflauten</h2><span class="muted">Lade…</span></div>`;
@@ -1545,7 +1547,7 @@ async function pageMixPeriod(s,e){
    <p class="note">Anteile und CO₂ nach erzeugter Strommenge gewichtet (${fmt(gw)} GWh öffentliche Nettoerzeugung im Zeitraum). Daten: SMARD (Bundesnetzagentur), jüngste Tage Energy-Charts.</p>`;
 }
 /* Dunkelflauten: Zeiträume ab 3 Tagen in Folge, an denen Wind + Solar je Tag höchstens X % erzeugt haben (Nutzer 15.12.) */
-const LOWS={share:20,mode:"ws",sel:"max",data:null,key:"",range:null,scope:"per"};
+const LOWS={share:10,mode:"cf",sel:"max",data:null,key:"",range:null,scope:"per"};
 async function lowsLoad(){
   const box=document.getElementById("lows");if(!box)return;
   const rg=LOWS.range&&LOWS.scope!="all"?LOWS.range:null;
@@ -1553,6 +1555,9 @@ async function lowsLoad(){
   if(LOWS.key!=key){LOWS.data=null;try{LOWS.data=await api(`mix/lows?max_share=${LOWS.share}&mode=${LOWS.mode}${rg?`&start=${rg[0]}&end=${rg[1]}`:""}`);LOWS.key=key}
     catch(err){box.innerHTML=`<h2>Dunkelflauten</h2><p class="muted">${err.message=="404"?"Für die Auslastung fehlen noch die Leistungsdaten.":"Auswertung nicht verfügbar ("+esc(err.message)+")."}</p><button class="chip" id="lback">Zurück zum Anteil</button>`;
       document.getElementById("lback").onclick=()=>{LOWS.mode="ws";LOWS.share=20;lowsLoad()};return}}
+  const ak=LOWS.share+"|"+LOWS.mode;
+  if(!rg)LOWS.all={key:ak,data:LOWS.data};
+  else if(!LOWS.all||LOWS.all.key!=ak){lowsRender();try{LOWS.all={key:ak,data:await api(`mix/lows?max_share=${LOWS.share}&mode=${LOWS.mode}`)}}catch(err){LOWS.all=null}}
   lowsRender();
 }
 function lowsRender(){
@@ -1575,6 +1580,7 @@ function lowsRender(){
    <div class="kpi"><div class="k">Tage ≤ ${LOWS.share} %${cfm?" Ausl.":""}${L.start?"":" (alle Jahre)"}</div><div class="v">${fmt(L.low_days)} <span class="small">von ${fmt(L.n_days)}</span></div></div>
    <div class="kpi"><div class="k">Schwächster Tag</div><div class="v">${L.lowest_day?fmt(L.lowest_day.share,1)+" %":"–"} <span class="small">${L.lowest_day?new Date(L.lowest_day.day+"T12:00").toLocaleDateString("de-DE"):""}</span></div></div></div>
    <div class="chips"><button class="chip ${LOWS.sel=="max"?"act":""}" data-lsel="max">🏆 Maxima</button>${Array.from({length:Math.max(0,maxLen-2)},(_,i)=>maxLen-i).map(n=>{const c=cnt(n);return`<button class="chip ${LOWS.sel==n?"act":""}" data-lsel="${n}" ${c?"":"disabled style='opacity:.35'"}>${n} Tage · ${c}</button>`}).join("")}</div>`;
+  h+=LOWS.all&&LOWS.all.key==LOWS.share+"|"+LOWS.mode?lowsYears(LOWS.all.data,LOWS.all.data.runs):`<p class="small">Verlauf über die Jahre wird geladen…</p>`;
   if(!list.length)h+=`<p class="muted">Keine Zeiträume mit 3 oder mehr Tagen in Folge ${L.start?"in diesem Zeitraum":"im gespeicherten Zeitraum"}.</p>`;
   else h+=`<table class="t"><tr><th style="text-align:left">${LOWS.sel=="max"?`Alle ${runs.length} Zeiträume, längste zuerst`:"Zeitraum (neueste zuerst)"}</th><th>Tage</th><th>Ø</th><th>min</th><th></th></tr>${list.map((r,i)=>`<tr data-lrun="${i}" style="cursor:pointer"><td style="text-align:left">${dl(r.from)}<br><span class="small">bis ${dl(r.to)}${r.open?" · läuft noch":""}</span></td><td><b>${r.days}</b></td><td style="white-space:nowrap">${fmt(r.avg,1)} %</td><td style="white-space:nowrap">${fmt(r.min,1)} %</td><td>${spark(r.shares)}</td></tr>`).join("")}</table>`;
   const src=Object.entries(L.sources||{}).map(([k,v])=>`${esc(k)} ${fmt(v)} Tage`).join(", ");
@@ -1586,6 +1592,26 @@ function lowsRender(){
   box.querySelectorAll("[data-lsel]").forEach(b=>b.onclick=()=>{LOWS.sel=b.dataset.lsel;lowsRender()});
   box.querySelectorAll("[data-lrun]").forEach(tr=>tr.onclick=()=>lowsDetail(tr,list[+tr.dataset.lrun]));
 }
+/* Häufigkeit je Jahr für den gewählten Knopf (Nutzer 21.12.): wird es besser oder schlechter? */
+function lowsYears(L,runs){
+  if(!L||!L.first||!L.last)return "";
+  const n=LOWS.sel=="max"?3:+LOWS.sel,y0=new Date(L.first).getFullYear(),y1=new Date(L.last).getFullYear(),ys=[];
+  for(let y=y0;y<=y1;y++)ys.push(y);
+  const c={},d={};ys.forEach(y=>{c[y]=0;d[y]=0});
+  runs.filter(r=>r.days>=n).forEach(r=>{const y=+r.from.slice(0,4);if(y in c){c[y]++;d[y]+=r.days}});
+  const W=680,H=150,Lm=26,B=20,T=16,bw=(W-Lm)/ys.length,mx=Math.max(2,...ys.map(y=>c[y])),Y=v=>T+(H-T-B)*(1-v/mx);
+  const part=new Date(L.last).getMonth()<11||new Date(L.last).getDate()<31;
+  let g="";for(let v=0;v<=mx;v+=Math.max(1,Math.ceil(mx/4)))g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${Lm-4}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  ys.forEach((y,i)=>{const x=Lm+i*bw,last=i==ys.length-1&&part;
+    g+=`<rect x="${x+bw*.15}" y="${Y(c[y])}" width="${bw*.7}" height="${Y(0)-Y(c[y])}" fill="var(--red)" opacity="${last?.45:1}"><title>${y}: ${c[y]} Flaute${c[y]==1?"":"n"} mit ${n}+ Tagen, zusammen ${d[y]} Tage${last?" (Jahr läuft noch)":""}</title></rect>`;
+    if(c[y])g+=`<text class="axis" x="${x+bw/2}" y="${Y(c[y])-3}" text-anchor="middle">${c[y]}</text>`;
+    if(ys.length<=14||i%2==0)g+=`<text class="axis" x="${x+bw/2}" y="${H-5}" text-anchor="middle">${ys.length>8?"’"+String(y).slice(2):y}</text>`});
+  const avg=(a,b)=>{const z=ys.filter(y=>y>=a&&y<=b&&!(y==y1&&part));return z.length?z.reduce((t,y)=>t+c[y],0)/z.length:null};
+  const mid=Math.floor((y0+y1)/2),a1=avg(y0,mid),a2=avg(mid+1,y1);
+  return `<div style="margin:6px 0 10px"><b style="font-size:.95em">Wie oft je Jahr? Flauten mit ${n} Tagen oder länger</b>
+   <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Anzahl Dunkelflauten je Jahr">${g}</svg>
+   <p class="small" style="margin:2px 0 0">Ø ${y0}–${mid}: <b>${fmt(a1,1)}</b> je Jahr · Ø ${mid+1}–${y1}${part?" (ohne laufendes Jahr)":""}: <b>${fmt(a2,1)}</b> je Jahr. Gezählt nach Beginn der Flaute.
+   ${LOWS.mode=="cf"?"Auslastung ist über die Jahre vergleichbar: mehr Anlagen verschieben die Grenze nicht.":"Achtung: Mit festem Anteil wirken frühe Jahre (wenig Anlagen) schlechter, für den Vergleich „Auslastung“ wählen."} Wenige Ereignisse je Jahr, Wetter schwankt stark: Einzeljahre nicht überbewerten.</p></div>`}
 /* Details einer Flaute: CO₂ der fossilen Kraftwerke, Vergleich Kernkraft, Ländervergleich */
 async function lowsDetail(tr,r){
   const nx=tr.nextElementSibling;if(nx&&nx.classList.contains("ldet")){nx.remove();return}
@@ -1771,7 +1797,7 @@ async function refreshMarket(force){ // Preise/Mix aendern sich hoechstens alle 
 function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view=="stats")renderStats();else if(view=="page")renderPage();else if(view=="details")renderDetails();else if(view=="pi"){if(window.renderPi)renderPi()}else if(view=="netz"){if(window.renderNetz)renderNetz()}else renderSwitch();
   document.dispatchEvent(new CustomEvent("kp:render",{detail:{view}}))}   // Module (z. B. static/plan.js) hängen sich hier ein
 (async()=>{const h=location.hash.slice(1);
-  if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
+  if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:h.slice(2)=="mix"?"year":"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
   const cached=loadCache();if(cached)show(view,false);   // sofort das letzte Bild, dann frische Daten
   const [sc,cf]=await Promise.all([api("schema"),api("config"),refresh()]);SCHEMA=sc;CFG=cf;
   if(cached)render();else show(view,false);   // render(): auch Seiten aus nachgeladenen Modulen (z. B. Energie/netz.js)
