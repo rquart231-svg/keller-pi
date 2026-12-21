@@ -250,3 +250,5 @@ html.lt-on header h1{color:#e9eef4}
 .ltbuild small{color:var(--d);font-size:.8em}
 .ltleg i.ltmark{width:3px;height:14px;border-radius:2px;background:#fff;vertical-align:-2px}
 .ltu.ltde span{font-weight:800;color:#fff}
+@media (min-width:1100px) and (max-height:950px){.ltbuild{margin:2px 0 5px}.ltbt{height:9px;margin:2px 0}}
+@media (max-width:599px){#ltovw{position:static;width:auto;margin-top:6px}#ltovw .ltovs b{white-space:nowrap}}

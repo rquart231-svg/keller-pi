@@ -408,11 +408,13 @@ function jumpLine(){const el=q("#ltfj"),H=D.jump&&D.jump.hours,z=H&&H[H.length-1
 function ausbauInfo(){const B=D.stor&&D.stor.build;if(!B)return staleNote(D.stor)||`<p class="ltmuted">Ausbaudaten werden geladen.</p>`;
   const nm={solar:["☀️ Solar",K.yellow],won:["🌬️ Wind an Land",K.cyan],woff:["🌊 Wind auf See","#5b8def"]};
   const rows=Object.keys(nm).map(k=>{const R=B[k],act=R.filter(x=>x[1]!=null),z=act[act.length-1],prev=act[act.length-2],goal=R.find(x=>x[0]==2030),G=goal&&goal[2];
-    const pl=R.find(x=>x[0]==z[0]&&x[2]!=null),need=G&&z[0]<2030?(G-z[1])/(2030-z[0]):null,last=prev?z[1]-prev[1]:null;
-    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):need!=null&&last!=null?(last>=need?["auf Kurs",K.green]:["zu langsam",K.red]):["",K.dim];
-    return `<div class="ltbuild"><div class="ltbh"><span>${nm[k][0]}</span><b>${f(z[1],1)} GW</b><em style="color:${st[1]}">${st[0]}</em></div>
+    if(!G||!z)return"";const pp=R.filter(x=>x[2]!=null),p0=pp.filter(x=>x[0]<=z[0]).pop(),p1=pp.find(x=>x[0]>=z[0]);
+    const plv=p0&&p1?(p0[0]==p1[0]?p0[2]:p0[2]+(p1[2]-p0[2])*(z[0]-p0[0])/(p1[0]-p0[0])):null,pl=plv!=null?[z[0],null,plv]:null;
+    const need=z[0]<2030?(G-z[1])/(2030-z[0]):null,last=prev?z[1]-prev[1]:null;
+    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):["",K.dim],tempo=need!=null&&last!=null?(last>=need?["Tempo reicht",K.green]:["Tempo zu langsam",K.red]):null;
+    return `<div class="ltbuild"><div class="ltbh"><span>${nm[k][0]}</span><b>${f(z[1],1)} GW</b><em style="color:${st[1]}">${st[0]}</em>${tempo?`<em style="color:${tempo[1]}">${tempo[0]}</em>`:""}</div>
       <div class="ltbt"><i style="width:${Math.min(100,100*z[1]/G)}%;background:${nm[k][1]}"></i>${pl?`<s style="left:${Math.min(100,100*pl[2]/G)}%" title="Plan ${z[0]}"></s>`:""}</div>
-      <small>Ziel 2030: ${f(G)} GW${pl?` · Plan ${z[0]}: ${f(pl[2])}`:""} · nötig ${f(need,1)} GW/Jahr, zuletzt +${f(last,1)}</small></div>`});
+      <small>Ziel 2030: ${f(G)} GW${pl?` · Plan ${z[0]}: ${f(pl[2])} GW`:""} · letztes Jahr ${last>=0?"+":"−"}${f(Math.abs(last),1)} GW, nötig ${f(need,1)} GW/Jahr</small></div>`});
   return rows.join("")+`<div class="ltleg" style="margin-top:6px"><span><i class="ltmark"></i>Plan für dieses Jahr</span></div>
     <p class="ltfoot">Ziele laut EEG 2023 und Windenergie-auf-See-Gesetz. Werte ${B.solar.filter(x=>x[1]!=null).pop()[0]} vorläufig. Quelle: Energy-Charts (Fraunhofer ISE).</p>`}
 
@@ -420,12 +422,12 @@ function euInfo(){const E=D.eu,R=E&&E.rows;if(!R||!R.length)return`<p class="ltm
   const rows=R.filter(x=>x.complete||x.cc=="de"),mx=Math.max(...rows.map(x=>x.g_kwh),100),de=rows.findIndex(x=>x.cc=="de");
   const cmp=innerWidth>=1100&&innerHeight<=950,show=rows.filter((x,i)=>i<(cmp?3:4)||i>=rows.length-(cmp?1:3)||x.cc=="de");
   const col=g=>g<150?K.green:g<350?K.yellow:K.red;
-  return `<div class="ltwhy" style="border-color:${col(rows[de]&&rows[de].g_kwh)}"><small>Letzte 30 Tage, CO₂ je Kilowattstunde Strom</small><b style="color:${col(rows[de]&&rows[de].g_kwh)}">Deutschland: ${f(rows[de]&&rows[de].g_kwh)} g · Platz ${de+1} von ${rows.length}</b></div>
+  return `<div class="ltwhy" style="border-color:${col(rows[de]&&rows[de].g_kwh)}"><small>Letzte 30 Tage, CO₂ je Kilowattstunde erzeugtem Strom (Platz 1 = am wenigsten)</small><b style="color:${col(rows[de]&&rows[de].g_kwh)}">${de<0?"Deutschland fehlt gerade":`Deutschland: ${f(rows[de].g_kwh)} g · Platz ${de+1} von ${rows.length}`}</b></div>
     ${show.map(x=>`<div class="ltu${x.cc=="de"?" ltde":""}"><span>${e(x.name)}</span><div class="ltut"><i style="width:${100*x.g_kwh/mx}%;background:${col(x.g_kwh)}"></i></div><b>${f(x.g_kwh)} g</b><em>Wind+Solar ${f(x.ws)} % · Kernkraft ${f(x.nuclear)} %</em></div>`).join("")}
-    <p class="ltfoot">Direkte Emissionen im Kraftwerk. Wenig CO₂ haben Länder mit viel Wasserkraft oder Kernkraft. Quelle: Energy-Charts (ENTSO-E), Umweltbundesamt-Faktoren.</p>`}
+    <p class="ltfoot">Direkte Emissionen im Kraftwerk. Wenig CO₂ haben Länder mit viel Wasserkraft oder Kernkraft. Importe sind nicht eingerechnet. Quelle: Energy-Charts (ENTSO-E), Umweltbundesamt-Faktoren.</p>`}
 
 function fqInfo(){const Q=D.fq;if(!Q||!Q.n)return`<p class="ltmuted">Frequenzmessung von heute fehlt noch.</p>`;
-  const ok=Q.in50_pct;return `<div class="ltwx"><b style="color:${ok>=98?K.green:ok>=95?K.yellow:K.red}">${f(ok,1)} %</b><span>der Zeit heute innerhalb ±0,05 Hz, gemessen an deinem Hausanschluss</span></div>
+  const ok=Q.in50_pct;return `<div class="ltwx"><b style="color:${ok>=95?K.green:ok>=90?K.yellow:K.red}">${f(ok,1)} %</b><span>der Zeit heute innerhalb ±0,05 Hz, gemessen an deinem Hausanschluss</span></div>
     <div class="ltr"><span>Minuten außerhalb ±0,05 Hz</span><b>${f(Q.out50_min)} min</b><em>von ${f(Q.minutes)} min</em></div>
     <div class="ltr"><span>Minuten außerhalb ±0,1 Hz</span><b>${f(Q.out100_min)} min</b><em>${Q.out100_min?"deutliche Abweichung":"keine"}</em></div>
     <div class="ltr"><span>Tiefster Wert</span><b>${f(Q.min[1],3)} Hz</b><em>${hm(Q.min[0])} Uhr</em></div>
@@ -433,16 +435,18 @@ function fqInfo(){const Q=D.fq;if(!Q||!Q.n)return`<p class="ltmuted">Frequenzmes
     <p class="ltexp">Die Frequenz zeigt, ob Erzeugung und Verbrauch in ganz Europa im Gleichgewicht sind. Ab 49,8 Hz wird es ernst, ab 49,0 Hz werden Verbraucher abgeschaltet.</p>
     <p class="ltfoot">Eigene Messung des Wechselrichters alle 2 Sekunden.</p>`}
 
-function spreadInfo(){const a=(D.price&&D.price.slots||[]).filter(x=>x.spot!=null);if(a.length<8)return`<p class="ltmuted">Noch keine Preise.</p>`;
-  const lo=a.reduce((m,x)=>x.spot<m.spot?x:m),hi=a.reduce((m,x)=>x.spot>m.spot?x:m),sp=hi.spot-lo.spot,neg=a.filter(x=>x.spot<0).length/4*(a.length>30?1:4);
-  const earn=sp*10*0.85;   /* ct/kWh -> €/MWh, 85 % Wirkungsgrad */
-  return `<div class="ltwx"><b style="color:${K.cyan}">${f(sp,1)} ct</b><span>Preis-Spanne heute an der Börse</span></div>
-    <div class="ltr"><span>Billigste Viertelstunde</span><b>${f(lo.spot,1)} ct/kWh</b><em>${hm(lo.t)} Uhr</em></div>
-    <div class="ltr"><span>Teuerste Viertelstunde</span><b>${f(hi.spot,1)} ct/kWh</b><em>${hm(hi.t)} Uhr</em></div>
-    <div class="ltr"><span>Ein Großspeicher verdient damit</span><b>≈ ${f(earn)} € je MWh</b><em>einmal laden, einmal verkaufen</em></div>
+function spreadInfo(){const a=(D.price&&D.price.slots||[]).filter(x=>x.spot!=null).sort((x,y)=>x.t-y.t);if(a.length<8)return`<p class="ltmuted">Noch keine Preise.</p>`;
+  const dt=Math.max(.25,(a[1].t-a[0].t)/3600),n=Math.max(1,Math.round(2/dt)),slot=dt<1?"Viertelstunde":"Stunde";
+  const lo=a.reduce((m,x)=>x.spot<m.spot?x:m),hi=a.reduce((m,x)=>x.spot>m.spot?x:m),neg=a.filter(x=>x.spot<0).length*dt;
+  const blk=[];for(let i=0;i+n<=a.length;i++)blk.push({t:a[i].t,v:a.slice(i,i+n).reduce((s,x)=>s+x.spot,0)/n});
+  let best=null;for(let i=0;i<blk.length;i++)for(let j=i+n;j<blk.length;j++){const g=blk[j].v*.85-blk[i].v;if(!best||g>best.g)best={g,b:blk[i],s:blk[j]}}
+  return `<div class="ltwx"><b style="color:${K.cyan}">${f(hi.spot-lo.spot,1)} ct</b><span>Preis-Spanne heute an der Börse</span></div>
+    <div class="ltr"><span>Billigste ${slot}</span><b>${f(lo.spot,1)} ct/kWh</b><em>${hm(lo.t)} Uhr</em></div>
+    <div class="ltr"><span>Teuerste ${slot}</span><b>${f(hi.spot,1)} ct/kWh</b><em>${hm(hi.t)} Uhr</em></div>
+    ${best&&best.g>0?`<div class="ltr"><span>Großspeicher, 2 h laden ab ${hm(best.b.t)}, verkaufen ab ${hm(best.s.t)} Uhr</span><b>≈ ${f(best.g*10)} €/MWh</b><em></em></div>`:`<div class="ltr"><span>Großspeicher heute</span><b>lohnt kaum</b><em>Spanne zu klein</em></div>`}
     ${neg?`<div class="ltr"><span>Stunden mit negativem Preis</span><b>${f(neg,1)} h</b><em></em></div>`:""}
     <p class="ltexp">Je größer die Spanne, desto mehr lohnen sich Speicher, die billig laden und teuer zurückgeben. Große Spannen zeigen auch: Strom ist zeitweise knapp und zeitweise übrig.</p>
-    <p class="ltfoot">Day-Ahead-Börse DE-LU, Viertelstunden. Rechnung vereinfacht, ohne Netzentgelte und Verschleiß.</p>`}
+    <p class="ltfoot">Day-Ahead-Börse DE-LU. Speicher-Rechnung vereinfacht: erst laden, dann verkaufen, 85 % kommen zurück, ohne Netzentgelte und Verschleiß.</p>`}
 
 function staleNote(x){return x&&x.stale?`<p class="ltstale">⚠️ Quelle gerade nicht erreichbar${x.as_of?`, Stand ${new Date(x.as_of*1000).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})} Uhr`:""}. Neuer Versuch läuft automatisch.</p>`:""}
 /* ---------- Kennzahlen oben ---------- */
@@ -623,7 +627,10 @@ function fitInfo(b,k){const st=q("#v-netz .ltstage");if(!st||innerWidth<1100)ret
   if(svg){const over=hh()-room,cur=svg.viewBox.baseVal.height;
     if(Math.abs(over)>=6&&!(over<0&&cur>=300)){FIT_H=Math.max(70,Math.min(300,Math.round(cur-over)));if(Math.abs(FIT_H-cur)>4)b.innerHTML=`<div class="ltfade">${infoHtml(k)}</div>`;FIT_H=0}}
   /* reicht das nicht (kleiner Fernseher), Schrift dieser Ansicht stufenweise etwas kleiner */
-  let fs=parseFloat(getComputedStyle(b).fontSize);const min=fs*.88;while(hh()>room+2&&fs>min){fs-=.5;b.style.fontSize=fs+"px"}}
+  let fs=parseFloat(getComputedStyle(b).fontSize);const min=Math.max(12,fs*.88);while(hh()>room+2&&fs>min){fs-=.5;b.style.fontSize=fs+"px"}
+  /* letzter Schritt auf kleinen Fernsehern: Fußnote kürzen statt Schrift unlesbar klein */
+  if(hh()>room+2)b.querySelectorAll(".ltfoot").forEach(x=>{x.textContent=x.textContent.replace(/^.*?(Quelle:)/,"$1")});
+  if(hh()>room+2)b.querySelectorAll(".ltleg").forEach(x=>{if(hh()>room+2)x.style.display="none"})}
 function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true)},STAGE_MS)}
 function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;

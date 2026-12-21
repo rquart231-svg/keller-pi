@@ -215,7 +215,7 @@ table.t td:first-child,table.t th:first-child{text-align:left}
 .item .more{display:none;padding:0 2px 12px;font-size:13.5px;color:var(--dim)}
 .item.open .more{display:block}
 /* Navigation */
-nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav{position:fixed;left:0;right:0;bottom:0;background:#121a23;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{all:unset;flex:1;max-width:170px;text-align:center;padding:9px 0 8px;font-size:11.5px;color:var(--dim);cursor:pointer}
 nav button .i{display:block;font-size:21px;line-height:1.1;margin-bottom:2px;filter:grayscale(1);opacity:.7}
 nav button.act{color:var(--text);font-weight:650}
@@ -234,7 +234,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .toggle.on{background:var(--green)} .toggle.on::after{left:23px}
 @media (min-width:700px){.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo>.card{margin-bottom:0}.duo{margin-bottom:12px}}
 </style>
-<link rel="stylesheet" href="netz.css?v=8">
+<link rel="stylesheet" href="netz.css?v=9">
 </head>
 <body>
 <main>
@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=1" defer></script>
 <script src="keller.js?v=2" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=15" defer></script>
+<script src="netz.js?v=16" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
