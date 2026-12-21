@@ -835,4 +835,6 @@ window.netzImportHtml=async function(from,to){
     <div class="row2"><span>☢️ davon Kernkraft aus dem Ausland</span><b>${gwh(t.nuclear)} · ${pct(t.nuclear,t.imp)} %</b></div>
     <div class="row2"><span>🏭 davon Kohlestrom aus dem Ausland</span><b>${gwh(t.coal)} · ${pct(t.coal,t.imp)} %</b></div>
     ${top?`<p class="small">Größte Netto-Lieferanten: ${top}.</p>`:""}${d.days_with_data<d.days?`<p class="small">Nur ${d.days_with_data} von ${d.days} Tagen mit Daten.</p>`:""}`};
+// Start direkt auf #netz mit Daten aus dem Browser-Speicher: index.html war schneller als dieses Modul
+if(typeof view!="undefined"&&view=="netz"&&typeof SUM!="undefined"&&SUM)renderNetz();
 })();

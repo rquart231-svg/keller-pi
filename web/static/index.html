@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=1" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=22" defer></script>
+<script src="netz.js?v=23" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1763,7 +1763,7 @@ function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view==
   if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG={id:h.slice(2),per:"day",anchor:new Date()};view="page"}else if(TITLES[h]!=null&&h)view=h;
   const cached=loadCache();if(cached)show(view,false);   // sofort das letzte Bild, dann frische Daten
   const [sc,cf]=await Promise.all([api("schema"),api("config"),refresh()]);SCHEMA=sc;CFG=cf;
-  if(cached){if(view=="home")renderHome();else if(view=="details")renderDetails()}else show(view,false);
+  if(cached)render();else show(view,false);   // render(): auch Seiten aus nachgeladenen Modulen (z. B. Energie/netz.js)
   refreshMarket(true).then(()=>{saveCache();if(view=="home")renderHome()});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh().then(render)});
   setInterval(async()=>{if(document.hidden)return;await refresh();await refreshMarket();saveCache();
