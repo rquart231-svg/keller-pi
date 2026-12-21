@@ -99,6 +99,36 @@ def series_worker(name, src, interval):
         time.sleep(interval)
 
 
+def cleanup_worker(keep_days):
+    """Nachts alte Minutenwerte aus MariaDB loeschen (Nutzerentscheid 21.12.2026: 90 Tage behalten).
+    Alle Werte liegen dauerhaft in VictoriaMetrics; MariaDB-Verlauf nutzt nur /api/history und die Akku-Vollladeregel.
+    Kleine Haeppchen mit Pausen, eigene Verbindung, damit Sammler und Pi nicht ausgebremst werden."""
+    done = None
+    while True:
+        try:
+            now = datetime.now()
+            if 2 <= now.hour < 3 and done != now.date():
+                c = db()
+                total = 0
+                try:
+                    while True:
+                        with c.cursor() as cur:
+                            n = cur.execute("DELETE FROM measurements WHERE ts < NOW() - INTERVAL %s DAY LIMIT 5000",
+                                            (keep_days,))
+                        c.commit()
+                        total += n
+                        if n < 5000:
+                            break
+                        time.sleep(1)
+                finally:
+                    c.close()
+                done = now.date()
+                log.info("Aufraeumen: %s alte Verlaufszeilen geloescht (behalten: %s Tage)", total, keep_days)
+        except Exception as e:
+            log.warning("Aufraeumen: %s", e)
+        time.sleep(300)
+
+
 def main():
     cfg = yaml.safe_load(open("config/sources.yaml"))
     history_every = cfg.get("history_every", 60)
@@ -114,6 +144,9 @@ def main():
     for n in [n for n, src in active.items() if hasattr(src, "series")]:
         threading.Thread(target=series_worker, args=(n, active.pop(n), scfg[n].get("interval", 900)),
                          daemon=True, name=n).start()
+    keep = cfg.get("history_keep_days", 90)
+    if keep:
+        threading.Thread(target=cleanup_worker, args=(int(keep),), daemon=True, name="aufraeumen").start()
     log.info("Aktive Quellen: %s", ", ".join(n for n in scfg if scfg[n].get("enabled")) or "keine")
     health = health_mod.Health()
     if active:   # nur wenn es Takt-Quellen gibt (sonst gaebe es nie einen Herzschlag)

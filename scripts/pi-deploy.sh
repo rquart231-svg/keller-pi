@@ -7,6 +7,7 @@
 set -u
 ZIEL="${1:?Ziel-Commit fehlt}"
 BRANCH="${BRANCH:-claude/project-thread-v9v3tc}"
+DIENSTE="${2:-web}"   # z. B. "web collector"; --no-deps, damit mariadb nicht neu erstellt wird
 cd ~/keller-pi || exit 1
 echo "== Stand vorher: $(git log --oneline -1)"
 git status --short | head -5
@@ -17,7 +18,7 @@ sudo touch /var/lib/keller-watchdog/pause
 trap 'sudo rm -f /var/lib/keller-watchdog/pause' EXIT
 git merge -q --ff-only "$ZIEL" || { echo "ABBRUCH: merge"; exit 3; }
 echo "== Stand nachher: $(git log --oneline -1)"
-docker compose up -d --build web 2>&1 | tail -3
+docker compose up -d --build --no-deps $DIENSTE 2>&1 | tail -3
 sleep 25
 echo "== Messung (zweimal)"
 for run in 1 2; do
@@ -26,6 +27,6 @@ for run in 1 2; do
   done
 done
 echo "== Version: $(curl -s localhost/ | grep -o 'netz.js?v=[0-9]*' | head -1)"
-echo "== Fehler im Log:"; docker compose logs --since 2m web 2>&1 | grep -iE "error|traceback" | tail -10 || true
+echo "== Fehler im Log:"; docker compose logs --since 2m $DIENSTE 2>&1 | grep -iE "error|traceback" | tail -10 || true
 echo "== Last: $(uptime)"
 echo "Rueckweg: git reset --hard <Stand vorher> && docker compose up -d --build web"
