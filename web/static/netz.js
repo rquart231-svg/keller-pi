@@ -52,6 +52,7 @@ const STAGE=[
   {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
   {t:"Süden und Osten",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
   {t:"Brandenburg · Zuhause",z:[14.25,52.4,3.2],hl:["BB","BE"],home:1},
+  {t:"Gedankenexperiment · jetzt ohne Kohle und Gas",z:null,nofos:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["spread","Preis-Spanne heute"],["neg","Negativpreise"],
@@ -650,7 +651,28 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
 /* ---------- Bühne + Infofeld wechseln ---------- */
 function dots(n,i,attr){return `<button class="ltbtn ltnav" ${attr}="${(i-1+n)%n}" aria-label="Vorherige Ansicht">‹</button><span class="ltcnt">${i+1} / ${n}</span><button class="ltbtn ltnav" ${attr}="${(i+1)%n}" aria-label="Nächste Ansicht">›</button>`}
 function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;if(!S.paused){el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
-function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;
+/* ---------- Gedankenexperiment: jetzt ohne Kohle und Gas ----------
+   Grobe Rechnung mit den aktuellen Werten: fehlende fossile Leistung gegen Pumpspeicher, Großbatterien und freie Leitungen
+   ins Ausland. Was übrig bleibt, müsste abgeschaltet werden, reihum nach Bundesländern (Anteile am Stromverbrauch, gerundet). */
+const NF={ntc:29,pump:6.5,shares:{NW:24,BY:15,BW:13,NI:10,HE:7,RP:5,SN:4,BB:3.2,ST:3,SH:2.5,BE:2.6,HH:2.4,TH:2.3,SL:1.6,MV:1.4,HB:1}};
+const NF_ORDER=["NW","BY","BW","NI","HE","SN","RP","BB","ST","SH","BE","HH","TH","SL","MV","HB"];
+function noFossil(){const n=D.mix&&D.mix.now;if(!n)return null;const mw=n.mw||{},gw=k=>(mw[k]||0)/1000;
+  const fos=gw("Gas")+gw("Braunkohle")+gw("Steinkohle"),fl=(D.flows&&D.flows.now&&D.flows.now.flows)||{};let imp=0;for(const k in fl)imp+=fl[k]/1000;
+  const gen=Object.values(mw).reduce((a,b)=>a+b,0)/1000,load=(D.live&&D.live.load?D.live.load/1000:gen+imp);
+  const by=D.stor&&D.stor.years||[],ly=by.length?by[by.length-1]:{},batGwh=ly.gwh||0,pumpGwh=(D.pump&&D.pump.cap_gwh)||40;
+  // Speicher überbrücken nur Stunden: Energie (GWh) geteilt durch die Lücke
+  const hours=fos>.05?(batGwh+pumpGwh*.6)/fos:null,head=Math.max(0,NF.ntc-Math.max(0,imp));
+  // Dauerhafte Lücke (Speicher leer), ohne zusätzlichen Import: reihum abschalten, alle 15 min beginnt die Reihe bei einem anderen Land
+  const shed=[];let sum=0;const st=Math.floor(Date.now()/9e5)%NF_ORDER.length,tot=Object.values(NF.shares).reduce((a,b)=>a+b,0);
+  for(let i=0;i<NF_ORDER.length&&sum<fos-.05;i++){const k=NF_ORDER[(st+i)%NF_ORDER.length];shed.push(k);sum+=load*NF.shares[k]/tot}
+  return{fos,gas:gw("Gas"),bk:gw("Braunkohle"),sk:gw("Steinkohle"),load,imp,hours,head,shed,shedGw:sum,pct:load?Math.min(100,fos/load*100):0}}
+function noFosOverlay(){const r=noFossil();if(!r)return"";if(r.fos<.05)return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><p>Gerade laufen praktisch keine Kohle- und Gaskraftwerke: ohne sie fehlte jetzt nichts.</p></div>`;
+  return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><div class="ltr"><span>Kohle und Gas liefern jetzt</span><b style="color:${K.red}">${f(r.fos,1)} GW</b></div>
+    <div class="ltr"><span>Anteil am Verbrauch</span><b>${f(r.pct,0)} %</b></div>
+    <p>Speicher (Pumpspeicher, Batterien) überbrücken das nur etwa ${f(r.hours,1)} h. Danach rot: ${r.shed.length} Bundesl${r.shed.length==1?"and":"änder"} reihum ohne Strom (wechselt alle 15 min).</p>
+    <p>Freie Leitungen ins Ausland: ${f(r.head,0)} GW. ${r.head>=r.fos?"Das reicht nur, wenn die Nachbarn gleichzeitig so viel übrig hätten; bei Flaute in ganz Europa fraglich.":"Selbst volle Leitungen reichten nicht."}</p>
+    <p class="ltfoot">Grobe Rechnung mit aktuellen Werten, keine Prognose. Geplant ist Ersatz durch neue Gas-/Wasserstoffkraftwerke, Speicher und mehr Leitungen; Kernkraft ist seit 2023 aus. Leitungen ins Ausland ~29 GW (Modo Energy 2025), Länderanteile grob.</p></div>`}
+function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;if(sc.nofos)return noFosOverlay();
   return""}
 function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
@@ -658,7 +680,7 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   const body=q("#ltstb");
   if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d&&window.fitPills)fitPills(body)}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
-    document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
+    const nf=sc.nofos?noFossil():null;document.querySelectorAll("#v-netz .lst").forEach(p=>{p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0));p.classList.toggle("lshed",!!(nf&&nf.shed.indexOf(p.dataset.st)>=0))});const wl=q("#ltwarn");if(wl)wl.style.display=sc.nofos?"none":"";
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
 // Das große Hausbild der Startseite (sceneSVG aus index.html), IDs umbenannt, damit es neben der Startseite nicht kollidiert
@@ -739,6 +761,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
   const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b){const k=JSON.stringify(SUM&&SUM.flow);if(k!=S.h3k&&Date.now()-(S.h3t||0)>30e3){S.h3k=k;S.h3t=Date.now();b.innerHTML=`<div>${homeScene()}</div>`;if(window.fitPills)fitPills(b)}}}
 
+window.netzNF=()=>noFossil();
 window.netzGo=(st,inf)=>{if(st!=null){showStage(st,true);armStage()}if(inf!=null){showInfo(inf);armInfo()}};
 window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.documentElement.classList.add("lt-on");
   if(!D.flows)v.innerHTML=`<div class="lt"><p class="ltmuted" style="padding:30px">Lade Stromnetz-Daten…</p></div>`;
