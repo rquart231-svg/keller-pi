@@ -236,7 +236,8 @@ def _lng():
     rows = r.json().get("data") or []
     pts = []
     for x in rows:
-        so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "lngInventory", "dtmi", "dtrs"))
+        so, inv, dtmi, dtrs = (_num(x.get(k)) for k in ("sendOut", "inventory", "dtmi", "dtrs"))
+        inv = inv if inv is not None else _num(x.get("lngInventory"))
         if inv is not None and dtmi and inv > dtmi * 1.5:       # Einheiten passen nicht zusammen: kein Fuellstand
             inv = None
         if x.get("gasDayStart") and so is not None:
