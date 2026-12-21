@@ -15,6 +15,11 @@ const hourOf=t=>parseInt(HF.format(new Date(t*1000)),10)%24;
 const gw=mw=>f(mw/1000,1)+" GW";
 const gwh=mwh=>!mwh?"–":Math.abs(mwh)>=10000?f(mwh/1000)+" GWh":f(mwh/1000,1)+" GWh";
 const num=mwh=>!mwh?"–":f(mwh/1000,Math.abs(mwh)>=10000?0:1);
+// Mengen nie als GWh zeigen (Nutzer 21.12.): Menge ÷ abgedeckte Stunden = Leistung im Schnitt in GW
+const hrsOf=d=>d&&d.span_h?d.span_h:d&&d.days_with_data?d.days_with_data*24:0;
+const gwA=(mwh,d)=>{const h=hrsOf(d);return !mwh||!h?"–":"Ø "+f(mwh/h/1000,mwh/h<9950?1:0)+" GW"};
+const gwN=(mwh,d)=>{const h=hrsOf(d);return !h?"–":f(mwh/h/1000,1)};
+function loadAvgToday(){const ld=(D.live&&D.live.load_hours)||[],d0=new Date();d0.setHours(0,0,0,0);const a=ld.filter(x=>x[0]>=d0/1000);return a.length?a.reduce((t,x)=>t+x[1],0)/a.length:null}
 const tons=t=>t>=1e6?f(t/1e6,2)+" Mio. t":t>=1e4?f(t/1000)+" Tsd. t":f(t)+" t";
 const pct=(a,b)=>b?Math.round(100*a/b):0;
 const sgn=v=>v>0?"+":v<0?"−":"";
@@ -378,7 +383,7 @@ function progInfo(){const P=D.fc,T=P&&P.today;if(!T||!T.solar)return staleNote(P
   let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Wind heute: Prognose und Messung">${ln(1,`stroke:#9aa6b4;stroke-width:2;stroke-dasharray:6 5`)}${ln(2,`stroke:${K.cyan};stroke-width:2.6`)}`;
   [0,6,12,18].forEach(i=>s+=`<text x="${xx(i).toFixed(1)}" y="${h-4}" class="lax" text-anchor="${i?"middle":"start"}">${i} Uhr</text>`);
   s+=`<text x="${w-2}" y="12" class="lax" text-anchor="end">${f(mx/1100)} GW</text></svg>`;
-  const row=x=>{const d=x.act_gwh-x.fc_gwh,p=x.fc_gwh?100*d/x.fc_gwh:0;return `<div class="ltr"><span>${e(x.name)}</span><b>${f(x.act_gwh,1)} GWh</b><em style="color:${Math.abs(p)>=15?K.yellow:"inherit"}">${sg(p)} % zur Prognose</em></div>`};
+  const row=x=>{const d=x.act_gwh-x.fc_gwh,p=x.fc_gwh?100*d/x.fc_gwh:0;return `<div class="ltr"><span>${e(x.name)}</span><b>${x.h?`Ø ${f(x.act_gwh/x.h,1)} GW`:`${f(x.act_gwh,1)} GWh`}</b><em style="color:${Math.abs(p)>=15?K.yellow:"inherit"}">${sg(p)} % zur Prognose</em></div>`};
   const Y=P.yesterday,yw=Y&&Y.wind_onshore?(Y.wind_onshore.act_gwh+Y.wind_offshore.act_gwh)/(Y.wind_onshore.fc_gwh+Y.wind_offshore.fc_gwh||1)*100-100:null;
   return `<div class="ltleg"><span><i class="ltdash"></i>Wind: Prognose vom Vortag</span><span><i style="background:${K.cyan}"></i>Wind: gemessen</span></div>${s}
     ${["wind_onshore","wind_offshore","solar","load"].map(k=>row(T[k])).join("")}
@@ -507,9 +512,9 @@ function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),now=new Date();
     <div class="ltclock"><span id="ltdate">${now.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</span><b id="ltclock">${now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</b></div></div>`}
 
 function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
-  if(t&&t.imp)out.push(`${dw()} ${gwh(t.nuclear)} Kernkraft-Strom aus dem Ausland (${pct(t.nuclear,t.imp)} % des Imports)`);
-  if(t&&t.coal)out.push(`${dw()} ${gwh(t.coal)} Kohlestrom aus dem Ausland importiert`);
-  if(d&&d.countries){const top=d.countries.filter(r=>r.net>0).sort((a,b)=>b.net-a.net)[0];if(top)out.push(`Größter Lieferant ${dw().toLowerCase()}: ${NAME[top.cc]} mit ${gwh(top.net)}`)}
+  if(t&&t.imp)out.push(`${dw()} ${gwA(t.nuclear,d)} Kernkraft-Strom aus dem Ausland (${pct(t.nuclear,t.imp)} % des Imports)`);
+  if(t&&t.coal)out.push(`${dw()} ${gwA(t.coal,d)} Kohlestrom aus dem Ausland importiert`);
+  if(d&&d.countries){const top=d.countries.filter(r=>r.net>0).sort((a,b)=>b.net-a.net)[0];if(top)out.push(`Größter Lieferant ${dw().toLowerCase()}: ${NAME[top.cc]} mit ${gwA(top.net,d)}`)}
   const hrs=hourly(D.price&&D.price.slots),b=hrs.length>=3&&cheapest(hrs,3);if(b)out.push(`Günstigste 3 Stunden heute: ${hm(b.t)}–${hm(b.t+3*3600)} Uhr, Ø ${f(b.v,1)} ct/kWh`);
   if(n)out.push(`Wind ${gw(n.mw.Wind||0)} · Solar ${gw(n.mw.Solar||0)} · Gas ${gw(n.mw.Gas||0)} · Kohle ${gw((n.mw.Braunkohle||0)+(n.mw.Steinkohle||0))}`);
   const L=D.lows&&D.lows.runs&&D.lows.runs[0];if(L)out.push(`Längste Dunkelflaute seit 2015: ${L.days} Tage ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")}`);
@@ -538,7 +543,7 @@ function spark(v,now){const w=120,h=40,mn=Math.min(...v),mx=Math.max(...v),r=mx-
 function todayStrip(){const m=D.mix,p=D.price;if(!m||!m.hours||!m.hours.length||m.fallback)return"";
   let gen=0,co2=0,val=0,vh=0;const sp={};hourly(p&&p.slots).forEach(x=>sp[x.t]=x.v);
   for(const h of m.hours){const g=Object.values(h.mw).reduce((a,b)=>a+b,0);gen+=g;co2+=g*h.co2;if(sp[h.t]!=null){val+=g*sp[h.t]*10;vh+=g}}
-  return `<div class="ltp ltstrip"><span class="lttag">Heute seit 00:00</span><span><b>${f(gen/1000)}</b> GWh Erzeugung</span><span><b>${f(val/1e6,1)}</b> Mio. € Börsenwert</span><span><b>${tons(co2/1000)}</b> CO₂</span><span>Ø <b>${f(vh?val/vh/10:null,1)}</b> ct/kWh</span></div>`}
+  return `<div class="ltp ltstrip"><span class="lttag">Heute seit 00:00</span><span>Ø <b>${f(m.hours.length?gen/m.hours.length/1000:null,1)}</b> GW Erzeugung</span><span><b>${f(val/1e6,1)}</b> Mio. € Börsenwert</span><span><b>${tons(co2/1000)}</b> CO₂</span><span>Ø <b>${f(vh?val/vh/10:null,1)}</b> ct/kWh</span></div>`}
 
 function genBar(){const n=D.mix&&D.mix.now;if(!n)return"";const tot=Object.values(n.mw).reduce((a,b)=>a+b,0)||1;
   const grp=[["Wind + Solar",["Wind","Solar"],K.green],["Biomasse, Wasser",["Biomasse","Wasser","Pumpspeicher"],"#7ccf5a"],["Fossil & Sonstige",["Gas","Braunkohle","Steinkohle","Sonstige","Kernkraft"],K.gas]];
@@ -661,9 +666,10 @@ function faktInfo(){const F=D.fakt&&D.fakt.items;if(!F)return`<p class="ltmuted"
 function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={fakt:faktInfo,unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
-    const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
+    const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwA(v,d)}</b><em>${pct(v,tot)} %</em></div>`,la=d.fallback?null:loadAvgToday(),ia=hrsOf(d)?t.imp/hrsOf(d):0;
     return `<div class="ltbar">${bar}</div>${row("☢️","Kernkraft",t.nuclear)}${row("🏭","Kohle",t.coal)}${row("🔥","Gas",t.gas)}${row("🌬️","Wind + Solar",t.ws)}
-      <div class="ltr ltsum"><span>Import gesamt</span><b>${gwh(t.imp)}</b><em>${tons(t.co2_t)} CO₂</em></div>`}
+      <div class="ltr ltsum"><span>Import gesamt</span><b>${gwA(t.imp,d)}</b><em>${la?f(100*ia/la)+" % des Verbrauchs":tons(t.co2_t)+" CO₂"}</em></div>
+      <p class="ltfoot">Leistung im Schnitt seit Mitternacht (${f(hrsOf(d),0)} h mit Daten)${la?`, Verbrauch Ø ${f(la/1000,1)} GW`:""}. CO₂ des Imports: ${tons(t.co2_t)}.</p>`}
   if(k=="nb"){const fl=d&&d.now&&d.now.flows||{},ks=Object.keys(fl).filter(x=>NAME[x]).sort((a,b)=>fl[b]-fl[a]),mx=Math.max(500,...ks.map(x=>Math.abs(fl[x])));
     return `<div class="ltnb">${ks.map(x=>{const v=fl[x],w=50*Math.abs(v)/mx,r=d.countries.find(c=>c.cc==x);
       return `<div class="ltnbr"><span>${FLAG[x]} ${NAME[x]}</span><div class="ltnbt"><i style="${v>0?`left:50%;width:${w}%;background:${cc(topCat(r))}`:`right:50%;width:${w}%;background:${K.exp}`}"></i></div><b>${sgn(v)}${f(Math.abs(v)/1000,1)}</b></div>`}).join("")}
@@ -704,7 +710,7 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
     const r2=D.lows.runs.slice(1,4);
     return `<div class="ltlow"><b>${L.days} Tage</b><span>${new Date(L.from+"T12:00").toLocaleDateString("de-DE")} bis ${new Date(L.to+"T12:00").toLocaleDateString("de-DE")}</span>
       <em>Wind + Solar lieferten im Schnitt nur ${f(L.avg,1)} % ihrer installierten Leistung</em></div>
-      <div class="ltr"><span>🏭 Fossil erzeugt</span><b>${f(L.fossil_gwh)} GWh</b><em>${tons(L.co2_sum_t)} CO₂</em></div>
+      <div class="ltr"><span>🏭 Kohle und Gas liefen</span><b>Ø ${f(L.fossil_gwh/L.days/24,1)} GW</b><em>${tons(L.co2_sum_t)} CO₂</em></div>
       ${r2.map(x=>`<div class="ltr"><span>${new Date(x.from+"T12:00").toLocaleDateString("de-DE",{month:"short",year:"numeric"})}</span><b>${x.days} Tage</b><em>Ø ${f(x.avg,1)} %</em></div>`).join("")}`}
   return""}
 
@@ -783,7 +789,7 @@ function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclic
 function countryCard(k){const r=D.flows&&D.flows.countries.find(x=>x.cc==k),o=r&&r.own||{},v=D.flows.now&&D.flows.now.flows[k];if(!r)return"";
   return `<div class="ltov"><div class="ltovh"><b>${FLAG[k]} ${NAME[k]}</b><button class="ltbtn" data-ovx aria-label="Schließen">✕</button></div>
     <div class="ltr"><span>Jetzt</span><b>${v==null?"–":v>0?`liefert ${f(v/1000,1)} GW`:`bekommt ${f(-v/1000,1)} GW`}</b><em>&nbsp;</em></div>
-    <div class="ltr"><span>Heute</span><b>${r.imp?"Import "+gwh(r.imp):"Export "+gwh(r.exp)}</b><em>&nbsp;</em></div>
+    <div class="ltr"><span>Heute</span><b>${r.imp?"Import "+gwA(r.imp,D.flows):"Export "+gwA(r.exp,D.flows)}</b><em>&nbsp;</em></div>
     <div class="ltr"><span>Größte Quelle</span><b>${e(o.top||"–")}</b><em></em></div>
     <div class="ltr"><span>☢️ Kernkraft</span><b>${f(o.nuclear)} %</b><em></em></div><div class="ltr"><span>🏭 Kohle</span><b>${f(o.coal)} %</b><em></em></div>
     <div class="ltr"><span>🌬️ Wind + Solar</span><b>${f(o.ws)} %</b><em></em></div><div class="ltr"><span>CO₂ je kWh</span><b>${f(o.g_kwh)} g</b><em></em></div></div>`}
@@ -801,12 +807,12 @@ function perHtml(){const d=N.data;if(!d)return"";const t=d.total,none=!d.days_wi
   const rows=d.countries.filter(x=>x.imp||x.exp).sort((a,b)=>b.net-a.net);
   return `<div class="ltper"><div class="lth"><h3>Import und Export im Zeitraum</h3><div class="ltchips">${PERS.map(([k,l])=>`<button class="ltbtn${k==N.per?" on":""}" data-np="${k}">${l}</button>`).join("")}</div></div>
    ${none?`<p class="ltmuted">Für diesen Zeitraum sind noch keine Grenzflüsse gespeichert.</p>`:`
-   <div class="ltpk"><div><small>Import</small><b>${gwh(t.imp)}</b></div><div><small>Export</small><b>${gwh(t.exp)}</b></div>
-     <div><small>Saldo</small><b style="color:${t.net>0?"#c4b5fd":K.green}">${sgn(t.net)}${gwh(Math.abs(t.net))}</b></div>
-     <div><small>☢️ Kernkraft-Import</small><b>${gwh(t.nuclear)}</b></div><div><small>🏭 Kohle-Import</small><b>${gwh(t.coal)}</b></div><div><small>CO₂ des Imports</small><b>${tons(t.co2_t)}</b></div></div>
-   <div class="lttw"><table class="lttab"><thead><tr><th>Land</th><th>Import</th><th>Export</th><th>Kern</th><th>Kohle</th><th>g CO₂/kWh</th></tr></thead><tbody>
-   ${rows.map(x=>`<tr><td>${FLAG[x.cc]} ${NAME[x.cc]}</td><td>${num(x.imp)}</td><td>${num(x.exp)}</td><td>${x.imp?pct(x.nuclear,x.imp)+" %":"–"}</td><td>${x.imp?pct(x.coal,x.imp)+" %":"–"}</td><td>${f(x.own&&x.own.g_kwh)}</td></tr>`).join("")}
-   </tbody></table></div><p class="ltfoot">Mengen in GWh. Kern/Kohle = Anteil am Strom, den wir aus dem Land bekommen haben.${d.days_with_data<d.days?` Nur ${d.days_with_data} von ${d.days} Tagen mit Daten.`:""}</p>`}</div>`}
+   <div class="ltpk"><div><small>Import</small><b>${gwA(t.imp,d)}</b></div><div><small>Export</small><b>${gwA(t.exp,d)}</b></div>
+     <div><small>Saldo</small><b style="color:${t.net>0?"#c4b5fd":K.green}">${sgn(t.net)}${gwA(Math.abs(t.net),d).replace("Ø ","")}</b></div>
+     <div><small>☢️ Kernkraft-Import</small><b>${gwA(t.nuclear,d)}</b></div><div><small>🏭 Kohle-Import</small><b>${gwA(t.coal,d)}</b></div><div><small>CO₂ des Imports</small><b>${tons(t.co2_t)}</b></div></div>
+   <div class="lttw"><table class="lttab"><thead><tr><th>Land</th><th>Import Ø GW</th><th>Export Ø GW</th><th>Kern</th><th>Kohle</th><th>g CO₂/kWh</th></tr></thead><tbody>
+   ${rows.map(x=>`<tr><td>${FLAG[x.cc]} ${NAME[x.cc]}</td><td>${x.imp?gwN(x.imp,d):"–"}</td><td>${x.exp?gwN(x.exp,d):"–"}</td><td>${x.imp?pct(x.nuclear,x.imp)+" %":"–"}</td><td>${x.imp?pct(x.coal,x.imp)+" %":"–"}</td><td>${f(x.own&&x.own.g_kwh)}</td></tr>`).join("")}
+   </tbody></table></div><p class="ltfoot">Import/Export als Leistung im Schnitt in GW (Menge ÷ ${f(hrsOf(d),0)} h mit Daten). Kern/Kohle = Anteil am Strom, den wir aus dem Land bekommen haben.${d.days_with_data<d.days?` Nur ${d.days_with_data} von ${d.days} Tagen mit Daten.`:""}</p>`}</div>`}
 function bindPer(){document.querySelectorAll("#v-netz [data-np]").forEach(b=>b.onclick=async()=>{N.per=b.dataset.np;N.key=null;try{await loadPer()}catch(err){}
   const box=q("#ltperbox");if(box){box.innerHTML=perHtml();bindPer()}})}
 
@@ -898,11 +904,11 @@ document.addEventListener("click",ev=>{if(HUM.on||!humPref()||ev.target.closest(
 window.netzImportHtml=async function(from,to){
   const d=await api(`grid/flows?start=${from}&end=${to}`),t=d.total;
   if(!d.days_with_data)return `<p class="muted">Für diesen Zeitraum sind noch keine Grenzflüsse geladen.</p>`;
-  const top=d.countries.filter(x=>x.net>0).slice(0,4).map(x=>`${FLAG[x.cc]||""} ${e(x.name)} ${gwh(x.net)}`).join(", ");
-  return `<div class="row2"><span>Importiert / exportiert</span><b>${gwh(t.imp)} / ${gwh(t.exp)}</b></div>
-    <div class="row2"><span><b>Saldo</b></span><b style="color:${t.net>0?"var(--red)":"var(--green)"}">${t.net>0?"Netto-Import ":"Netto-Export "}${gwh(Math.abs(t.net))}</b></div>
-    <div class="row2"><span>☢️ davon Kernkraft aus dem Ausland</span><b>${gwh(t.nuclear)} · ${pct(t.nuclear,t.imp)} %</b></div>
-    <div class="row2"><span>🏭 davon Kohlestrom aus dem Ausland</span><b>${gwh(t.coal)} · ${pct(t.coal,t.imp)} %</b></div>
+  const top=d.countries.filter(x=>x.net>0).slice(0,4).map(x=>`${FLAG[x.cc]||""} ${e(x.name)} ${gwA(x.net,d)}`).join(", ");
+  return `<div class="row2"><span>Importiert / exportiert</span><b>${gwA(t.imp,d)} / ${gwA(t.exp,d)}</b></div>
+    <div class="row2"><span><b>Saldo</b></span><b style="color:${t.net>0?"var(--red)":"var(--green)"}">${t.net>0?"Netto-Import ":"Netto-Export "}${gwA(Math.abs(t.net),d)}</b></div>
+    <div class="row2"><span>☢️ davon Kernkraft aus dem Ausland</span><b>${gwA(t.nuclear,d)} · ${pct(t.nuclear,t.imp)} %</b></div>
+    <div class="row2"><span>🏭 davon Kohlestrom aus dem Ausland</span><b>${gwA(t.coal,d)} · ${pct(t.coal,t.imp)} %</b></div>
     ${top?`<p class="small">Größte Netto-Lieferanten: ${top}.</p>`:""}${d.days_with_data<d.days?`<p class="small">Nur ${d.days_with_data} von ${d.days} Tagen mit Daten.</p>`:""}`};
 // Start direkt auf #netz mit Daten aus dem Browser-Speicher: index.html war schneller als dieses Modul
 if(typeof view!="undefined"&&view=="netz"&&typeof SUM!="undefined"&&SUM)renderNetz();
