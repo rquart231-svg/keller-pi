@@ -252,3 +252,6 @@ html.lt-on header h1{color:#e9eef4}
 .ltu.ltde span{font-weight:800;color:#fff}
 @media (min-width:1100px) and (max-height:950px){.ltbuild{margin:2px 0 5px}.ltbt{height:9px;margin:2px 0}}
 @media (max-width:599px){#ltovw{position:static;width:auto;margin-top:6px}#ltovw .ltovs b{white-space:nowrap}}
+.lterm{fill:none;stroke:#f6c344;stroke-opacity:.55;stroke-width:1.4;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+.lwarn{pointer-events:none;vector-effect:non-scaling-stroke}
+#ltnight{pointer-events:none}

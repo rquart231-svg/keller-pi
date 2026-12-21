@@ -55,7 +55,7 @@ const STAGE=[
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["spread","Preis-Spanne heute"],["neg","Negativpreise"],
   ["rek","Deine Rekorde"],["t24","Die letzten 24 Stunden"],["jump","Sprung zur vollen Stunde"],["fq","Netzqualität heute"],["gas","Gasspeicher"],["lng","LNG-Terminals"],["stor","Batteriespeicher"],["pump","Pumpspeicher"],
-  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["ausbau","Ausbau gegen Ziel 2030"],["eu","CO₂ im Ländervergleich"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
+  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["ausbau","Ausbau gegen Ziel 2030"],["eu","CO₂ im Ländervergleich"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["unw","Wetterwarnungen · Tag und Nacht"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={xT:0,fc:null,lng:null,jump:null,ev:null,pump:null,stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
@@ -70,11 +70,40 @@ function vbFor(sc){if(!sc||!sc.z){const pad=30;return fit(-pad,-pad,W()+pad,H()+
   return fit(x0,y0,x1,y1)}
 function topCat(r){return r&&r.own&&r.own.top}
 
+/* ---------- Tag und Nacht, Wetterwarnungen ---------- */
+// Sonnenstand (Näherung nach NOAA/Astronomical Almanac, Genauigkeit ~0,1°): Deklination, Rektaszension, Sternzeit
+function sunAt(ms){const R=Math.PI/180,d=(ms-946728e6)/864e5,g=(357.529+.98560028*d)*R,qq=280.459+.98564736*d,
+  L=(qq+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,ep=(23.439-3.6e-7*d)*R,ra=Math.atan2(Math.cos(ep)*Math.sin(L),Math.cos(L))/R,
+  dec=Math.asin(Math.sin(ep)*Math.sin(L))/R,gm=(18.697374558+24.06570982441908*d)%24;return{dec,c:ra-gm*15}}
+function sunElev(lon,lat,ms){const R=Math.PI/180,s=sunAt(ms),H=(lon-s.c)*R;
+  return Math.asin(Math.sin(lat*R)*Math.sin(s.dec*R)+Math.cos(lat*R)*Math.cos(s.dec*R)*Math.cos(H))/R}
+// Halbe Taglänge (Stundenwinkel in Grad) für Breite lat und Sonnenhöhe h0
+function halfDay(lat,h0,dec){const R=Math.PI/180,x=(Math.sin(h0*R)-Math.sin(lat*R)*Math.sin(dec*R))/(Math.cos(lat*R)*Math.cos(dec*R));return x>=1?0:x<=-1?180:Math.acos(x)/R}
+// Nachtschatten: je Stufe (Sonnenuntergang, bürgerliche, nautische Dämmerung) ein Polygon östlich bzw. westlich der Grenze
+const NOP=[.34,.2,.16];
+function nightSvg(ms){ms=ms||Date.now();const s=sunAt(ms),L0=-8,L1=30,B0=40,B1=64;let c=s.c;while(c<-170)c+=360;while(c>=190)c-=360;
+  const cl=v=>Math.max(L0,Math.min(L1,v)),lats=[];for(let la=B1;la>=B0-1e-9;la-=.5)lats.push(la);
+  let out="",line="";[-.833,-6,-12].forEach((h0,i)=>{const ev=[],mo=[];lats.forEach(la=>{const H0=halfDay(la,h0,s.dec);ev.push([cl(c+H0),la]);mo.push([cl(c-H0),la])});
+    const P=pts=>pts.map(p=>`${X(p[0])},${Y(p[1])}`).join(" ");
+    out+=`<polygon points="${P(ev)} ${X(L1)},${Y(B0)} ${X(L1)},${Y(B1)}" fill="#000" fill-opacity="${NOP[i]}"/><polygon points="${P(mo)} ${X(L0)},${Y(B0)} ${X(L0)},${Y(B1)}" fill="#000" fill-opacity="${NOP[i]}"/>`;
+    if(!i){const seg=pts=>pts.filter(p=>p[0]>L0&&p[0]<L1);[ev,mo].forEach(a=>{const b=seg(a);if(b.length>1)line+=`<polyline points="${P(b)}" class="lterm"/>`})}});
+  return out+line}
+const WCOL={2:"#f6c344",3:"#ff8c42",4:"#ff6159",5:"#c26bff"},WNAME={2:"Wetterwarnung",3:"markantes Wetter",4:"Unwetter",5:"extremes Unwetter"};
+function warnSvg(){const W=D.warn,G=window.NETZGEO;if(!W||!W.states||!G)return"";let s="";
+  for(const k in W.states){const lv=W.states[k];if(lv>=2&&G.states[k])s+=`<path d="${G.states[k].d}" fill="${WCOL[lv]}" fill-opacity="${lv>=4?.42:.28}" stroke="${WCOL[lv]}" stroke-width="1.4" stroke-opacity=".9" class="lwarn"/>`}
+  return s}
+function mapLayers(){const n=q("#ltnight"),w=q("#ltwarn");if(n)n.innerHTML=nightSvg();if(w)w.innerHTML=warnSvg();const l=q("#v-netz .ltmwl"),c=D.warn&&D.warn.states?Object.keys(D.warn.states).length:0;if(l)l.textContent=c?` · Land gefärbt = Wetterwarnung`:""}
+function sunTimes(lon,lat,ms){const d0=new Date(ms);d0.setHours(12,0,0,0);const s=sunAt(+d0),H0=halfDay(lat,-.833,s.dec);
+  // Sonnenhöchststand: Stundenwinkel 0 → Zeitpunkt, an dem c = lon
+  let dc=lon-s.c;while(dc>180)dc-=360;while(dc<-180)dc+=360;const noon=+d0-dc/15*36e5/1.0027379;
+  return{up:H0>0&&H0<180?(noon-H0/15*36e5)/1e3:null,down:H0>0&&H0<180?(noon+H0/15*36e5)/1e3:null,noon:noon/1e3}}
 function mapSvg(){const d=D.flows,G=window.NETZGEO;if(!d)return"";const fl=(d.now&&d.now.flows)||{},rows={};d.countries.forEach(r=>rows[r.cc]=r);
   const mx=Math.max(500,...Object.values(fl).map(Math.abs));
   let s=`<svg class="ltmap" viewBox="0 0 ${W()} ${H()}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Karte Deutschland mit Stromflüssen zu den Nachbarländern"><rect x="-2000" y="-2000" width="6000" height="6000" fill="#0b1219"/>`;
   if(G){for(const k in G.countries)s+=`<path d="${G.countries[k]}" class="lcty"/>`;
-    for(const k in G.states)s+=`<path d="${G.states[k].d}" class="lst" data-st="${k}"/>`}
+    for(const k in G.states)s+=`<path d="${G.states[k].d}" class="lst" data-st="${k}"/>`;
+    s+=`<g id="ltwarn">${warnSvg()}</g>`}
+  s+=`<g id="ltnight">${nightSvg()}</g>`;
   for(const k in CAP){const c=CAP[k];if(c[3]&&!CITY[k])s+=`<g transform="translate(${X(c[3])} ${Y(c[4])})"><g class="lmk"><text class="lstn">${ABBR[k]||k}</text></g></g>`}
   for(const k in CAP){const c=CAP[k],l=LBL[k]||[1,-7];
     s+=`<g transform="translate(${X(c[1])} ${Y(c[2])})"><g class="lmk"><circle r="${CITY[k]?4.2:3.2}" class="lcap${CITY[k]?" lcs":""}"/><text x="${l[0]>0?6:-6}" y="${l[1]}" class="lcapn${k=="BE"?" lcb":""}" text-anchor="${l[0]>0?"start":"end"}">${c[0]}</text></g></g>`}
@@ -551,7 +580,21 @@ function sineStart(){if(!SIN.raf&&!matchMedia("(prefers-reduced-motion: reduce)"
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
+function wd(t){const d=new Date(t*1e3),n=new Date();if(d.toDateString()==n.toDateString())return"";const m=new Date(+n+864e5);return d.toDateString()==m.toDateString()?"morgen ":d.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})+" "}
+function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now),el=sunElev(HOME[0],HOME[1],now);
+  const sun=`<div class="ltr"><span>Sonne bei dir</span><b>${el>-.833?"☀️ Tag":"🌙 Nacht"}</b><em>${st.up?`auf ${hm(st.up)} · unter ${hm(st.down)} Uhr`:"–"}</em></div>
+    <div class="ltr"><span>Tageslänge</span><b>${st.up?f((st.down-st.up)/3600,1)+" h":"–"}</b><em>Sonnenhöhe jetzt ${f(el,0)}°</em></div>`;
+  if(!W||W.error)return sun+`<p class="ltmuted">Warnungen des Wetterdienstes gerade nicht abrufbar.</p>`;
+  const lab=x=>`<b style="color:${WCOL[x.level]}">${e(WNAME[x.level]||"")}</b>`,tt=x=>x.active?(x.end?`bis ${wd(x.end)}${hm(x.end)} Uhr`:"bis auf Weiteres"):`ab ${wd(x.start)}${hm(x.start)} Uhr`;
+  const h=W.home||[],nst=Object.keys(W.states||{}).length;
+  let s=`<div class="ltwx"><b style="color:${h.length?WCOL[h[0].level]:K.green}">${h.length?e(h[0].event):"Keine Warnung"}</b><span>${h.length?`${e(h[0].region||"")} · ${tt(h[0])}`:`für ${e(W.home_region)} (dein Landkreis), aktuell und in den nächsten 12 Stunden`}</span></div>`+sun;
+  const it=(W.items||[]).slice(0,4);
+  s+=it.length?it.map(x=>`<div class="ltr ltu"><span>${e(x.event)}</span>${lab(x)}<em>${x.regions} Kreis${x.regions>1?"e":""} · ${e(x.states.join(", "))} · ${tt(x)}</em></div>`).join("")
+    :`<p class="ltmuted">Deutschlandweit gerade keine Warnung ab Stufe Gelb.</p>`;
+  s+=`<p class="ltexp">Auf der Karte sind Bundesländer mit gültiger Warnung eingefärbt (Gelb, Orange, Rot, Violett), der Schatten zeigt, wo die Sonne gerade untergegangen ist. Sturm bringt viel Windstrom, Schnee auf den Modulen nimmt Solarstrom weg.</p>
+    <p class="ltfoot">Quelle: Deutscher Wetterdienst, amtliche Warnungen je Landkreis${W.stale?" (älterer Stand)":""}, ${nst} Bundesl${nst==1?"and":"änder"} betroffen. Sonnenstand berechnet.</p>`;
+  return s}
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -611,9 +654,9 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
   if(sc.sankey||sc.house||sc.day||sc.facts){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
-  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + = Import nach Deutschland · Kreisfarbe = größte Quelle</div>`;setVB(vbFor(null));bindMap()}
+  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + = Import · Kreisfarbe = größte Quelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
-    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
+    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
 function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
@@ -677,6 +720,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
   if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
   if(Date.now()-D.xT>3600e3){D.xT=Date.now();const bad=x=>{if(!x||x.stale||x.error)D.xT=Date.now()-3000e3;return x};tasks.push(api("grid/forecast").then(x=>D.fc=bad(x)).catch(()=>bad()),api("grid/lng").then(x=>D.lng=bad(x)).catch(()=>bad()))}
+  if(Date.now()-(D.wT||0)>10*60e3){D.wT=Date.now();tasks.push(api("grid/warn").then(x=>{if(x&&!x.error)D.warn=x;else D.wT=Date.now()-8*60e3}).catch(()=>{D.wT=Date.now()-8*60e3}))}
   tasks.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);tasks.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
   tasks.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
   if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));

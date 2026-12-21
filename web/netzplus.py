@@ -331,3 +331,77 @@ def freqstats():
            "mean": round(_mean([x for _, x in v]), 4)}
     _FQ.update(t=time.time(), res=res)
     return res
+
+
+# --------------------------------------------------------------------------- 5 DWD-Wetterwarnungen
+DWD_WARN = "https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json"
+HOME_REGION = os.environ.get("HOME_WARN_REGION", "Barnim")
+# DWD-Warnstufen im JSON: 1 Vorabinformation, 2 Wetterwarnung (gelb), 3 markant (orange), 4 Unwetter (rot), 5 extrem (violett)
+_WARN = {"t": 0, "res": None, "ttl": 600}
+
+
+@router.get("/warn")
+def warn():
+    return _warn()
+
+
+def _lvl(w):
+    lv = int(w.get("level") or 0)
+    h = (w.get("headline") or "").upper()
+    if "EXTREM" in h:
+        lv = max(lv, 5)
+    elif "UNWETTER" in h and "VORAB" not in h:
+        lv = max(lv, 4)
+    return min(lv, 5)
+
+
+@guarded("Wetterwarnungen (DWD)", _WARN)
+def _warn():
+    """Amtliche Warnungen des Deutschen Wetterdienstes je Landkreis: hoechste Stufe je Bundesland (jetzt gueltig),
+    die wichtigsten Warnungen und der eigene Landkreis. Abruf hoechstens alle 10 min."""
+    if _WARN["res"] and time.time() - _WARN["t"] < _WARN["ttl"]:
+        return _WARN["res"]
+    if time.time() - _WARN.get("fail_t", 0) < 300:
+        raise RuntimeError("Pause nach Fehler")
+    _WARN["fail_t"] = time.time()
+    r = requests.get(DWD_WARN, timeout=30)
+    r.raise_for_status()
+    txt = r.text.strip()
+    j = json.loads(txt[txt.index("(") + 1:txt.rindex(")")] if not txt.startswith("{") else txt)
+    now_ms = time.time() * 1000
+    states, home, items, seen = {}, [], {}, 0
+    for cell in (j.get("warnings") or {}).values():
+        for w in cell:
+            seen += 1
+            st, lv = w.get("stateShort"), _lvl(w)
+            if not st or lv < 2:
+                continue
+            start, end = w.get("start") or 0, w.get("end")
+            active = start <= now_ms and (end is None or end > now_ms)
+            soon = not active and start <= now_ms + 12 * 3600e3 and (end is None or end > now_ms)
+            if not (active or soon):
+                continue
+            if active:
+                states[st] = max(states.get(st, 0), lv)
+            ev = (w.get("event") or "").title()
+            it = items.setdefault((ev, lv), {"event": ev, "level": lv, "states": set(), "regions": 0, "active": False,
+                                             "start": start, "end": end})
+            it["states"].add(st)
+            it["regions"] += 1
+            it["active"] = it["active"] or active
+            it["start"] = min(it["start"], start)
+            it["end"] = None if (end is None or it["end"] is None) else max(it["end"], end)
+            if HOME_REGION.lower() in (w.get("regionName") or "").lower():
+                home.append({"event": ev, "level": lv, "headline": w.get("headline"), "start": int(start / 1000),
+                             "end": int(end / 1000) if end else None, "active": active,
+                             "region": w.get("regionName")})
+    lst = sorted(items.values(), key=lambda x: (-x["active"], -x["level"], -x["regions"]))[:8]
+    for x in lst:
+        x["states"] = sorted(x["states"])
+        x["start"] = int(x["start"] / 1000)
+        x["end"] = int(x["end"] / 1000) if x["end"] else None
+    home.sort(key=lambda x: (-x["active"], -x["level"], x["start"]))
+    res = {"time": int((j.get("time") or now_ms) / 1000), "states": states, "items": lst, "home": home[:4],
+           "home_region": HOME_REGION, "cells": seen, "source": "Deutscher Wetterdienst (DWD), amtliche Warnungen"}
+    _WARN.update(t=time.time(), res=res, fail_t=0)
+    return res
