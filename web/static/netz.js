@@ -52,6 +52,7 @@ const STAGE=[
   {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
   {t:"Süden und Osten",z:[13.0,49.4,6.9],nb:["ch","at","cz","pl"],hl:["BY","BW","SN"]},
   {t:"Brandenburg · Zuhause",z:[14.25,52.4,3.2],hl:["BB","BE"],home:1},
+  {t:"Was wäre wenn … · Rechnung mit den Werten von jetzt",wwi:1},
   {t:"Gedankenexperiment · jetzt ohne Kohle und Gas",z:null,nofos:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
@@ -598,13 +599,51 @@ function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now
   s+=`<p class="ltexp">Auf der Karte sind Bundesländer mit gültiger Warnung eingefärbt (Gelb, Orange, Rot, Violett), der Schatten zeigt, wo gerade Nacht oder Dämmerung ist (je dunkler, desto tiefer die Sonne). Starker Wind bringt viel Windstrom, bei Orkan schalten Anlagen zum Schutz ab; Schnee auf den Modulen nimmt Solarstrom weg.</p>
     <p class="ltfoot">Quelle: Deutscher Wetterdienst, amtliche Warnungen je Landkreis${W.stale?" (älterer Stand)":""}, ${nst} Bundesl${nst==1?"and":"änder"} betroffen. Sonnenstand berechnet.</p>`;
   return s}
+/* Reicht einfach mehr Wind und Solar? Wie oft müsste man die heutigen Anlagen vervielfachen, um den Verbrauch zu decken:
+   jetzt (ohne Speicher), im Tagesmittel (perfekter Tagesspeicher) und in der schwächsten Dunkelflaute. Ziele: EEG 2023 / WindSeeG. */
+const ZIEL={y2040:{Solar:400,Wind:200}};   // EEG 2023: PV 400 GW, Wind an Land 160 GW (2040); WindSeeG: Wind auf See 40 GW (2035)
+function mehrInfo(){const m=D.mix,n=m&&m.now,cap=D.cap&&D.cap.mw;if(!n||!cap||!cap.Wind||!cap.Solar)return`<p class="ltmuted">Daten zu Erzeugung oder Anlagen fehlen gerade.</p>`;
+  const mw=n.mw,W=mw.Wind||0,S=mw.Solar||0,reg=(mw.Biomasse||0)+(mw.Wasser||0),load=(D.live&&D.live.load)||Object.values(mw).reduce((a,b)=>a+b,0);
+  const need=Math.max(0,load-reg),kNow=W+S>50?need/(W+S):Infinity,inst=(cap.Wind+cap.Solar)/1000;
+  // Tagesmittel aus den Stunden von heute: Bedarf ≈ Erzeugung der Stunde (ohne Austausch)
+  const H=(m.hours||[]).filter(h=>h.mw);let needD=0,wsD=0;H.forEach(h=>{const g=Object.values(h.mw).reduce((a,b)=>a+b,0);needD+=Math.max(0,g-(h.mw.Biomasse||0)-(h.mw.Wasser||0));wsD+=(h.mw.Wind||0)+(h.mw.Solar||0)});
+  const kDay=wsD>0?needD/wsD:null;
+  // Speicher, den der Tagesmittel-Ausbau bräuchte: größte aufgelaufene Lücke über den Tag (GWh)
+  let acc=0,lo=0,hi=0;if(kDay)H.forEach(h=>{const g=Object.values(h.mw).reduce((a,b)=>a+b,0),nd=Math.max(0,g-(h.mw.Biomasse||0)-(h.mw.Wasser||0));acc+=((h.mw.Wind||0)+(h.mw.Solar||0))*kDay-nd;lo=Math.min(lo,acc);hi=Math.max(hi,acc)});
+  const stoGwh=(hi-lo)/1000,L=D.lows&&D.lows.runs&&D.lows.runs[0],cfNow=(W+S)/(cap.Wind+cap.Solar)*100;
+  const kL=L&&L.avg?(cfNow>0?cfNow/L.avg:null):null,needFl=L&&L.avg?need/1000/(L.avg/100):null;
+  const x=k=>k==null?"–":k===Infinity?"∞":k>=100?f(k)+"×":f(k,1)+"×",gwx=k=>k==null||k===Infinity?"–":f(inst*k)+" GW";
+  const z40=ZIEL.y2040.Solar+ZIEL.y2040.Wind;
+  return `<div class="ltwx"><b style="color:${kNow>3?K.red:kNow>1.2?K.yellow:K.green}">${x(kNow)}</b><span>so viel Wind und Solar wie heute bräuchte es, um den Verbrauch jetzt ohne Kohle und Gas zu decken${S<50?" (nachts: Solar allein ×∞)":""}</span></div>
+    <div class="ltr"><span>Jetzt: Wind ${f(W/1000,1)} GW, Sonne ${f(S/1000,1)} GW</span><b>${f(cfNow,0)} %</b><em>Auslastung von ${f(inst)} GW Anlagen</em></div>
+    <div class="ltr"><span>Mit Tagesspeicher (Ø heute)</span><b>${x(kDay)}</b><em>${gwx(kDay)}, Speicher ~${f(stoGwh,0)} GWh</em></div>
+    ${needFl?`<div class="ltr"><span>In der Flaute ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")} (Ø ${f(L.avg,1)} %)</span><b>${f(needFl)} GW</b><em>${x(needFl/inst)} der heutigen Anlagen</em></div>`:""}
+    <div class="ltr"><span>Ausbauziel 2040 (EEG)</span><b>${f(z40)} GW</b><em>${x(z40/inst)} von heute</em></div>
+    <p class="ltexp">Mehr Anlagen helfen, wenn etwas Wind weht oder die Sonne scheint. Bei Windstille in der Nacht liefern auch zehnmal so viele kaum mehr. Deshalb plant die Regierung zusätzlich Speicher, mehr Leitungen ins Ausland und Gaskraftwerke, die später mit Wasserstoff laufen sollen.</p>
+    <p class="ltfoot">Grobe Rechnung: Bedarf ohne Biomasse und Wasserkraft, heutige Anlagen laut Energy-Charts ${D.cap.year||""}, Ziele EEG 2023/WindSeeG. Flächen und Netzausbau nicht berücksichtigt.</p>`}
+/* Was wäre wenn … : Szenarien gebündelt in einer Bühne, je Kachel eine große Zahl und ein Satz */
+function wwiScene(){const r=noFossil(),m=D.mix,n=m&&m.now,cap=D.cap&&D.cap.mw;if(!r||!n)return`<p class="ltmuted">Daten fehlen gerade.</p>`;
+  const mw=n.mw,W=(mw.Wind||0)/1000,S=(mw.Solar||0)/1000,ee=W+S+((mw.Biomasse||0)+(mw.Wasser||0))/1000,ld=r.load,imp=r.imp;
+  const own=Math.min(100,ee/ld*100),kNow=(W+S)>.05?Math.max(0,ld-((mw.Biomasse||0)+(mw.Wasser||0))/1000)/(W+S):Infinity;
+  const H=(m.hours||[]).filter(h=>h.mw);let nd=0,ws=0;H.forEach(h=>{const g=Object.values(h.mw).reduce((a,b)=>a+b,0);nd+=Math.max(0,g-(h.mw.Biomasse||0)-(h.mw.Wasser||0));ws+=(h.mw.Wind||0)+(h.mw.Solar||0)});
+  const kDay=ws>0?nd/ws:null,L=D.lows&&D.lows.runs&&D.lows.runs[0],Y=D.stor&&D.stor.years,bat=Y&&Y.length?Y[Y.length-1].gwh||0:0,have=bat+((D.pump&&D.pump.cap_gwh)||40);
+  const x=k=>k==null?"–":k===Infinity?"∞":k>=100?f(k)+"×":f(k,1)+"×";
+  const tile=(ic,h,big,col,txt)=>`<div class="ltww"><small>${ic} ${h}</small><b style="color:${col}">${big}</b><span>${txt}</span></div>`;
+  return `<div class="ltwwg">
+    ${tile("🏭","Ohne Kohle und Gas",r.gap<.05?"0 GW":"−"+f(r.gap,1)+" GW",r.gap<.05?K.green:K.red,r.gap<.05?"Gerade fehlte nichts.":`${f(r.pct,0)} % des Verbrauchs fehlten. Speicher überbrücken davon ${f(r.cover,0)} GW für ~${f(r.hours,1)} h.`)}
+    ${tile("🌍","Ohne die Nachbarländer",imp>.05?"−"+f(imp,1)+" GW":imp<-.05?"+"+f(-imp,1)+" GW":"± 0",imp>.05?K.yellow:K.green,imp>.05?`So viel kommt gerade netto aus dem Ausland, ${f(imp/ld*100,0)} % des Verbrauchs.`:imp<-.05?`Deutschland exportiert gerade. Ohne Nachbarn müssten Anlagen gedrosselt werden.`:"Import und Export halten sich die Waage.")}
+    ${tile("🇩🇪","Ganz allein, nur Erneuerbare",f(own,0)+" %",own>=95?K.green:own>=60?K.yellow:K.red,`des Verbrauchs decken Wind, Sonne, Biomasse und Wasser gerade selbst. Ohne Kohle, Gas und Nachbarn fehlten ${f(Math.max(0,ld-ee),1)} GW.`)}
+    ${tile("🌬️","Einfach mehr Wind und Solar?",x(kNow),kNow>3?K.red:kNow>1.2?K.yellow:K.green,`so viele Anlagen wie heute bräuchte es jetzt ohne Speicher${kDay?`, mit Tagesspeicher ${x(kDay)}`:""}. Bei Windstille in der Nacht hilft auch das Zehnfache kaum.`)}
+    ${L?tile("🔋",`Speicher für ${L.days} Tage Flaute`,x(L.fossil_gwh/have),K.red,`So viele Speicher wie heute (${f(have)} GWh) hätte es gebraucht, um ${f(L.fossil_gwh)} GWh Kohle- und Gasstrom ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")} zu ersetzen.`):""}
+    <button class="ltww ltwwgo" data-wwmap><small>🗺️ Auf der Karte</small><b style="color:#ff8a80">rot = ohne Strom</b><span>Welche Bundesländer reihum abgeschaltet würden, wenn Kohle und Gas jetzt fehlten ›</span></button>
+  </div><p class="ltfoot">Gedankenexperimente mit den aktuellen Werten, keine Prognose. Geplant sind zusätzlich Speicher, Leitungen und Gas-/Wasserstoffkraftwerke als Reserve. Annahmen: siehe „Feste Annahmen · Stand“.</p>`}
 function faktInfo(){const F=D.fakt&&D.fakt.items;if(!F)return`<p class="ltmuted">Liste lädt…</p>`;const late=F.filter(x=>x.overdue).length;
   const dd=s=>{const d=new Date(s+"T12:00:00");return isNaN(d)?s:d.toLocaleDateString("de-DE",{month:"2-digit",year:"numeric"})};
   const fv=x=>x.unit=="Datum"?new Date(x.value+"T12:00:00").toLocaleDateString("de-DE"):x.unit=="Jahr"?String(x.value):String(x.value).replace(".",",")+" "+e(x.unit);
   return `<div class="ltwx"><b style="color:${late?K.yellow:K.green}">${late?late+" zu prüfen":"Alle Werte aktuell"}</b><span>${F.length} feste Werte aus Gesetzen und Statistiken, die keine Schnittstelle liefert</span></div>`+
     F.filter(x=>typeof x.value=="number"||x.unit=="Datum").slice(0,7).map(x=>`<div class="ltr"><span>${x.overdue?"⚠️ ":""}${e(x.text)}</span><b>${fv(x)}</b><em>${dd(x.stand)}</em></div>`).join("")+
     `<p class="ltfoot">Einmal im Monat werden diese Werte automatisch mit den Quellen abgeglichen (BNetzA, Gesetze, UBA, Netzbetreiber). Live-Werte prüft ein Wächter auf plausible Bereiche.</p>`}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={fakt:faktInfo,unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={mehr:mehrInfo,fakt:faktInfo,unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -686,8 +725,8 @@ function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</d
 function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
-  const body=q("#ltstb");
-  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d){if(window.fitPills)fitPills(body);clampPills(body)}}
+  const body=q("#ltstb");body.classList.toggle("ltauto",!!sc.wwi);
+  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d||sc.wwi){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;const wb=body.querySelector("[data-wwmap]");if(wb)wb.onclick=()=>{showStage(STAGE.findIndex(x=>x.nofos),true);armStage()};if(sc.home3d){if(window.fitPills)fitPills(body);clampPills(body)}}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     const nf=sc.nofos?noFossil():null;document.querySelectorAll("#v-netz .lst").forEach(p=>{p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0));p.classList.toggle("lshed",!!(nf&&nf.shed.indexOf(p.dataset.st)>=0))});const wl=q("#ltwarn");if(wl)wl.style.display=sc.nofos?"none":"";
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
@@ -704,7 +743,7 @@ function homeScene(){try{if(typeof sceneSVG!="function"||!SUM||!SUM.flow)return`
   const h=sceneSVG(SUM.flow),ids=[...new Set([...h.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))];let o=h;
   ids.forEach(i=>{o=o.split(`id="${i}"`).join(`id="lt-${i}"`).split(`url(#${i})`).join(`url(#lt-${i})`).split(`href="#${i}"`).join(`href="#lt-${i}"`)});
   return `<div class="lthome3d scene">${o}</div>`}catch(err){return`<p class="ltmuted">Hausbild gerade nicht verfügbar.</p>`}}
-function sceneHtml(sc){return sc.home3d?homeScene():sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
+function sceneHtml(sc){return sc.wwi?wwiScene():sc.home3d?homeScene():sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
   const b=q("#ltinb");b.style.fontSize="";b.innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;fitInfo(b,it[0]);restartBar(q("#ltinp"),INFO_MS)}

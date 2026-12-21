@@ -234,7 +234,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .toggle.on{background:var(--green)} .toggle.on::after{left:23px}
 @media (min-width:700px){.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo>.card{margin-bottom:0}.duo{margin-bottom:12px}}
 </style>
-<link rel="stylesheet" href="netz.css?v=13">
+<link rel="stylesheet" href="netz.css?v=15">
 </head>
 <body>
 <main>
@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=1" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=26" defer></script>
+<script src="netz.js?v=28" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1601,6 +1601,7 @@ async function lowsDetail(tr,r){
    <div class="row2"><span><b>CO₂ fossil gesamt</b> · Ø ${fmt(r.g_kwh)} g/kWh im Mix</span><b style="color:var(--red)">${t(r.co2_sum_t)}</b></div>
    <div class="row2"><span>Dieselben ${fmt(r.fossil_gwh)} GWh aus Kernkraft</span><b style="color:var(--green)">${t(r.nuclear_alt_t)}</b></div>
    ${r.nuclear_gwh?`<div class="row2"><span>Kernkraft lief in dieser Zeit noch mit</span><b>${fmt(r.nuclear_gwh)} GWh</b></div>`:""}
+   <h2 style="margin-top:12px">Speicher statt Kohle und Gas?</h2><div class="lsto"><span class="muted">Lade…</span></div>
    <h2 style="margin-top:12px">Import in dieser Zeit</h2><div class="limp"><span class="muted">Lade…</span></div>
    <h2 style="margin-top:12px">CO₂ je kWh im Ländervergleich</h2><div class="leu"><span class="muted">Lade…</span></div>
    <p class="note">Fossil: direkte Emissionen am Kraftwerk (UBA-Näherung: Braunkohle 1.090, Steinkohle 830, Gas 400, Sonstige 600 g/kWh). Kernkraft: 12 g/kWh über den ganzen Lebenszyklus (IPCC, mit Bau und Uranabbau), fossil nur direkt am Schornstein. Der Vergleich ist damit zugunsten der fossilen Kraftwerke gerechnet. Länder: gleiche Faktoren auf den Strommix je Land (Energy-Charts/ENTSO-E), ohne Import/Export.</p>
@@ -1608,6 +1609,15 @@ async function lowsDetail(tr,r){
   tr.insertAdjacentHTML("afterend",`<tr class="ldet"><td colspan="5" style="text-align:left">${h}</td></tr>`);
   const d=tr.nextElementSibling;
   d.querySelector("[data-lday]").onclick=e=>{e.stopPropagation();PG.per="day";PG.anchor=new Date(r.from+"T12:00");renderPage().then(()=>window.scrollTo({top:0,behavior:"smooth"}))};
+  // Wie viel Speicher hätte die fossile (und damals noch nukleare) Erzeugung ersetzen müssen, gegen heute installierte Speicher
+  (window.STOR_P=window.STOR_P||api("grid/storage")).then(S=>{const Y=S&&S.years||[],z=Y[Y.length-1]||{},bat=z.gwh||0,pump=40,have=bat+pump,
+    need=(r.fossil_gwh||0)+(r.nuclear_gwh||0),days=Math.max(1,r.days||1);
+    d.querySelector(".lsto").innerHTML=`<div class="row2"><span>Speicher hätte liefern müssen${r.nuclear_gwh?" (fossil + Kernkraft)":" (fossil)"}</span><b>${fmt(need)} GWh</b></div>
+     <div class="row2"><span>Heute installiert: Batterien ${z.year||""} ${fmt(bat,1)} + Pumpspeicher ~${pump} GWh</span><b>${fmt(have)} GWh</b></div>
+     <div class="row2"><span><b>Nötig wäre das</b></span><b style="color:var(--red)">${fmt(need/have,0)}×</b></div>
+     <div class="row2"><span>Heutige Speicher hätten davon gereicht für</span><b>${fmt(have/need*days*24,1)} h</b></div>
+     <p class="note">Rechnung ohne Import und ohne Verluste (Rundlauf Pumpspeicher ~75 %, Batterie ~90 %); die Speicher müssten vor der Flaute voll sein. Batteriewerte enthalten Heimspeicher, die nur ihr eigenes Haus versorgen. Quelle Batterien: Energy-Charts; Pumpspeicher gerundet (BNetzA/Fraunhofer ISE).</p>`})
+   .catch(()=>{d.querySelector(".lsto").innerHTML=`<p class="muted">Speicherdaten gerade nicht verfügbar.</p>`});
   if(window.netzImportHtml)netzImportHtml(r.from,r.to).then(h=>d.querySelector(".limp").innerHTML=h).catch(err=>d.querySelector(".limp").innerHTML=`<p class="muted">Import nicht verfügbar (${esc(err.message)}).</p>`);
   try{const eu=await api(`mix/eu?start=${r.from}&end=${r.to}`),rows=eu.rows;const mx=Math.max(1,...rows.map(x=>x.g_kwh));
     d.querySelector(".leu").innerHTML=rows.length<2?`<p class="muted">Für diesen Zeitraum sind noch keine Länderdaten geladen.</p>`:
