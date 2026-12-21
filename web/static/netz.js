@@ -46,6 +46,7 @@ const HOME=[13.59,52.68],DEC=[10.4,51.2];
 const STAGE=[
   {t:"Dein Haus · Energie jetzt",house:1},
   {t:"Dein Tag · Sonne, Verbrauch, Akku",day:1},
+  {t:"Zuhause · Haus, Carport und Himmel jetzt",home3d:1},
   {t:"Deutschland · Stromflüsse zuletzt gemeldet",z:null},
   {t:"Norden · Skandinavien",z:[10.4,55.0,4.6],nb:["dk","se","no","nl"],hl:["SH","MV","HH","HB","NI"]},
   {t:"Westen · Benelux, Frankreich",z:[6.3,50.2,5.8],nb:["nl","be","lu","fr","ch"],hl:["NW","RP","SL"]},
@@ -655,12 +656,17 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
-  if(sc.sankey||sc.house||sc.day||sc.facts){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
+  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
-function sceneHtml(sc){return sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
+// Das große Hausbild der Startseite (sceneSVG aus index.html), IDs umbenannt, damit es neben der Startseite nicht kollidiert
+function homeScene(){try{if(typeof sceneSVG!="function"||!SUM||!SUM.flow)return`<p class="ltmuted">Hausbild lädt…</p>`;
+  const h=sceneSVG(SUM.flow),ids=[...new Set([...h.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))];let o=h;
+  ids.forEach(i=>{o=o.split(`id="${i}"`).join(`id="lt-${i}"`).split(`url(#${i})`).join(`url(#lt-${i})`).split(`href="#${i}"`).join(`href="#lt-${i}"`)});
+  return `<div class="lthome3d scene">${o}</div>`}catch(err){return`<p class="ltmuted">Hausbild gerade nicht verfügbar.</p>`}}
+function sceneHtml(sc){return sc.home3d?homeScene():sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=it[1];
   q("#ltind").innerHTML=dots(INFO.length,S.info,"data-id");q("#ltind").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{showInfo(+b.dataset.id);armInfo()});
   const b=q("#ltinb");b.style.fontSize="";b.innerHTML=`<div class="ltfade">${infoHtml(it[0])}</div>`;fitInfo(b,it[0]);restartBar(q("#ltinp"),INFO_MS)}
@@ -731,7 +737,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
     const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`}catch(err){}});
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
-  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`}
+  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b&&!(tick%3))b.innerHTML=`<div>${homeScene()}</div>`}
 
 window.netzGo=(st,inf)=>{if(st!=null){showStage(st,true);armStage()}if(inf!=null){showInfo(inf);armInfo()}};
 window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.documentElement.classList.add("lt-on");
