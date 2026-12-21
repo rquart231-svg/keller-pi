@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=1" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=19" defer></script>
+<script src="netz.js?v=20" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -881,7 +881,7 @@ async function timelapse(){if(TL)return;const now=new Date(),s0=new Date(now);s0
   const step=()=>{if(i>=ts.length){TL=null;SIMT=null;render();return}
     const f={pv1:at("pv1_power",i),pv2:at("pv2_power",i),load:at("load_power",i),battery:at("battery_power",i),grid:at("grid_power",i),soc:at("battery_soc",i)};
     f.pv=(f.pv1||0)+(f.pv2||0);f.loss=Math.max(0,f.pv+(f.battery||0)+(f.grid||0)-(f.load||0));SIMT=new Date(ts[i]*1000);
-    const box=document.querySelector(".scene");if(box){box.querySelector("svg").outerHTML=sceneSVG(f);bindGo(box);fitPills(box);
+    const box=document.querySelector("#v-home .scene");if(box){box.querySelector("svg").outerHTML=sceneSVG(f);bindGo(box);fitPills(box);
       const lab=box.querySelector(".tl");if(lab)lab.textContent="⏩ "+SIMT.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}
     i++;setTimeout(step,120)};step()}
 // Blasen an den tatsächlichen Text anpassen (Schätzbreiten passen je nach Schrift nicht immer)
@@ -889,7 +889,7 @@ function fitPills(root){if(!root)return;for(const g of root.querySelectorAll(".p
   let mx=-1e9;for(const t of g.querySelectorAll("text")){try{const b=t.getBBox();mx=Math.max(mx,b.x+b.width)}catch(e){}}
   const x=+r.getAttribute("x"),w=+r.getAttribute("width");if(mx<=-1e9)continue;const nw=Math.max(44,mx+11-x);r.setAttribute("width",nw.toFixed(1));
   const ln=g.querySelector("path");if(ln&&!g.querySelector("text[font-size]")){const d=ln.getAttribute("d").split(" L")[0];const y2=+r.getAttribute("y")+32;ln.setAttribute("d",`${d} L${(x+nw/2).toFixed(1)} ${y2.toFixed(1)}`)}}}
-function bindScene(){const sc=document.querySelector(".scene");if(!sc)return;fitPills(sc);}   // Zeitraffer nur über den ▶-Knopf (Nutzer: Zoomen/Wischen darf ihn nicht starten)
+function bindScene(){const sc=document.querySelector("#v-home .scene");if(!sc)return;fitPills(sc);}   // Zeitraffer nur über den ▶-Knopf (Nutzer: Zoomen/Wischen darf ihn nicht starten)
 // Wolken: Haufenwolken aus überlagerten Bällen (Schattenseite unten, Lichtseite oben), weich gezeichnet mit großem
 // Filterbereich (nichts abgeschnitten), ziehen langsam nach Osten→Westen über das Bild; bei starker Bedeckung zusätzlich ein Schleier.
 function cloudsSVG(W,hy,clouds,dusk){const n=Math.round(2+clouds*7),sc=Math.max(.7,Math.min(1.6,W/700)),hi=dusk?"#ffe3c4":"#ffffff",lo=dusk?"#c9a9a0":"#c3ccd6";
@@ -1765,6 +1765,7 @@ function render(){if(!SUM||TL)return;if(view=="home")renderHome();else if(view==
   const [sc,cf]=await Promise.all([api("schema"),api("config"),refresh()]);SCHEMA=sc;CFG=cf;
   if(cached){if(view=="home")renderHome();else if(view=="details")renderDetails()}else show(view,false);
   refreshMarket(true).then(()=>{saveCache();if(view=="home")renderHome()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh().then(render)});
   setInterval(async()=>{if(document.hidden)return;await refresh();await refreshMarket();saveCache();
     if(view=="home")renderHome();
     else if(view=="pi"&&window.renderPi)renderPi();

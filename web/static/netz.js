@@ -656,7 +656,7 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
-  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
+  if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d&&window.fitPills)fitPills(body)}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
@@ -737,7 +737,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
     const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`}catch(err){}});
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
-  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b&&!(tick%3))b.innerHTML=`<div>${homeScene()}</div>`}
+  const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b){const k=JSON.stringify(SUM&&SUM.flow);if(k!=S.h3k&&Date.now()-(S.h3t||0)>30e3){S.h3k=k;S.h3t=Date.now();b.innerHTML=`<div>${homeScene()}</div>`;if(window.fitPills)fitPills(b)}}}
 
 window.netzGo=(st,inf)=>{if(st!=null){showStage(st,true);armStage()}if(inf!=null){showInfo(inf);armInfo()}};
 window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.documentElement.classList.add("lt-on");
