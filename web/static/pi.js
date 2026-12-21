@@ -56,7 +56,6 @@ function dataCard(c){
   const F=L.findings.map(x=>`<div class="warn ${x.level=="rot"?"rot":"gelb"}"><span class="b"></span><div>${e(x.text)}<span class="since">${dd(x.day)}</span></div></div>`).join("");
   return `<div class="card" id="pi-data"><h2>Datencheck <span class="go" style="font-size:12px">für ${dd(L.day)}</span></h2>
     ${old}${F||(L.count?`<div class="okline">✓ ${L.count} Prüfungen, nichts Auffälliges</div>`:"")}
-    ${L.skipped.length?`<p class="small" style="margin:8px 0 0">Nicht prüfbar, weil Werte fehlen: ${e(L.skipped.join(", "))}</p>`:""}
     <div class="pitab"><table><thead><tr><th>Tag</th><th>Falsch</th><th>Auffällig</th></tr></thead><tbody>
     ${c.history.slice(-7).reverse().map(h=>`<tr><td>${dd(h.day)}</td><td class="${h.rot?"lbad":"lok"}">${h.rot}</td><td class="${h.gelb?"lwarn":"lok"}">${h.gelb}</td></tr>`).join("")}
     </tbody></table></div><p class="small" style="margin:8px 0 0">Jeden Morgen: Lücken, unmögliche Werte, Sprünge, hängende Messung, SMARD gegen Energy-Charts. Strommarkt einen Tag später.</p></div>`}

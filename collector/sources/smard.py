@@ -8,6 +8,7 @@ Werte: Preise in EUR/MWh (gespeichert als ct/kWh), Erzeugung/Verbrauch in MWh je
 """
 import logging
 import time
+from datetime import date
 
 import requests
 
@@ -63,7 +64,9 @@ class Source:
 
     def series(self):
         out = []
-        n = (self.weeks_back if not self.backfilled else 0) + 1
+        # Eine Datei je Woche. Montag und Dienstag auch die alte Woche lesen: Sonntagabend kommt erst, wenn die neue Datei
+        # schon da ist, und wird noch nachgebessert (sonst bliebe jede Woche dieselbe Luecke).
+        n = max(self.weeks_back if not self.backfilled else 0, 1 if date.today().weekday() <= 1 else 0) + 1
         for f, (metric, kind) in FILTERS.items():
             try:
                 res, idx = self._index(f)

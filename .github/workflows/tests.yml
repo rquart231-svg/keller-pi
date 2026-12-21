@@ -11,10 +11,6 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      victoriametrics:               # echter Langzeitspeicher für den Datencheck, gleiche Version wie auf dem Pi (latest)
-        image: victoriametrics/victoria-metrics:latest
-        ports: ["8428:8428"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,6 +19,10 @@ jobs:
           cache: pip
           cache-dependency-path: "**/requirements.txt"
       - run: pip install -q -r tests/requirements.txt
+      - name: Echter Langzeitspeicher für den Datencheck (Version und Schalter wie in docker-compose.yml)
+        run: |
+          docker run -d -p 8428:8428 victoriametrics/victoria-metrics:latest -retentionPeriod=100y -dedup.minScrapeInterval=1ms
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8428/health
       - run: tests/run.sh
         env:
           TEST_VM_URL: http://127.0.0.1:8428

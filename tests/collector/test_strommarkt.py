@@ -25,6 +25,19 @@ def test_smard_einheiten(monkeypatch):
     assert set(out) == {"price_day_ahead_de_lu", "load_total"}         # fehlende Werte werden nicht zu 0
 
 
+@pytest.mark.parametrize("tag,wochen", [(date(2026, 12, 21), 2), (date(2026, 12, 22), 2), (date(2026, 12, 23), 1)])
+def test_smard_liest_anfang_der_woche_auch_die_alte(monkeypatch, tag, wochen):
+    class Heute(date):
+        today = classmethod(lambda cls: tag)
+    monkeypatch.setattr(smard, "date", Heute)
+    monkeypatch.setattr(smard, "FILTERS", {410: ("load_total", "power")})
+    s, geladen = smard.Source("smard", {}), []
+    s.backfilled = True
+    monkeypatch.setattr(s, "_json", lambda url: {"timestamps": [1, 2, 3]} if "index" in url else geladen.append(url) or {})
+    s.series()
+    assert len(geladen) == wochen
+
+
 def test_energy_charts_einheiten(monkeypatch):
     s = energy_charts.Source("energy_charts", {})
     monkeypatch.setattr(s, "_get", lambda path, **p: {

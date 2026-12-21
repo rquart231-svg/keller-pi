@@ -36,7 +36,14 @@ def test_meldung_rot_sofort_gelb_am_zweiten_tag():
     assert ids({"2026-12-01": tag(("a", "gelb"), ("b", "rot"))}) == ["b"]
     assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-02": tag(("a", "gelb"), ("c", "gelb"))}) == ["a"]
     assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-03": tag(("a", "gelb"))}) == []      # kein Folgetag
-    assert ids({"2026-12-01": tag(("b", "rot")), "2026-12-02": tag()}) == []
+
+
+def test_rot_nach_ausfall_geht_nicht_verloren():
+    """Mehrere Tage in einem Lauf nachgeholt: Rotes zählt von allen, vom allerersten Lauf nur der jüngste Tag."""
+    a, b = {**tag(("x", "rot")), "t": 1000}, {**tag(), "t": 1010}
+    assert [f["id"] for f in dc.alerts({"2026-12-01": a, "2026-12-02": b})] == ["x"]
+    assert dc.alerts({"2026-12-01": {**a, "alt": True}, "2026-12-02": b}) == []
+    assert dc.alerts({"2026-12-01": a, "2026-12-02": {**b, "t": 90000}}) == []
 
 
 def test_faellige_tage():
@@ -72,6 +79,7 @@ def guter_tag(day):
     put("deye", "grid_frequency", fein, lambda i, t: 50 + (i % 7 - 3) / 100)
     put("deye", "load_power", fein, lambda i, t: 990 + i % 21)                         # im Mittel 1000 W
     put("deye", "grid_power", fein, lambda i, t: -5 + i % 11)
+    put("deye", "grid_down", fein, lambda i, t: 0)
     for n in (1, 2, 3):
         put("deye", f"grid_l{n}_voltage", fein, lambda i, t: 230 + i % 3)
     put("deye", "battery_soc", fein, lambda i, t: 60 + i * 30 // 7200)
@@ -113,7 +121,7 @@ def pruefe(day, aendern=lambda d: None):
 @pytest.mark.parametrize("day", [date(2026, 11, 3), date(2026, 10, 25), date(2026, 3, 29)], ids=["normal", "25h", "23h"])
 def test_guter_tag_bleibt_still(day):
     r = pruefe(day)
-    assert (r["findings"], r["skipped"]) == ([], [])
+    assert r["findings"] == []
     json.dumps(r)
 
 
@@ -121,6 +129,10 @@ def ersetze(key, f):
     def aendern(d):
         d[key] = [(t, f(i, t, v)) for i, (t, v) in enumerate(d[key])]
     return aendern
+
+
+def tagesgang(d, versatz):
+    return [(t, max(0, 9000 - 600 * abs(i - versatz - 48))) for i, (t, _) in enumerate(d[("smard", "gen_solar")])]
 
 
 def loesche(key, a, b):
@@ -135,7 +147,13 @@ FAELLE = {
     "negative_erzeugung": (ersetze(("energy_charts", "power_solar"), lambda i, t, v: -2000 if i == 5 else v), "grenze:energy_charts_power_solar", "rot"),
     "leistung_65528": (ersetze(("deye", "grid_power"), lambda i, t, v: 65528 if i == 9 else v), "grenze:deye_grid_power", "rot"),
     "luecke_3h": (loesche(("deye", "load_power"), 5, 8), "luecke:deye_load_power", "gelb"),
-    "quelle_fehlt": (lambda d: d.pop(("cbpf", "flow_sum")), "luecke:cbpf_flow_sum", "rot"),
+    "quelle_fehlt": (lambda d: d.pop(("cbpf", "flow_sum")), "fehlt:cbpf_flow_sum", "rot"),
+    "zaehler_fehlt": (lambda d: d.pop(("deye", "import_total")), "fehlt:deye_import_total", "rot"),
+    "solar_smard_fehlt": (lambda d: d.pop(("smard", "gen_solar")), "fehlt:smard_gen_solar", "rot"),
+    "spannung_null_ohne_ausfall": (ersetze(("deye", "grid_l1_voltage"), lambda i, t, v: 0 if i > 2500 else v), "grenze:deye_grid_l1_voltage", "rot"),
+    "ladestand_einzelner_nullwert": (ersetze(("deye", "battery_soc"), lambda i, t, v: 0 if i == 1234 else v), "sprung:deye_battery_soc", "gelb"),
+    "zeitversatz": (lambda d: d.update({("energy_charts", "power_solar"): tagesgang(d, 0), ("smard", "gen_solar"): tagesgang(d, 4)}),
+                    "vergleich:energy_charts_power_solar", "gelb"),
     "zaehler_rueckwaerts": (ersetze(("deye", "import_total"), lambda i, t, v: 850 if i > 1500 else v), "zaehler:deye_import_total", "rot"),
     "zaehler_zu_schnell": (ersetze(("deye", "export_total"), lambda i, t, v: 6563 if i > 1500 else v), "zaehler:deye_export_total", "rot"),
     "messung_haengt": (ersetze(("deye", "grid_frequency"), lambda i, t, v: 50.0 if i > 1500 else v), "haengt:deye_grid_frequency", "gelb"),
@@ -162,5 +180,15 @@ def test_stromausfall_ist_kein_messfehler():
     def aendern(d):
         for k in ("grid_frequency", "grid_l1_voltage", "grid_l2_voltage", "grid_l3_voltage"):
             ersetze(("deye", k), aus)(d)
-    r = pruefe(date(2026, 9, 1), aendern)
+        ersetze(("deye", "grid_down"), lambda i, t, v: 1 if 1001 < i < 1200 else 0)(d)
+    r = pruefe(date(2026, 9, 20), aendern)
     assert [f for f in r["findings"] if f["id"].startswith("grenze")] == []
+
+
+@braucht_vm
+def test_luecke_in_einer_quelle_ist_kein_widerspruch():
+    """Fehlen SMARD die letzten 3 h, sind die übrigen Werte trotzdem gleich."""
+    def aendern(d):
+        d[("energy_charts", "power_solar")] = tagesgang(d, 0)
+        d[("smard", "gen_solar")] = tagesgang(d, 0)[:-12]
+    assert pruefe(date(2026, 9, 23), aendern)["findings"] == []

@@ -46,5 +46,20 @@ def test_fehlgeschlagener_push_wird_wiederholt(lauf):
 
 
 def test_check_laeuft_nicht_mehr(lauf):
-    assert "nicht mehr" in lauf(age=80)[0]
-    assert lauf(age=None) == []         # noch nie gelaufen (frisch eingespielt)
+    assert "kein Ergebnis" in lauf(age=80)[0]
+
+
+def test_noch_nie_gelaufen_faellt_nach_zwei_tagen_auf(lauf, monkeypatch):
+    assert lauf(age=None) == []         # frisch eingespielt
+    monkeypatch.setattr(wd, "now", wd.now + 60 * 3600)
+    assert len(lauf(age=None)) == 1
+
+
+def test_ein_totes_handy_haelt_die_anderen_nicht_auf(monkeypatch):
+    def urlopen(req, timeout=None):
+        if req.full_url.endswith("mobile_app_alt"):
+            raise OSError("weg")
+        return io.BytesIO(json.dumps([{"domain": "notify", "services": ["mobile_app_alt", "mobile_app_neu"]}]).encode())
+    monkeypatch.setattr(wd, "env_value", lambda k: "x")
+    monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
+    assert wd.push({}, "data", "t", "m") is True

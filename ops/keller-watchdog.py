@@ -118,14 +118,19 @@ def push(st, key, title, msg):
     try:
         svcs = [n for d in call("/api/services") if d["domain"] == "notify"
                 for n in d["services"] if n.startswith("mobile_app_")]
+        sent = 0
         for s in svcs:
-            call(f"/api/services/notify/{s}", {"title": title, "message": msg,
-                                                "data": {"url": "http://192.168.178.63/", "group": "keller",
-                                                         "push": {"interruption-level": "time-sensitive"}}})
+            try:      # ein abgemeldetes Handy darf die anderen nicht aufhalten
+                call(f"/api/services/notify/{s}", {"title": title, "message": msg,
+                                                    "data": {"url": "http://192.168.178.63/", "group": "keller",
+                                                             "push": {"interruption-level": "time-sensitive"}}})
+                sent += 1
+            except Exception as e:
+                log(f"Push an {s} fehlgeschlagen: {e}")
         call("/api/services/persistent_notification/create",
              {"notification_id": f"keller_watchdog_{key}", "title": title, "message": msg})
-        log(f"Push gesendet: {title}")
-        return True
+        log(f"Push gesendet: {title} ({sent} von {len(svcs)} Handys)")
+        return sent > 0
     except Exception as e:
         log(f"Push fehlgeschlagen: {e}")
 
@@ -312,8 +317,12 @@ def check_data(st):
         return
     items = {a["id"]: a["text"] for a in d.get("alerts") or []}
     age = d.get("age_h")
-    if age is not None and age > DATACHECK_MAX_AGE_H:
-        items = {"check": f"Der taegliche Datencheck lief seit {age / 24:.0f} Tagen nicht mehr."}
+    if age is None:           # noch nie ein Ergebnis: ab dem ersten Mal zaehlen, damit auch das irgendwann auffaellt
+        age = (now - st.setdefault("data_wait", now)) / 3600
+    else:
+        st.pop("data_wait", None)
+    if age > DATACHECK_MAX_AGE_H:
+        items = {"check": f"Der taegliche Datencheck hat seit {age / 24:.0f} Tagen kein Ergebnis geliefert."}
     known = [i for i in st.get("data_known", []) if i in items]     # verschwundene Befunde vergessen
     new = [i for i in items if i not in known]
     if new:

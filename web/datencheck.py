@@ -49,26 +49,26 @@ SERIES = [
 MAX_GAP_MIN = 60
 MIN_COVER = 90
 
-# Grenzen: Name, Metrik, unten, oben, Einheit, Markt?, Ausfallwert (Werte bis hierhin = Stromausfall, kein Fehler)
+# Grenzen: Name, Metrik, unten, oben, Einheit, Markt?, Netzwert? (bei Stromausfall 0, dann ist "zu klein" kein Fehler)
 LIMITS = [
-    ("Netzfrequenz", "deye_grid_frequency", 49, 51, "Hz", False, 40),
-    ("Spannung L1", "deye_grid_l1_voltage", 180, 270, "V", False, 150),
-    ("Spannung L2", "deye_grid_l2_voltage", 180, 270, "V", False, 150),
-    ("Spannung L3", "deye_grid_l3_voltage", 180, 270, "V", False, 150),
-    ("Ladestand", "deye_battery_soc", 0, 100, "%", False, None),
-    ("Akku-Leistung", "deye_battery_power", -16000, 16000, "W", False, None),
-    ("Akku-Spannung", "deye_battery_voltage", 40, 60, "V", False, None),
-    ("Akku-Temperatur", "deye_battery_temp", -10, 60, "°C", False, None),
-    ("Solarleistung Carport", "deye_pv1_power", 0, 10000, "W", False, None),
-    ("Solarleistung Büro", "deye_pv2_power", 0, 5000, "W", False, None),
-    ("Hausverbrauch", "deye_load_power", -200, 30000, "W", False, None),     # Hausanschluss 35 A = 24 kW
-    ("Netzleistung", "deye_grid_power", -30000, 30000, "W", False, None),
-    ("Verbrauch Deutschland", EC + "power_load", 25000, 95000, "MW", True, None),
-    ("Solar Deutschland", EC + "power_solar", -50, 100000, "MW", True, None),
-    ("Wind an Land", EC + "power_wind_onshore", -50, 75000, "MW", True, None),
-    ("Wind auf See", EC + "power_wind_offshore", -50, 12000, "MW", True, None),
-    ("Börsenpreis", EC + "price_day_ahead", -50, 400, "ct/kWh", True, None),  # EPEX-Grenzen -500 / 4000 €/MWh
-    ("Grenzflüsse gesamt", "cbpf_flow_sum", -35000, 35000, "MW", True, None),
+    ("Netzfrequenz", "deye_grid_frequency", 49, 51, "Hz", False, True),
+    ("Spannung L1", "deye_grid_l1_voltage", 180, 270, "V", False, True),
+    ("Spannung L2", "deye_grid_l2_voltage", 180, 270, "V", False, True),
+    ("Spannung L3", "deye_grid_l3_voltage", 180, 270, "V", False, True),
+    ("Ladestand", "deye_battery_soc", 0, 100, "%", False, False),
+    ("Akku-Leistung", "deye_battery_power", -16000, 16000, "W", False, False),
+    ("Akku-Spannung", "deye_battery_voltage", 40, 60, "V", False, False),
+    ("Akku-Temperatur", "deye_battery_temp", -10, 60, "°C", False, False),
+    ("Solarleistung Carport", "deye_pv1_power", 0, 10000, "W", False, False),
+    ("Solarleistung Büro", "deye_pv2_power", 0, 5000, "W", False, False),
+    ("Hausverbrauch", "deye_load_power", -200, 30000, "W", False, False),     # Hausanschluss 35 A = 24 kW
+    ("Netzleistung", "deye_grid_power", -30000, 30000, "W", False, False),
+    ("Verbrauch Deutschland", EC + "power_load", 25000, 95000, "MW", True, False),
+    ("Solar Deutschland", EC + "power_solar", -50, 100000, "MW", True, False),
+    ("Wind an Land", EC + "power_wind_onshore", -50, 75000, "MW", True, False),
+    ("Wind auf See", EC + "power_wind_offshore", -50, 12000, "MW", True, False),
+    ("Börsenpreis", EC + "price_day_ahead", -50, 400, "ct/kWh", True, False),  # EPEX-Grenzen -500 / 4000 €/MWh
+    ("Grenzflüsse gesamt", "cbpf_flow_sum", -35000, 35000, "MW", True, False),
 ]
 
 # Gesamtzähler (kWh): dürfen nie sinken und höchstens so viel am Tag zulegen
@@ -81,9 +81,10 @@ COUNTERS = [
 
 # Müssen sich innerhalb jeder Stunde ändern
 MOVING = [("Netzfrequenz", "deye_grid_frequency"), ("Hausverbrauch", "deye_load_power")]
-SOC_JUMP = 15       # Prozentpunkte in 5 min (mit 10 kW sind es höchstens 4)
+SOC_JUMP = 15       # Prozentpunkte in 10 min (mit 10 kW sind es höchstens 8)
 
-# Vergleich zweier Quellen (Tagesmittel): Name, A, B, erlaubt in %, erlaubt absolut (der größere Wert gilt), Einheit
+# Vergleich zweier Quellen je Viertelstunde: Name, A, B, erlaubte mittlere Abweichung in % und absolut (der größere
+# Wert gilt), Einheit
 PAIRS = [
     ("Verbrauch Deutschland", EC + "power_load", SM + "load_total", 5, 500, "MW"),
     ("Solar Deutschland", EC + "power_solar", SM + "gen_solar", 10, 300, "MW"),
@@ -110,11 +111,13 @@ def _day(d: date):
 
 
 class Check:
-    """Ein Prüflauf. findings: gefundene Fehler, skipped: nicht prüfbar (keine Daten), count: durchgeführte Prüfungen."""
+    """Ein Prüflauf. findings: gefundene Fehler, count: durchgeführte Prüfungen. Fehlt eine erwartete Reihe den ganzen Tag,
+    ist das selbst ein Fehler ("fehlt"), nie ein stilles Überspringen."""
 
     def __init__(self, day: date):
-        self.day, self.findings, self.skipped, self.count = day, [], [], 0
+        self.day, self.findings, self.count = day, [], 0
         self.own, self.market = _day(day), _day(day - timedelta(days=1))
+        self.missing = {False: {}, True: {}}        # Markt? -> {Metrik: Name}
 
     def span(self, market):
         return self.market if market else self.own
@@ -125,6 +128,12 @@ class Check:
         # Bereich (s, e]: der Wert um 0 Uhr des Folgetags gehört nicht dazu, darum 1 s früher enden
         return energy.one(f"{fn}({metric}[{e - s}s]{arg})", e - 1)
 
+    def slots(self, fn, metric, span, step):
+        """{Zeitpunkt: Wert} je Abschnitt (t-step, t]. Zeitpunkte sind Vielfache von step, sonst rundet VictoriaMetrics."""
+        s, e = span
+        res = energy.vm_range(f"{fn}({metric}[{step}s])", s + step, e, step)
+        return {int(float(t)): float(v) for t, v in res[0]["values"]} if res else {}
+
     def add(self, kind, metric, level, text, market=False):
         self.findings.append({"id": f"{kind}:{metric}", "level": level, "text": text,
                               "day": (self.day - timedelta(days=1) if market else self.day).isoformat()})
@@ -132,45 +141,44 @@ class Check:
     def gaps(self):
         for name, m, step, market in SERIES:
             s, e = self.span(market)
-            self.count += 1
-            res = energy.vm_range(f"count_over_time({m}[{step}s])", s + step, e, step)
-            have = {int(float(t)) for t, v in res[0]["values"] if float(v) > 0} if res else set()
-            slots = range(s + step, e + 1, step)   # Vielfache der Schrittweite, sonst rundet VictoriaMetrics selbst
+            have = self.slots("count_over_time", m, (s, e), step)
             if not have:
-                self.add("luecke", m, "rot", f"{name}: den ganzen Tag keine Werte gespeichert", market)
+                self.missing[market][m] = name
                 continue
+            self.count += 1
+            times = range(s + step, e + 1, step)
             longest = run = 0
-            for t in slots:
+            for t in times:
                 run = 0 if t in have else run + 1
                 longest = max(longest, run)
-            gap, cover = longest * step / 60, 100 * sum(t in have for t in slots) / len(slots)
+            gap, cover = longest * step / 60, 100 * sum(t in have for t in times) / len(times)
             if gap >= MAX_GAP_MIN or cover < MIN_COVER:
                 self.add("luecke", m, "gelb", f"{name}: Lücke von {_n(gap)} min, {_n(cover)} % des Tages vorhanden", market)
 
     def limits(self):
-        for name, m, lo, hi, unit, market, dead in LIMITS:
+        # Stromausfall an dem Tag (vom Sammler an allen drei Phasen erkannt)? Dann fallen Netzspannung und -frequenz auf 0.
+        outage = bool(self.agg("max_over_time", "deye_grid_down", self.own))
+        for name, m, lo, hi, unit, market, grid in LIMITS:
             span = self.span(market)
             mn, mx = self.agg("min_over_time", m, span), self.agg("max_over_time", m, span)
             if mn is None or mx is None:
-                self.skipped.append(name)
+                self.missing[market][m] = name
                 continue
             self.count += 1
-            if lo <= mn and mx <= hi:
-                continue
-            # genau zählen; Werte bis "dead" sind Stromausfall (Netz weg = 0 Hz / 0 V) und kein Messfehler
-            low = self.agg("count_le_over_time", m, span, f", {lo - 1e-6}") or 0
-            if dead is not None:
-                low -= self.agg("count_le_over_time", m, span, f", {dead}") or 0
-            n = low + (self.agg("count_gt_over_time", m, span, f", {hi}") or 0)
-            if n > 0:
-                self.add("grenze", m, "rot", f"{name}: {_n(n)} unmögliche Werte (Tag {_n(mn, 1)} bis {_n(mx, 1)} {unit}, "
+            n = 0
+            if mn < lo and not (grid and outage):
+                n += self.agg("count_le_over_time", m, span, f", {lo - 1e-6}") or 0
+            if mx > hi:
+                n += self.agg("count_gt_over_time", m, span, f", {hi}") or 0
+            if n:
+                self.add("grenze", m, "rot", f"{name}: {_n(n)}× unmöglicher Wert (Tag {_n(mn, 1)} bis {_n(mx, 1)} {unit}, "
                                              f"möglich {_n(lo)} bis {_n(hi)})", market)
 
     def counters(self):
         for name, m, per_day in COUNTERS:
             down, a, b = (self.agg(f, m, self.own) for f in ("decreases_over_time", "min_over_time", "max_over_time"))
             if a is None or b is None:
-                self.skipped.append(name)
+                self.missing[False][m] = name
                 continue
             self.count += 1
             if down:
@@ -179,63 +187,69 @@ class Check:
                 self.add("zaehler", m, "rot", f"{name}: {_n(b - a)} kWh an einem Tag, möglich sind höchstens {per_day}")
 
     def moving(self):
-        s, e = self.own
-        for name, m in MOVING:
-            res = energy.vm_range(f"distinct_over_time({m}[1h])", s + 3600, e, 3600)
-            cnt = energy.vm_range(f"count_over_time({m}[1h])", s + 3600, e, 3600)
-            if not res or not cnt:
-                self.skipped.append(name + " (hängt)")
-                continue
+        for name, m in MOVING:                      # fehlt die Reihe ganz, meldet das schon gaps()
+            distinct = self.slots("distinct_over_time", m, self.own, 3600)
+            full = {t for t, v in self.slots("count_over_time", m, self.own, 3600).items() if v >= 60}
             self.count += 1
-            full = {t for t, v in cnt[0]["values"] if float(v) >= 60}      # nur Stunden mit genug Messungen
-            n = sum(1 for t, v in res[0]["values"] if t in full and float(v) <= 1)
+            n = sum(1 for t, v in distinct.items() if t in full and v <= 1)
             if n:
                 self.add("haengt", m, "gelb", f"{name}: {n} Stunde(n) lang exakt derselbe Wert, Messung hängt vermutlich")
-        res = energy.vm_range("last_over_time(deye_battery_soc[5m])", s + 300, e, 300)
-        if res:
-            self.count += 1
-            pts = [(float(t), float(v)) for t, v in res[0]["values"]]
-            jump = max((abs(b[1] - a[1]) for a, b in zip(pts, pts[1:]) if b[0] - a[0] <= 300), default=0)
-            if jump >= SOC_JUMP:
-                self.add("sprung", "deye_battery_soc", "gelb", f"Ladestand: Sprung um {_n(jump)} Prozentpunkte in 5 min")
-        else:
-            self.skipped.append("Ladestand (Sprünge)")
-
-    def _cmp(self, kind, metric, name, a, b, pct, absolute, unit, la, lb, market, digits=0):
+        # kleinster und größter Wert je 5 min, damit auch ein einzelner Ausreißer auffällt
+        lo, hi = (self.slots(f, "deye_battery_soc", self.own, 300) for f in ("min_over_time", "max_over_time"))
         self.count += 1
-        if abs(a - b) > max(absolute, pct / 100 * max(abs(a), abs(b))):
-            self.add(kind, metric, "gelb", f"{name}: {la} {_n(a, digits)}, {lb} {_n(b, digits)} {unit}, passt nicht zusammen", market)
+        jump = max((max(hi[t], hi.get(t + 300, hi[t])) - min(lo[t], lo.get(t + 300, lo[t])) for t in lo), default=0)
+        if jump >= SOC_JUMP:
+            self.add("sprung", "deye_battery_soc", "gelb", f"Ladestand: Sprung um {_n(jump)} Prozentpunkte in wenigen Minuten")
+
+    def _pair(self, kind, metric, name, a, b, pct, absolute, unit, la, lb):
+        """Zwei Reihen {Zeit: Wert} nur an gemeinsamen Zeitpunkten vergleichen: Lücken stören nicht, Zeitversatz fällt auf."""
+        self.count += 1
+        both = sorted(a.keys() & b.keys())
+        if len(both) < 48:
+            self.add(kind, metric, "gelb", f"{name}: {la} und {lb} haben nur {len(both)} gemeinsame Viertelstunden", True)
+            return
+        mean = lambda x: sum(x) / len(both)
+        ma, mb, diff = mean([a[t] for t in both]), mean([b[t] for t in both]), mean([abs(a[t] - b[t]) for t in both])
+        if diff > max(absolute, pct / 100 * max(abs(ma), abs(mb))):
+            d = 2 if unit == "ct/kWh" else 0
+            self.add(kind, metric, "gelb", f"{name}: {la} (Ø {_n(ma, d)}) und {lb} (Ø {_n(mb, d)}) weichen im Mittel "
+                                           f"{_n(diff, d)} {unit} voneinander ab", True)
 
     def compare(self):
         for name, ma, mb, pct, absolute, unit in PAIRS:
-            a, b = self.agg("avg_over_time", ma, self.market), self.agg("avg_over_time", mb, self.market)
-            if a is None or b is None:
-                self.skipped.append(name + " (Zweitquelle)")
-                continue
-            self._cmp("vergleich", ma, name, a, b, pct, absolute, unit, "Energy-Charts", "SMARD", True,
-                      2 if unit == "ct/kWh" else 0)
+            a, b = (self.slots("last_over_time", m, self.market, 900) for m in (ma, mb))
+            for m, x, src in ((ma, a, "Energy-Charts"), (mb, b, "SMARD")):
+                if not x:
+                    self.missing[True].setdefault(m, f"{name} ({src})")
+            if a and b:
+                self._pair("vergleich", ma, name, a, b, pct, absolute, unit, "Energy-Charts", "SMARD")
         for name, counter, powers, pct, absolute in ENERGY:
             a, b = (self.agg(f, counter, self.own) for f in ("min_over_time", "max_over_time"))
             p = [self.agg("integrate", m, self.own) for m in powers]
             if a is None or b is None or None in p:
-                self.skipped.append(name + " (Zähler gegen Leistung)")
-                continue
-            self._cmp("energie", counter, name, b - a, sum(p) / 3.6e6, pct, absolute, "kWh", "Zähler", "aus der Leistung", False, 1)
+                continue                            # fehlende Zähler/Leistungen sind oben schon erfasst
+            self.count += 1
+            z, l = b - a, sum(p) / 3.6e6
+            if abs(z - l) > max(absolute, pct / 100 * max(abs(z), abs(l))):
+                self.add("energie", counter, "gelb", f"{name}: Zähler {_n(z, 1)} kWh, aus der Leistung {_n(l, 1)} kWh, passt nicht zusammen")
         # Summe der Nachbarländer = gemeldeter Saldo (findet fehlende oder doppelte Länder)
         s, e = self.market
-        by = {r["metric"].get("__name__", ""): float(r["value"][1]) for r in
-              energy.vm_instant(f'avg_over_time({{__name__=~"cbpf_flow_.*"}}[{e - s}s]) keep_metric_names', e - 1)}
+        by = {r["metric"].get("__name__", ""): {int(float(t)): float(v) for t, v in r["values"]} for r in
+              energy.vm_range('last_over_time({__name__=~"cbpf_flow_.*"}[900s]) keep_metric_names', s + 900, e, 900)}
         total = by.pop("cbpf_flow_sum", None)
-        if total is None or not by:
-            self.skipped.append("Grenzflüsse (Summe)")
-        else:
-            self._cmp("summe", "cbpf_flow_sum", "Grenzflüsse", sum(by.values()), total, 5, 200, "MW", "Länder zusammen", "Saldo", True)
+        if total and by:
+            lands = {t: sum(x[t] for x in by.values()) for t in total if all(t in x for x in by.values())}
+            self._pair("summe", "cbpf_flow_sum", "Grenzflüsse", lands, total, 5, 200, "MW", "Länder zusammen", "Saldo")
 
     def run(self):
         for step in (self.gaps, self.limits, self.counters, self.moving, self.compare):
             step()
-        return {"day": self.day.isoformat(), "t": int(time.time()), "count": self.count,
-                "findings": self.findings, "skipped": self.skipped}
+        for market, names in self.missing.items():
+            if names:
+                self.count += 1
+                self.add("fehlt", ",".join(sorted(names)), "rot",
+                         "Den ganzen Tag keine Werte gespeichert: " + ", ".join(names.values()), market)
+        return {"day": self.day.isoformat(), "t": int(time.time()), "count": self.count, "findings": self.findings}
 
 
 # --------------------------------------------------------------------------- Ablage und Meldung
@@ -254,13 +268,21 @@ def save(st):
 
 
 def alerts(days):
-    """Was gemeldet wird: vom letzten Lauf alles Rote, Gelbes nur, wenn es am Vortag auch schon da war."""
+    """Was gemeldet wird: Rotes aus allen Tagen des letzten Laufs (nach einem Ausfall sind das mehrere), Gelbes nur, wenn
+    es am Tag davor auch schon da war. Rückwirkend geprüfte Tage beim allerersten Lauf ("alt") stehen nur im Verlauf."""
     if not days:
         return []
-    last = max(days)
+    last, out = max(days), {}
     prev = (date.fromisoformat(last) - timedelta(days=1)).isoformat()
     before = {f["id"] for f in days.get(prev, {}).get("findings", [])}
-    return [f for f in days[last]["findings"] if f["level"] == "rot" or f["id"] in before]
+    for k in sorted(days):
+        x = days[k]
+        if k != last and (x.get("alt") or x.get("t", 0) < days[last].get("t", 0) - 3600):
+            continue
+        for f in x["findings"]:
+            if f["level"] == "rot" or (k == last and f["id"] in before):
+                out[f["id"]] = f
+    return list(out.values())
 
 
 def due(st, now):
@@ -273,8 +295,12 @@ def due(st, now):
 def step(now):
     """Fällige Tage prüfen und speichern. Ein Fehler (z. B. Speicher nicht erreichbar) lässt den Tag offen: nächster Versuch."""
     st = load()
-    for d in due(st, now):
-        st["days"][d.isoformat()] = Check(d).run()
+    todo, first = due(st, now), not st["days"]
+    for d in todo:
+        res = Check(d).run()
+        if first and d != todo[-1]:
+            res["alt"] = True
+        st["days"][d.isoformat()] = res
         for old in sorted(st["days"])[:-KEEP_DAYS]:
             del st["days"][old]
         save(st)
