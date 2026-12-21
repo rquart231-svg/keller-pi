@@ -74,4 +74,12 @@
     if (key(window.KELLER) !== before && typeof render === "function") setTimeout(render, 0);
   }
   document.addEventListener("kp:render", e => { if (e.detail.view == "home") load() });
+  // Lüfterrad und Luftstrom im Hausbild bewegen: per JavaScript statt SMIL/CSS, weil Safari/iPhone diese in der
+  // neu eingesetzten Szene nicht abspielte. Kostet nichts, wenn der Lüfter aus ist (keine Elemente) oder die Seite verdeckt ist.
+  (function spin(t) {
+    const a = (t * .26) % 360, off = (14 - (t * .02) % 14).toFixed(1);
+    for (const g of document.querySelectorAll(".kfan.on .kfrot")) g.setAttribute("transform", "rotate(" + a.toFixed(1) + ")");
+    for (const p of document.querySelectorAll(".kfan.on .kfair")) p.setAttribute("stroke-dashoffset", off);
+    requestAnimationFrame(spin);
+  })(0);
 })();

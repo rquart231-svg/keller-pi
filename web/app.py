@@ -27,6 +27,17 @@ import plan
 import waste
 
 app = FastAPI(title="Keller")
+
+
+@app.middleware("http")
+async def no_stale_html(request, call_next):
+    """Startseite nie aus dem Browser-Cache (iPhone/HA-App zeigten sonst alte Versionen); JS/CSS kommen per ?v= frisch."""
+    resp = await call_next(request)
+    if request.url.path in ("/", "/index.html"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 app.include_router(energy.router)
 app.include_router(waste.router)
 app.include_router(plan.router)
