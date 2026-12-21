@@ -1,0 +1,39 @@
+# Bedeutung der Viessmann-Stoercodes (Vitodens 200 / Regelung Vitotronic, Anzeige am Display hexadezimal).
+# Geprueft 21.12.2026 gegen Viessmann Service Instructions Vitodens 200-W (B2HA, Stoercodes S. 70-77, manualslib 869695).
+# Einen Code 0/00 gibt es dort nicht (kleinster Code 0F = Wartung). Mit "(ungeprueft)" markierte Eintraege stehen
+# in dieser Anleitung nicht, sind aber bei Vitodens 200-W mit interner Pumpe ueblich.
+# Unbekannte Codes zeigt das Dashboard trotzdem an ("Bedeutung nicht hinterlegt").
+"0F": Wartung fällig (nur Hinweis)
+"10": Außentemperaturfühler Kurzschluss
+"18": Außentemperaturfühler Unterbrechung
+"20": Vorlauftemperaturfühler (Anlage) Kurzschluss
+"28": Vorlauftemperaturfühler (Anlage) Unterbrechung
+"30": Kesseltemperaturfühler Kurzschluss
+"38": Kesseltemperaturfühler Unterbrechung
+"50": Speichertemperaturfühler Warmwasser Kurzschluss
+"58": Speichertemperaturfühler Warmwasser Unterbrechung
+"A8": Luft in der Umwälzpumpe oder zu wenig Wasserdurchfluss (Anlage entlüften, Druck prüfen) (ungeprüft)
+"A4": Maximaler Anlagendruck überschritten
+"B0": Abgastemperaturfühler Kurzschluss
+"B7": Codierstecker fehlt, defekt oder falsch
+"B8": Abgastemperaturfühler Unterbrechung
+"E1": Ionisationsstrom beim Kalibrieren zu hoch
+"E2": Zu wenig Heizwasserdurchfluss beim Kalibrieren
+"E3": Zu wenig Wärmeabnahme beim Kalibrieren (Heizkörperventile öffnen)
+"E5": Flammenverstärker interner Fehler
+"E7": Ionisationsstrom zu klein (Gaszufuhr, Elektrode prüfen)
+"E8": Ionisationsstrom außerhalb des Bereichs (Gaszufuhr prüfen)
+"EB": Wiederholter Flammenverlust
+"EE": Kein Flammensignal beim Brennerstart (Gashahn offen? Gasversorgung prüfen)
+"EF": Flamme kurz nach dem Zünden wieder aus
+"F1": Abgastemperatur zu hoch (über 110 °C)
+"F2": Temperaturbegrenzer hat ausgelöst (Wasserdruck/Durchfluss prüfen)
+"F3": Flammensignal schon vor dem Brennerstart
+"F4": Kein Flammensignal (Gaszufuhr, Zündung prüfen) (ungeprüft)
+"F8": Brennstoffventil schließt zu spät
+"F9": Gebläsedrehzahl beim Brennerstart zu niedrig
+"FA": Gebläse steht nicht still
+"FC": Gasventil bzw. Modulationsventil gestört oder Abgasweg blockiert
+"FD": Codierstecker des Kessels fehlt
+"FE": Fehler im Feuerungsautomaten
+"FF": Codierstecker oder Hauptplatine beschädigt bzw. falsch

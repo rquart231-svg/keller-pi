@@ -103,6 +103,7 @@ class Source:
             vals = [v for v in vals if v is not None]
             avail += sum(s.get("state") not in ("unavailable", "unknown") for s in ss)
             if key.startswith("error"):
+                ss = [s for s in ss if "burner_error_code" not in s["entity_id"]]   # eigene MQTT-Weiterleitung, nicht zuruecklesen
                 bad = [s for s in ss if self._is_error(s, c)]
                 if bad:
                     s = bad[0]
@@ -125,9 +126,9 @@ class Source:
         for f, code, st, entries in self.diag_errors:
             bad = (code not in (None, 0, "0")) or (st not in (None, "ok", "OK")) or bool(entries)
             if f.endswith("errorStatus") and code is not None:
-                out.append(("burner_error_code", float(code) if str(code).lstrip("-").isdigit() else -1.0, "", "heating"))
+                out.append(("burner_error_code", code_num(code), "", "heating"))
             if bad:
-                det = f"Code {code}" if code not in (None, 0, "0") else (str(entries)[:60] if entries else f"Status {st}")
+                det = code_text(code) if code not in (None, 0, "0") else (str(entries)[:60] if entries else f"Status {st}")
                 act[f"diag:{f}"[:64]] = ("rot", f"Heizung meldet Störung: {det}"[:255],
                                          "Display der Heizung ansehen (Code steht dort auch). Ggf. Entstörtaste drücken. "
                                          "Kommt er wieder: Heizungsbauer. Bei Gasgeruch: raus, Notruf 112.")
@@ -161,6 +162,7 @@ class Source:
 
     @staticmethod
     def _is_error(s, c):
+        """Fehlerzustand einer HA-Entitaet: 0 / 0.0 / ok = kein Fehler."""
         st = str(s.get("state", "")).strip().lower()
         if st in ("", "unknown", "unavailable", "none"):
             return False
@@ -173,3 +175,32 @@ class Source:
         except ValueError:
             pass
         return st not in ok
+
+
+_CODES = None
+
+
+def _codes():
+    global _CODES
+    if _CODES is None:
+        try:
+            import yaml
+            with open("/app/config/vicare-codes.yaml", encoding="utf-8") as f:
+                _CODES = {str(k).upper(): v for k, v in (yaml.safe_load(f) or {}).items()}
+        except Exception:
+            _CODES = {}
+    return _CODES
+
+
+def code_num(code):
+    """Viessmann-Stoercode (Display hexadezimal, z. B. 'F4') als Zahl fuer VM; 0 = kein Fehler, -1 = nicht lesbar."""
+    try:
+        return float(int(str(code).strip(), 16))
+    except (TypeError, ValueError):
+        return -1.0
+
+
+def code_text(code):
+    """'Code F4: Kein Flammensignal …' – Codes ungleich 0 immer mit Bedeutung."""
+    c = str(code).strip().upper()
+    return f"Code {c}: {_codes().get(c, 'Bedeutung nicht hinterlegt, im Display bzw. ViCare-App nachsehen')}"
