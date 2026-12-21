@@ -53,9 +53,9 @@ const STAGE=[
   {t:"Brandenburg · Zuhause",z:[14.25,52.4,3.2],hl:["BB","BE"],home:1},
   {t:"Woher kommt der Strom, wohin geht er?",sankey:1},
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
-const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["neg","Negativpreise"],
-  ["rek","Deine Rekorde"],["t24","Die letzten 24 Stunden"],["jump","Sprung zur vollen Stunde"],["gas","Gasspeicher"],["lng","LNG-Terminals"],["stor","Batteriespeicher"],["pump","Pumpspeicher"],
-  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
+const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["spread","Preis-Spanne heute"],["neg","Negativpreise"],
+  ["rek","Deine Rekorde"],["t24","Die letzten 24 Stunden"],["jump","Sprung zur vollen Stunde"],["fq","Netzqualität heute"],["gas","Gasspeicher"],["lng","LNG-Terminals"],["stor","Batteriespeicher"],["pump","Pumpspeicher"],
+  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["ausbau","Ausbau gegen Ziel 2030"],["eu","CO₂ im Ländervergleich"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={xT:0,fc:null,lng:null,jump:null,ev:null,pump:null,stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
@@ -404,6 +404,46 @@ function lastInfo(){const ld=D.live&&D.live.load,n=D.mix&&D.mix.now,fr=D.live&&D
     <p class="ltfoot">Kein offizieller Wert: vier Messwerte, gewichtet zu einer Zahl (Verbrauch und Nord-Süd-Wind je 30, Frequenz und Grenzflüsse je 20). Engpässe einzelner Leitungen veröffentlichen die Netzbetreiber nicht live.</p>`}
 
 function jumpLine(){const el=q("#ltfj"),H=D.jump&&D.jump.hours,z=H&&H[H.length-1];if(el)el.textContent=z?`Stundenwechsel ${hm(z.hour)} Uhr: ${sg(z.dev50_mhz)} mHz${z.recovery_s!=null?`, nach ${f(z.recovery_s)} s ruhig`:""}`:""}
+/* ---------- Nacht 21.12.: Ausbau gegen Ziel, CO₂ Europa, Netzqualität, Preis-Spanne ---------- */
+function ausbauInfo(){const B=D.stor&&D.stor.build;if(!B)return staleNote(D.stor)||`<p class="ltmuted">Ausbaudaten werden geladen.</p>`;
+  const nm={solar:["☀️ Solar",K.yellow],won:["🌬️ Wind an Land",K.cyan],woff:["🌊 Wind auf See","#5b8def"]};
+  const rows=Object.keys(nm).map(k=>{const R=B[k],act=R.filter(x=>x[1]!=null),z=act[act.length-1],prev=act[act.length-2],goal=R.find(x=>x[0]==2030),G=goal&&goal[2];
+    const pl=R.find(x=>x[0]==z[0]&&x[2]!=null),need=G&&z[0]<2030?(G-z[1])/(2030-z[0]):null,last=prev?z[1]-prev[1]:null;
+    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):need!=null&&last!=null?(last>=need?["auf Kurs",K.green]:["zu langsam",K.red]):["",K.dim];
+    return `<div class="ltbuild"><div class="ltbh"><span>${nm[k][0]}</span><b>${f(z[1],1)} GW</b><em style="color:${st[1]}">${st[0]}</em></div>
+      <div class="ltbt"><i style="width:${Math.min(100,100*z[1]/G)}%;background:${nm[k][1]}"></i>${pl?`<s style="left:${Math.min(100,100*pl[2]/G)}%" title="Plan ${z[0]}"></s>`:""}</div>
+      <small>Ziel 2030: ${f(G)} GW${pl?` · Plan ${z[0]}: ${f(pl[2])}`:""} · nötig ${f(need,1)} GW/Jahr, zuletzt +${f(last,1)}</small></div>`});
+  return rows.join("")+`<div class="ltleg" style="margin-top:6px"><span><i class="ltmark"></i>Plan für dieses Jahr</span></div>
+    <p class="ltfoot">Ziele laut EEG 2023 und Windenergie-auf-See-Gesetz. Werte ${B.solar.filter(x=>x[1]!=null).pop()[0]} vorläufig. Quelle: Energy-Charts (Fraunhofer ISE).</p>`}
+
+function euInfo(){const E=D.eu,R=E&&E.rows;if(!R||!R.length)return`<p class="ltmuted">Ländervergleich wird geladen.</p>`;
+  const rows=R.filter(x=>x.complete||x.cc=="de"),mx=Math.max(...rows.map(x=>x.g_kwh),100),de=rows.findIndex(x=>x.cc=="de");
+  const cmp=innerWidth>=1100&&innerHeight<=950,show=rows.filter((x,i)=>i<(cmp?3:4)||i>=rows.length-(cmp?1:3)||x.cc=="de");
+  const col=g=>g<150?K.green:g<350?K.yellow:K.red;
+  return `<div class="ltwhy" style="border-color:${col(rows[de]&&rows[de].g_kwh)}"><small>Letzte 30 Tage, CO₂ je Kilowattstunde Strom</small><b style="color:${col(rows[de]&&rows[de].g_kwh)}">Deutschland: ${f(rows[de]&&rows[de].g_kwh)} g · Platz ${de+1} von ${rows.length}</b></div>
+    ${show.map(x=>`<div class="ltu${x.cc=="de"?" ltde":""}"><span>${e(x.name)}</span><div class="ltut"><i style="width:${100*x.g_kwh/mx}%;background:${col(x.g_kwh)}"></i></div><b>${f(x.g_kwh)} g</b><em>Wind+Solar ${f(x.ws)} % · Kernkraft ${f(x.nuclear)} %</em></div>`).join("")}
+    <p class="ltfoot">Direkte Emissionen im Kraftwerk. Wenig CO₂ haben Länder mit viel Wasserkraft oder Kernkraft. Quelle: Energy-Charts (ENTSO-E), Umweltbundesamt-Faktoren.</p>`}
+
+function fqInfo(){const Q=D.fq;if(!Q||!Q.n)return`<p class="ltmuted">Frequenzmessung von heute fehlt noch.</p>`;
+  const ok=Q.in50_pct;return `<div class="ltwx"><b style="color:${ok>=98?K.green:ok>=95?K.yellow:K.red}">${f(ok,1)} %</b><span>der Zeit heute innerhalb ±0,05 Hz, gemessen an deinem Hausanschluss</span></div>
+    <div class="ltr"><span>Minuten außerhalb ±0,05 Hz</span><b>${f(Q.out50_min)} min</b><em>von ${f(Q.minutes)} min</em></div>
+    <div class="ltr"><span>Minuten außerhalb ±0,1 Hz</span><b>${f(Q.out100_min)} min</b><em>${Q.out100_min?"deutliche Abweichung":"keine"}</em></div>
+    <div class="ltr"><span>Tiefster Wert</span><b>${f(Q.min[1],3)} Hz</b><em>${hm(Q.min[0])} Uhr</em></div>
+    <div class="ltr"><span>Höchster Wert</span><b>${f(Q.max[1],3)} Hz</b><em>${hm(Q.max[0])} Uhr</em></div>
+    <p class="ltexp">Die Frequenz zeigt, ob Erzeugung und Verbrauch in ganz Europa im Gleichgewicht sind. Ab 49,8 Hz wird es ernst, ab 49,0 Hz werden Verbraucher abgeschaltet.</p>
+    <p class="ltfoot">Eigene Messung des Wechselrichters alle 2 Sekunden.</p>`}
+
+function spreadInfo(){const a=(D.price&&D.price.slots||[]).filter(x=>x.spot!=null);if(a.length<8)return`<p class="ltmuted">Noch keine Preise.</p>`;
+  const lo=a.reduce((m,x)=>x.spot<m.spot?x:m),hi=a.reduce((m,x)=>x.spot>m.spot?x:m),sp=hi.spot-lo.spot,neg=a.filter(x=>x.spot<0).length/4*(a.length>30?1:4);
+  const earn=sp*10*0.85;   /* ct/kWh -> €/MWh, 85 % Wirkungsgrad */
+  return `<div class="ltwx"><b style="color:${K.cyan}">${f(sp,1)} ct</b><span>Preis-Spanne heute an der Börse</span></div>
+    <div class="ltr"><span>Billigste Viertelstunde</span><b>${f(lo.spot,1)} ct/kWh</b><em>${hm(lo.t)} Uhr</em></div>
+    <div class="ltr"><span>Teuerste Viertelstunde</span><b>${f(hi.spot,1)} ct/kWh</b><em>${hm(hi.t)} Uhr</em></div>
+    <div class="ltr"><span>Ein Großspeicher verdient damit</span><b>≈ ${f(earn)} € je MWh</b><em>einmal laden, einmal verkaufen</em></div>
+    ${neg?`<div class="ltr"><span>Stunden mit negativem Preis</span><b>${f(neg,1)} h</b><em></em></div>`:""}
+    <p class="ltexp">Je größer die Spanne, desto mehr lohnen sich Speicher, die billig laden und teuer zurückgeben. Große Spannen zeigen auch: Strom ist zeitweise knapp und zeitweise übrig.</p>
+    <p class="ltfoot">Day-Ahead-Börse DE-LU, Viertelstunden. Rechnung vereinfacht, ohne Netzentgelte und Verschleiß.</p>`}
+
 function staleNote(x){return x&&x.stale?`<p class="ltstale">⚠️ Quelle gerade nicht erreichbar${x.as_of?`, Stand ${new Date(x.as_of*1000).toLocaleString("de-DE",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})} Uhr`:""}. Neuer Versuch läuft automatisch.</p>`:""}
 /* ---------- Kennzahlen oben ---------- */
 function genNow(){const n=D.mix&&D.mix.now;return n?Object.values(n.mw).reduce((a,b)=>a+b,0):null}
@@ -507,7 +547,7 @@ function sineStart(){if(!SIN.raf&&!matchMedia("(prefers-reduced-motion: reduce)"
 // Diagramme in echter Pixelbreite zeichnen, damit Schrift überall gleich groß bleibt
 function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWidth||420)),ch=b&&b.clientHeight||0;
   if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -630,6 +670,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
       api("plan/today").then(x=>D.plan=x).catch(()=>{}),api("records").then(x=>D.rec=x).catch(()=>{}),api("weather").then(x=>D.wx=x).catch(()=>{}))}
   if(Date.now()-D.gT>3600e3){D.gT=Date.now();tasks.push(api("grid/gas").then(x=>D.gas=x).catch(()=>{}),api("grid/storage").then(x=>D.stor=x).catch(()=>{}),api("grid/eingriffe").then(x=>D.eingr=x).catch(()=>{}))}
   if(Date.now()-D.xT>3600e3){D.xT=Date.now();const bad=x=>{if(!x||x.stale||x.error)D.xT=Date.now()-3000e3;return x};tasks.push(api("grid/forecast").then(x=>D.fc=bad(x)).catch(()=>bad()),api("grid/lng").then(x=>D.lng=bad(x)).catch(()=>bad()))}
+  tasks.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);tasks.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
   tasks.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
   if(Date.now()-D.fT>3600e3)tasks.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}

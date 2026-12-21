@@ -244,3 +244,9 @@ html.lt-on header h1{color:#e9eef4}
 .ltsub{font-size:.78em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--d);margin:10px 0 2px}
 .ltfj{color:var(--d);font-size:.82em;margin:-2px 0 4px;text-align:center;min-height:1.2em}
 @media (min-width:1100px) and (max-height:950px){.ltfj{display:none}}
+.ltbuild{margin:6px 0 10px}.ltbh{display:flex;align-items:baseline;gap:10px}.ltbh span{flex:1}.ltbh b{font-size:1.15em}.ltbh em{font-style:normal;font-size:.85em;font-weight:700}
+.ltbt{position:relative;height:12px;border-radius:6px;background:#1c2836;margin:4px 0 3px}.ltbt i{display:block;height:100%;border-radius:6px}
+.ltbt s{position:absolute;top:-4px;width:3px;height:20px;background:#fff;border-radius:2px;margin-left:-1px}
+.ltbuild small{color:var(--d);font-size:.8em}
+.ltleg i.ltmark{width:3px;height:14px;border-radius:2px;background:#fff;vertical-align:-2px}
+.ltu.ltde span{font-weight:800;color:#fff}

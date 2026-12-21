@@ -211,6 +211,15 @@ def _storage():
             rows.append({"year": int(str(y)[:4]), "gw": round(gw or 0, 1), "gwh": round(gwh, 1),
                          "pump_gw": round((pt.get("Hydro pumped storage") or [0] * len(t))[i] or 0, 1)})
     res = {"years": [x for x in rows if x["year"] >= 2015], "source": "Energy-Charts (Fraunhofer ISE), installierte Leistung"}
+    # Ausbau gegen gesetzliche Ziele (EEG 2023, WindSeeG), gleiche Antwort, kein zusaetzlicher Abruf
+    keys = {"solar": ("Solar DC", "Solar planned (EEG 2023)"), "won": ("Wind onshore", "Wind onshore planned (EEG 2023)"),
+            "woff": ("Wind offshore", "Wind offshore planned (WindSeeG)")}
+    build = {}
+    for k, (ist, plan) in keys.items():
+        a, b = pt.get(ist) or [], pt.get(plan) or []
+        build[k] = [[int(str(y)[:4]), round(a[i], 1) if i < len(a) and a[i] is not None else None,
+                     round(b[i], 1) if i < len(b) and b[i] is not None else None] for i, y in enumerate(t) if int(str(y)[:4]) >= 2019]
+    res["build"] = build
     _STO.update(t=time.time(), res=res)
     return res
 

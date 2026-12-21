@@ -303,3 +303,28 @@ def events():
     res = {"from": int(now - 86400), "to": int(now), "events": out[-14:]}
     _EV.update(t=now, res=res)
     return res
+
+
+# --------------------------------------------------------------------------- Netzqualitaet (eigene Messung)
+_FQ = {"t": 0, "res": None}
+
+
+@router.get("/freqstats")
+def freqstats():
+    """Netzfrequenz am Haus seit Mitternacht: Minuten ausserhalb +-50 / +-100 mHz, Extremwerte. Alle 10 min neu."""
+    if _FQ["res"] and time.time() - _FQ["t"] < 600:
+        return _FQ["res"]
+    now = datetime.now(TZ)
+    d0 = datetime(now.year, now.month, now.day, tzinfo=TZ).timestamp()
+    r = vm_range("deye_grid_frequency", d0, now.timestamp(), 10)
+    v = [(float(t), float(x)) for t, x in (r[0]["values"] if r else []) if 45 < float(x) < 55]
+    if not v:
+        return {"n": 0}
+    o50 = sum(1 for _, x in v if abs(x - 50) > 0.05)
+    o100 = sum(1 for _, x in v if abs(x - 50) > 0.1)
+    lo, hi = min(v, key=lambda p: p[1]), max(v, key=lambda p: p[1])
+    res = {"n": len(v), "minutes": round(len(v) / 6), "out50_min": round(o50 / 6), "out100_min": round(o100 / 6),
+           "in50_pct": round(100 - 100 * o50 / len(v), 1), "min": [int(lo[0]), round(lo[1], 3)], "max": [int(hi[0]), round(hi[1], 3)],
+           "mean": round(_mean([x for _, x in v]), 4)}
+    _FQ.update(t=time.time(), res=res)
+    return res
