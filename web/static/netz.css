@@ -81,7 +81,7 @@ html.lt-on header h1{color:#e9eef4}
 .ltov{background:#0b1219;border:1px solid #2a3b4f;border-radius:12px;padding:8px 12px;font-size:.88em;animation:ltin .5s ease}
 .ltovs{display:flex;flex-direction:column;gap:4px}.ltovs div{display:flex;justify-content:space-between;gap:12px}.ltovs b{white-space:nowrap}
 .ltovh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
-.ltmleg{color:var(--d);font-size:.85em;text-align:center;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltmleg{color:var(--d);font-size:.85em;text-align:center;margin-top:4px;line-height:1.3}
 .ltfade{animation:ltin .6s ease}
 @media (prefers-reduced-motion:reduce){.ldots{animation:none;stroke-dasharray:none;opacity:.8}.ltfade,.ltov,.ltticker.in{animation:none}}
 

@@ -83,19 +83,21 @@ function halfDay(lat,h0,dec){const R=Math.PI/180,x=(Math.sin(h0*R)-Math.sin(lat*
 const NOP=[.34,.2,.16];
 function nightSvg(ms){ms=ms||Date.now();const s=sunAt(ms),L0=-8,L1=30,B0=40,B1=64;let c=s.c;while(c<-170)c+=360;while(c>=190)c-=360;
   const cl=v=>Math.max(L0,Math.min(L1,v)),lats=[];for(let la=B1;la>=B0-1e-9;la-=.5)lats.push(la);
-  let out="",line="";[-.833,-6,-12].forEach((h0,i)=>{const ev=[],mo=[];lats.forEach(la=>{const H0=halfDay(la,h0,s.dec);ev.push([cl(c+H0),la]);mo.push([cl(c-H0),la])});
+  let out="",line="";[-.833,-6,-12].forEach((h0,i)=>{// Nacht = [c+H0, c+360−H0] (östlich) bzw. [c−360+H0, c−H0] (westlich), je auf den Kartenausschnitt begrenzt
+    const ev=[],ev2=[],mo=[],mo2=[];lats.forEach(la=>{const H0=halfDay(la,h0,s.dec);ev.push([cl(c+H0),la]);ev2.push([cl(c+360-H0),la]);mo.push([cl(c-H0),la]);mo2.push([cl(c-360+H0),la])});
     const P=pts=>pts.map(p=>`${X(p[0])},${Y(p[1])}`).join(" ");
-    out+=`<polygon points="${P(ev)} ${X(L1)},${Y(B0)} ${X(L1)},${Y(B1)}" fill="#000" fill-opacity="${NOP[i]}"/><polygon points="${P(mo)} ${X(L0)},${Y(B0)} ${X(L0)},${Y(B1)}" fill="#000" fill-opacity="${NOP[i]}"/>`;
+    out+=`<polygon points="${P(ev)} ${P(ev2.reverse())}" fill="#000" fill-opacity="${NOP[i]}"/><polygon points="${P(mo2)} ${P(mo.reverse())}" fill="#000" fill-opacity="${NOP[i]}"/>`;
+    ev.length=0;lats.forEach(la=>ev.push([cl(c+halfDay(la,h0,s.dec)),la]));mo.length=0;lats.forEach(la=>mo.push([cl(c-halfDay(la,h0,s.dec)),la]));
     if(!i){const seg=pts=>pts.filter(p=>p[0]>L0&&p[0]<L1);[ev,mo].forEach(a=>{const b=seg(a);if(b.length>1)line+=`<polyline points="${P(b)}" class="lterm"/>`})}});
   return out+line}
 const WCOL={2:"#f6c344",3:"#ff8c42",4:"#ff6159",5:"#c26bff"},WNAME={2:"Wetterwarnung",3:"markantes Wetter",4:"Unwetter",5:"extremes Unwetter"};
 function warnSvg(){const W=D.warn,G=window.NETZGEO;if(!W||!W.states||!G)return"";let s="";
   for(const k in W.states){const lv=W.states[k];if(lv>=2&&G.states[k])s+=`<path d="${G.states[k].d}" fill="${WCOL[lv]}" fill-opacity="${lv>=4?.42:.28}" stroke="${WCOL[lv]}" stroke-width="1.4" stroke-opacity=".9" class="lwarn"/>`}
   return s}
-function mapLayers(){const n=q("#ltnight"),w=q("#ltwarn");if(n)n.innerHTML=nightSvg();if(w)w.innerHTML=warnSvg();const l=q("#v-netz .ltmwl"),c=D.warn&&D.warn.states?Object.keys(D.warn.states).length:0;if(l)l.textContent=c?` · Land gefärbt = Wetterwarnung`:""}
+function mapLayers(){const n=q("#ltnight"),w=q("#ltwarn");if(n)n.innerHTML=nightSvg();if(w)w.innerHTML=warnSvg();const l=q("#v-netz .ltmwl"),c=D.warn&&D.warn.states?Object.keys(D.warn.states).length:0;if(l)l.textContent=c?` · Land farbig = Warnung`:""}
 function sunTimes(lon,lat,ms){const d0=new Date(ms);d0.setHours(12,0,0,0);const s=sunAt(+d0),H0=halfDay(lat,-.833,s.dec);
   // Sonnenhöchststand: Stundenwinkel 0 → Zeitpunkt, an dem c = lon
-  let dc=lon-s.c;while(dc>180)dc-=360;while(dc<-180)dc+=360;const noon=+d0-dc/15*36e5/1.0027379;
+  let dc=lon-s.c;while(dc>180)dc-=360;while(dc<-180)dc+=360;const noon=+d0-dc/15*36e5;
   return{up:H0>0&&H0<180?(noon-H0/15*36e5)/1e3:null,down:H0>0&&H0<180?(noon+H0/15*36e5)/1e3:null,noon:noon/1e3}}
 function mapSvg(){const d=D.flows,G=window.NETZGEO;if(!d)return"";const fl=(d.now&&d.now.flows)||{},rows={};d.countries.forEach(r=>rows[r.cc]=r);
   const mx=Math.max(500,...Object.values(fl).map(Math.abs));
@@ -582,7 +584,7 @@ function chartWH(h0){const b=q("#ltinb"),w=Math.max(260,Math.round(b&&b.clientWi
   if(FIT_H)return[w,FIT_H];return[w,Math.round(Math.max(h0,Math.min(300,ch>200?ch-110:h0)))]}
 function wd(t){const d=new Date(t*1e3),n=new Date();if(d.toDateString()==n.toDateString())return"";const m=new Date(+n+864e5);return d.toDateString()==m.toDateString()?"morgen ":d.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})+" "}
 function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now),el=sunElev(HOME[0],HOME[1],now);
-  const sun=`<div class="ltr"><span>Sonne bei dir</span><b>${el>-.833?"☀️ Tag":"🌙 Nacht"}</b><em>${st.up?`auf ${hm(st.up)} · unter ${hm(st.down)} Uhr`:"–"}</em></div>
+  const sun=`<div class="ltr"><span>Sonne bei dir</span><b>${el>-.833?"☀️ Tag":el>-6?"🌅 Dämmerung":"🌙 Nacht"}</b><em>${st.up?`auf ${hm(st.up)} · unter ${hm(st.down)} Uhr`:"–"}</em></div>
     <div class="ltr"><span>Tageslänge</span><b>${st.up?f((st.down-st.up)/3600,1)+" h":"–"}</b><em>Sonnenhöhe jetzt ${f(el,0)}°</em></div>`;
   if(!W||W.error)return sun+`<p class="ltmuted">Warnungen des Wetterdienstes gerade nicht abrufbar.</p>`;
   const lab=x=>`<b style="color:${WCOL[x.level]}">${e(WNAME[x.level]||"")}</b>`,tt=x=>x.active?(x.end?`bis ${wd(x.end)}${hm(x.end)} Uhr`:"bis auf Weiteres"):`ab ${wd(x.start)}${hm(x.start)} Uhr`;
@@ -591,7 +593,7 @@ function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now
   const it=(W.items||[]).slice(0,4);
   s+=it.length?it.map(x=>`<div class="ltr ltu"><span>${e(x.event)}</span>${lab(x)}<em>${x.regions} Kreis${x.regions>1?"e":""} · ${e(x.states.join(", "))} · ${tt(x)}</em></div>`).join("")
     :`<p class="ltmuted">Deutschlandweit gerade keine Warnung ab Stufe Gelb.</p>`;
-  s+=`<p class="ltexp">Auf der Karte sind Bundesländer mit gültiger Warnung eingefärbt (Gelb, Orange, Rot, Violett), der Schatten zeigt, wo die Sonne gerade untergegangen ist. Sturm bringt viel Windstrom, Schnee auf den Modulen nimmt Solarstrom weg.</p>
+  s+=`<p class="ltexp">Auf der Karte sind Bundesländer mit gültiger Warnung eingefärbt (Gelb, Orange, Rot, Violett), der Schatten zeigt, wo gerade Nacht oder Dämmerung ist (je dunkler, desto tiefer die Sonne). Starker Wind bringt viel Windstrom, bei Orkan schalten Anlagen zum Schutz ab; Schnee auf den Modulen nimmt Solarstrom weg.</p>
     <p class="ltfoot">Quelle: Deutscher Wetterdienst, amtliche Warnungen je Landkreis${W.stale?" (älterer Stand)":""}, ${nst} Bundesl${nst==1?"and":"änder"} betroffen. Sonnenstand berechnet.</p>`;
   return s}
 function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
@@ -654,7 +656,7 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");
   if(sc.sankey||sc.house||sc.day||sc.facts){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null}
-  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + = Import · Kreisfarbe = größte Quelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
+  else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     document.querySelectorAll("#v-netz .lst").forEach(p=>p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0)));
     zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
