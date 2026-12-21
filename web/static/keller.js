@@ -66,8 +66,12 @@
   async function load(force) {
     if (!force && Date.now() - T < 10e3) return paint();
     T = Date.now();
+    const key = k => k ? [k.online, k.m && k.m.fan_on, k.m && k.m.water_alarm].join() : "";
+    const before = key(window.KELLER);
     try { window.KELLER = await api("keller"); localStorage.setItem("kp_keller_v1", JSON.stringify({ t: Date.now(), d: window.KELLER })) } catch (e) { }
     paint();
+    // Lüfter oder Alarm hat sich geändert: Hausbild gleich neu zeichnen, nicht erst beim nächsten 10-s-Takt
+    if (key(window.KELLER) !== before && typeof render === "function") setTimeout(render, 0);
   }
   document.addEventListener("kp:render", e => { if (e.detail.view == "home") load() });
 })();
