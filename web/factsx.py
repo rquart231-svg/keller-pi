@@ -227,6 +227,11 @@ def _storage():
 @router.get("/health")
 def health():
     """Zustand der externen Quellen des Energie-Leitstands (fuer Kachel-Hinweis und Waechter)."""
+    try:
+        import fakten          # Plausibilitaet + Faktenliste (spaet importiert, fakten importiert factsx)
+        fakten.run_checks()
+    except Exception:
+        pass
     now = time.time()
     return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None}
                                      for k, v in sorted(SRC.items())]}

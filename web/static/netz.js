@@ -57,7 +57,7 @@ const STAGE=[
   {t:"Faktencheck · Strommix seit 2015",facts:1}];
 const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["warum","Warum der Preis?"],["imp","Import · heute"],["akku","Dein Akku"],["price","Börsenpreis"],["spread","Preis-Spanne heute"],["neg","Negativpreise"],
   ["rek","Deine Rekorde"],["t24","Die letzten 24 Stunden"],["jump","Sprung zur vollen Stunde"],["fq","Netzqualität heute"],["gas","Gasspeicher"],["lng","LNG-Terminals"],["stor","Batteriespeicher"],["pump","Pumpspeicher"],
-  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["ausbau","Ausbau gegen Ziel 2030"],["eu","CO₂ im Ländervergleich"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["unw","Wetterwarnungen · Tag und Nacht"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"]];
+  ["teil","Strompreis-Anteile"],["eingr","Netzeingriffe"],["kost","Energiewende-Kosten"],["ausbau","Ausbau gegen Ziel 2030"],["eu","CO₂ im Ländervergleich"],["prog","Prognose gegen Wirklichkeit"],["wx","Wetter und Sonne"],["unw","Wetterwarnungen · Tag und Nacht"],["gen","Erzeugung DE"],["src","Auslastung · jetzt"],["last","Netzbelastung"],["low","Dunkelflaute"],["fakt","Feste Annahmen · Stand"]];
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={xT:0,fc:null,lng:null,jump:null,ev:null,pump:null,stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
@@ -598,7 +598,13 @@ function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now
   s+=`<p class="ltexp">Auf der Karte sind Bundesländer mit gültiger Warnung eingefärbt (Gelb, Orange, Rot, Violett), der Schatten zeigt, wo gerade Nacht oder Dämmerung ist (je dunkler, desto tiefer die Sonne). Starker Wind bringt viel Windstrom, bei Orkan schalten Anlagen zum Schutz ab; Schnee auf den Modulen nimmt Solarstrom weg.</p>
     <p class="ltfoot">Quelle: Deutscher Wetterdienst, amtliche Warnungen je Landkreis${W.stale?" (älterer Stand)":""}, ${nst} Bundesl${nst==1?"and":"änder"} betroffen. Sonnenstand berechnet.</p>`;
   return s}
-function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
+function faktInfo(){const F=D.fakt&&D.fakt.items;if(!F)return`<p class="ltmuted">Liste lädt…</p>`;const late=F.filter(x=>x.overdue).length;
+  const dd=s=>{const d=new Date(s+"T12:00:00");return isNaN(d)?s:d.toLocaleDateString("de-DE",{month:"2-digit",year:"numeric"})};
+  const fv=x=>x.unit=="Datum"?new Date(x.value+"T12:00:00").toLocaleDateString("de-DE"):x.unit=="Jahr"?String(x.value):String(x.value).replace(".",",")+" "+e(x.unit);
+  return `<div class="ltwx"><b style="color:${late?K.yellow:K.green}">${late?late+" zu prüfen":"Alle Werte aktuell"}</b><span>${F.length} feste Werte aus Gesetzen und Statistiken, die keine Schnittstelle liefert</span></div>`+
+    F.filter(x=>typeof x.value=="number"||x.unit=="Datum").slice(0,7).map(x=>`<div class="ltr"><span>${x.overdue?"⚠️ ":""}${e(x.text)}</span><b>${fv(x)}</b><em>${dd(x.stand)}</em></div>`).join("")+
+    `<p class="ltfoot">Einmal im Monat werden diese Werte automatisch mit den Quellen abgeglichen (BNetzA, Gesetze, UBA, Netzbetreiber). Live-Werte prüft ein Wächter auf plausible Bereiche.</p>`}
+function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0)return houseInfo(k);if(k=="warum")return priceWhy();if(k=="neg")return negInfo();if(k=="teil")return partsInfo();if(k=="gas")return gasInfo();if(k=="stor")return storInfo();if(k=="eingr")return eingrInfo();if(k=="kost")return kostInfo();const X={fakt:faktInfo,unw:unwInfo,ausbau:ausbauInfo,eu:euInfo,fq:fqInfo,spread:spreadInfo,jump:jumpInfo,prog:progInfo,t24:t24Info,pump:pumpInfo,lng:lngInfo,dich:dichInfo,last:lastInfo};if(X[k])return X[k]();
   if(k=="imp"){const t=d&&d.total;if(!t||!t.imp)return`<p class="ltmuted">${dw()} noch kein Import.</p>`;const tot=t.imp;
     const bar=Object.entries(d.mix_imp||{}).filter(x=>x[1]>0).map(([c,v])=>`<i style="width:${100*v/tot}%;background:${cc(c)}"></i>`).join("");
     const row=(ic,l,v)=>`<div class="ltr"><span>${ic} ${l}</span><b>${gwh(v)}</b><em>${pct(v,tot)} %</em></div>`;
@@ -763,6 +769,7 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
   if(Date.now()-(D.wT||0)>10*60e3){D.wT=Date.now();bg.push(api("grid/warn").then(x=>{if(x&&!x.error)D.warn=x;else D.wT=Date.now()-8*60e3}).catch(()=>{D.wT=Date.now()-8*60e3}))}
   bg.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);bg.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
   bg.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
+  if(Date.now()-(D.faT||0)>6*3600e3)bg.push(api("fakten").then(x=>{D.fakt=x;D.faT=Date.now()}).catch(()=>{}));
   if(Date.now()-D.fT>3600e3)bg.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   // Seite erscheint, sobald die Kerndaten da sind; alles andere läuft im Hintergrund nach und erscheint beim nächsten Wechsel
   D.bg=Promise.allSettled(bg).then(()=>{if(view!="netz")return;try{mapLayers();const b=q("#ltinb"),it=INFO[S.info];if(b&&it){b.style.fontSize="";b.innerHTML=`<div>${infoHtml(it[0])}</div>`;fitInfo(b,it[0])}
