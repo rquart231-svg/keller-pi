@@ -45,7 +45,9 @@ SERIES = [
     ("Verbrauch Deutschland (SMARD)", SM + "load_total", 900, True),
     ("Börsenpreis (SMARD)", SM + "price_day_ahead_de_lu", 900, True),
     ("Grenzflüsse", "cbpf_flow_sum", 900, True),
-]
+] + [(f"{name} ({src})", m, 900, True) for name, a, b in (
+    ("Solar Deutschland", "solar", "solar"), ("Wind an Land", "wind_onshore", "wind_onshore"),
+    ("Wind auf See", "wind_offshore", "wind_offshore")) for src, m in (("Energy-Charts", EC + "power_" + a), ("SMARD", SM + "gen_" + b))]
 MAX_GAP_MIN = 60
 MIN_COVER = 90
 
@@ -142,7 +144,7 @@ class Check:
         for name, m, step, market in SERIES:
             s, e = self.span(market)
             have = self.slots("count_over_time", m, (s, e), step)
-            if not have:
+            if not have.keys() - {e}:       # der Wert um 0 Uhr gehört schon zum Folgetag
                 self.missing[market][m] = name
                 continue
             self.count += 1
@@ -221,7 +223,7 @@ class Check:
             for m, x, src in ((ma, a, "Energy-Charts"), (mb, b, "SMARD")):
                 if not x:
                     self.missing[True].setdefault(m, f"{name} ({src})")
-            if a and b:
+            if a and b and not self.missing[True].keys() & {ma, mb}:
                 self._pair("vergleich", ma, name, a, b, pct, absolute, unit, "Energy-Charts", "SMARD")
         for name, counter, powers, pct, absolute in ENERGY:
             a, b = (self.agg(f, counter, self.own) for f in ("min_over_time", "max_over_time"))
@@ -237,7 +239,9 @@ class Check:
         by = {r["metric"].get("__name__", ""): {int(float(t)): float(v) for t, v in r["values"]} for r in
               energy.vm_range('last_over_time({__name__=~"cbpf_flow_.*"}[900s]) keep_metric_names', s + 900, e, 900)}
         total = by.pop("cbpf_flow_sum", None)
-        if total and by:
+        if total and not by:
+            self.missing[True]["cbpf_flow_*"] = "Grenzflüsse der einzelnen Länder"
+        elif total:
             lands = {t: sum(x[t] for x in by.values()) for t in total if all(t in x for x in by.values())}
             self._pair("summe", "cbpf_flow_sum", "Grenzflüsse", lands, total, 5, 200, "MW", "Länder zusammen", "Saldo")
 
@@ -273,14 +277,14 @@ def alerts(days):
     if not days:
         return []
     last, out = max(days), {}
-    prev = (date.fromisoformat(last) - timedelta(days=1)).isoformat()
-    before = {f["id"] for f in days.get(prev, {}).get("findings", [])}
     for k in sorted(days):
         x = days[k]
         if k != last and (x.get("alt") or x.get("t", 0) < days[last].get("t", 0) - 3600):
             continue
+        prev = (date.fromisoformat(k) - timedelta(days=1)).isoformat()
+        before = {f["id"] for f in days.get(prev, {}).get("findings", [])}
         for f in x["findings"]:
-            if f["level"] == "rot" or (k == last and f["id"] in before):
+            if f["level"] == "rot" or f["id"] in before:
                 out[f["id"]] = f
     return list(out.values())
 
@@ -295,10 +299,13 @@ def due(st, now):
 def step(now):
     """Fällige Tage prüfen und speichern. Ein Fehler (z. B. Speicher nicht erreichbar) lässt den Tag offen: nächster Versuch."""
     st = load()
-    todo, first = due(st, now), not st["days"]
+    todo = due(st, now)
+    if todo and "start" not in st:
+        st["start"] = todo[-1].isoformat()      # davor alles rückwirkend geprüft, auch wenn der erste Lauf abbricht
+        save(st)
     for d in todo:
         res = Check(d).run()
-        if first and d != todo[-1]:
+        if d.isoformat() < st["start"]:
             res["alt"] = True
         st["days"][d.isoformat()] = res
         for old in sorted(st["days"])[:-KEEP_DAYS]:

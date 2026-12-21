@@ -53,7 +53,8 @@ function dataCard(c){
   const L=c.last;
   if(!L)return `<div class="card" id="pi-data"><h2>Datencheck</h2><p class="muted" style="margin:0">Der erste Lauf steht noch aus.</p></div>`;
   const old=c.age_h>54?`<div class="warn rot"><span class="b"></span><div>Der Datencheck läuft nicht mehr<span class="todo">Letzter geprüfter Tag: ${dd(L.day)}</span></div></div>`:"";
-  const F=L.findings.map(x=>`<div class="warn ${x.level=="rot"?"rot":"gelb"}"><span class="b"></span><div>${e(x.text)}<span class="since">${dd(x.day)}</span></div></div>`).join("");
+  const A=(c.alerts||[]).filter(a=>!L.findings.some(x=>x.id==a.id));   // Rotes von nachgeholten Tagen
+  const F=L.findings.concat(A).map(x=>`<div class="warn ${x.level=="rot"?"rot":"gelb"}"><span class="b"></span><div>${e(x.text)}<span class="since">${dd(x.day)}</span></div></div>`).join("");
   return `<div class="card" id="pi-data"><h2>Datencheck <span class="go" style="font-size:12px">für ${dd(L.day)}</span></h2>
     ${old}${F||(L.count?`<div class="okline">✓ ${L.count} Prüfungen, nichts Auffälliges</div>`:"")}
     <div class="pitab"><table><thead><tr><th>Tag</th><th>Falsch</th><th>Auffällig</th></tr></thead><tbody>

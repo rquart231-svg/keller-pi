@@ -65,7 +65,8 @@ class Source:
     def series(self):
         out = []
         # Eine Datei je Woche. Montag und Dienstag auch die alte Woche lesen: Sonntagabend kommt erst, wenn die neue Datei
-        # schon da ist, und wird noch nachgebessert (sonst bliebe jede Woche dieselbe Luecke).
+        # schon da ist (sonst bliebe jede Woche dieselbe Luecke). Achtung: Korrekturen nach unten uebernimmt VictoriaMetrics
+        # nicht, bei gleichem Zeitstempel bleibt der groessere Wert.
         n = max(self.weeks_back if not self.backfilled else 0, 1 if date.today().weekday() <= 1 else 0) + 1
         for f, (metric, kind) in FILTERS.items():
             try:

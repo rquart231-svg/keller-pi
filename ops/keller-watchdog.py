@@ -127,8 +127,11 @@ def push(st, key, title, msg):
                 sent += 1
             except Exception as e:
                 log(f"Push an {s} fehlgeschlagen: {e}")
-        call("/api/services/persistent_notification/create",
-             {"notification_id": f"keller_watchdog_{key}", "title": title, "message": msg})
+        try:
+            call("/api/services/persistent_notification/create",
+                 {"notification_id": f"keller_watchdog_{key}", "title": title, "message": msg})
+        except Exception as e:
+            log(f"Glocke in HA fehlgeschlagen: {e}")
         log(f"Push gesendet: {title} ({sent} von {len(svcs)} Handys)")
         return sent > 0
     except Exception as e:

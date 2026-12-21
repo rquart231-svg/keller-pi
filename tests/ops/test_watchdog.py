@@ -57,7 +57,7 @@ def test_noch_nie_gelaufen_faellt_nach_zwei_tagen_auf(lauf, monkeypatch):
 
 def test_ein_totes_handy_haelt_die_anderen_nicht_auf(monkeypatch):
     def urlopen(req, timeout=None):
-        if req.full_url.endswith("mobile_app_alt"):
+        if req.full_url.endswith(("mobile_app_alt", "persistent_notification/create")):
             raise OSError("weg")
         return io.BytesIO(json.dumps([{"domain": "notify", "services": ["mobile_app_alt", "mobile_app_neu"]}]).encode())
     monkeypatch.setattr(wd, "env_value", lambda k: "x")

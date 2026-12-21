@@ -35,6 +35,7 @@ def test_meldung_rot_sofort_gelb_am_zweiten_tag():
     assert ids({}) == []
     assert ids({"2026-12-01": tag(("a", "gelb"), ("b", "rot"))}) == ["b"]
     assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-02": tag(("a", "gelb"), ("c", "gelb"))}) == ["a"]
+    assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-02": tag(("a", "gelb")), "2026-12-03": tag()}) == ["a"]   # nachgeholt
     assert ids({"2026-12-01": tag(("a", "gelb")), "2026-12-03": tag(("a", "gelb"))}) == []      # kein Folgetag
 
 
@@ -63,7 +64,7 @@ def test_speicher_weg_ist_kein_gutes_ergebnis(tmp_path, monkeypatch):
     monkeypatch.setattr(dc.energy.requests, "get", weg)
     with pytest.raises(requests.ConnectionError):
         dc.step(datetime(2026, 12, 15, 7, tzinfo=TZ))
-    assert dc.load() == {"days": {}}
+    assert dc.load()["days"] == {}
 
 
 # ------------------------------------------------------------------ mit Speicher
@@ -148,6 +149,7 @@ FAELLE = {
     "leistung_65528": (ersetze(("deye", "grid_power"), lambda i, t, v: 65528 if i == 9 else v), "grenze:deye_grid_power", "rot"),
     "luecke_3h": (loesche(("deye", "load_power"), 5, 8), "luecke:deye_load_power", "gelb"),
     "quelle_fehlt": (lambda d: d.pop(("cbpf", "flow_sum")), "fehlt:cbpf_flow_sum", "rot"),
+    "alle_laender_fehlen": (lambda d: [d.pop(("cbpf", k)) for k in ("flow_fr", "flow_pl")], "fehlt:cbpf_flow_*", "rot"),
     "zaehler_fehlt": (lambda d: d.pop(("deye", "import_total")), "fehlt:deye_import_total", "rot"),
     "solar_smard_fehlt": (lambda d: d.pop(("smard", "gen_solar")), "fehlt:smard_gen_solar", "rot"),
     "spannung_null_ohne_ausfall": (ersetze(("deye", "grid_l1_voltage"), lambda i, t, v: 0 if i > 2500 else v), "grenze:deye_grid_l1_voltage", "rot"),
@@ -191,4 +193,29 @@ def test_luecke_in_einer_quelle_ist_kein_widerspruch():
     def aendern(d):
         d[("energy_charts", "power_solar")] = tagesgang(d, 0)
         d[("smard", "gen_solar")] = tagesgang(d, 0)[:-12]
-    assert pruefe(date(2026, 9, 23), aendern)["findings"] == []
+    assert [f["id"] for f in pruefe(date(2026, 9, 23), aendern)["findings"]] == ["luecke:smard_gen_solar"]
+
+
+@braucht_vm
+def test_tag_fehlt_auch_wenn_es_um_mitternacht_weitergeht():
+    day = date(2026, 9, 26)
+
+    def aendern(d):
+        d[("smard", "gen_solar")] = [(dc._day(day - timedelta(days=1))[1], 3000)]
+    assert [(f["id"], f["level"]) for f in pruefe(day, aendern)["findings"]] == [("fehlt:smard_gen_solar", "rot")]
+
+
+def test_abgebrochener_erster_lauf_meldet_keine_alten_tage(tmp_path, monkeypatch):
+    monkeypatch.setattr(dc, "FILE", str(tmp_path / "d.json"))
+    jetzt, n = datetime(2026, 12, 15, 7, tzinfo=TZ), [0]
+
+    def run(self):
+        n[0] += 1
+        if n[0] == 3:
+            raise requests.ConnectionError("weg")
+        return {**tag(("x", "gelb") if self.day == date(2026, 12, 14) else ("y", "rot")), "t": 1000}
+    monkeypatch.setattr(dc.Check, "run", run)
+    with pytest.raises(requests.ConnectionError):
+        dc.step(jetzt)
+    dc.step(jetzt)
+    assert len(dc.load()["days"]) == dc.BACKFILL and dc.alerts(dc.load()["days"]) == []
