@@ -656,22 +656,25 @@ function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.wid
    ins Ausland. Was übrig bleibt, müsste abgeschaltet werden, reihum nach Bundesländern (Anteile am Stromverbrauch, gerundet). */
 const NF={ntc:29,pump:6.5,shares:{NW:24,BY:15,BW:13,NI:10,HE:7,RP:5,SN:4,BB:3.2,ST:3,SH:2.5,BE:2.6,HH:2.4,TH:2.3,SL:1.6,MV:1.4,HB:1}};
 const NF_ORDER=["NW","BY","BW","NI","HE","SN","RP","BB","ST","SH","BE","HH","TH","SL","MV","HB"];
-function noFossil(){const n=D.mix&&D.mix.now;if(!n)return null;const mw=n.mw||{},gw=k=>(mw[k]||0)/1000;
+function noFossil(){const n=D.mix&&D.mix.now;if(!n||!n.mw||!Object.keys(n.mw).length)return null;const mw=n.mw,gw=k=>(mw[k]||0)/1000;
   const fos=gw("Gas")+gw("Braunkohle")+gw("Steinkohle"),fl=(D.flows&&D.flows.now&&D.flows.now.flows)||{};let imp=0;for(const k in fl)imp+=fl[k]/1000;
   const gen=Object.values(mw).reduce((a,b)=>a+b,0)/1000,load=(D.live&&D.live.load?D.live.load/1000:gen+imp);
-  const by=D.stor&&D.stor.years||[],ly=by.length?by[by.length-1]:{},batGwh=ly.gwh||0,pumpGwh=(D.pump&&D.pump.cap_gwh)||40;
-  // Speicher überbrücken nur Stunden: Energie (GWh) geteilt durch die Lücke
-  const hours=fos>.05?(batGwh+pumpGwh*.6)/fos:null,head=Math.max(0,NF.ntc-Math.max(0,imp));
-  // Dauerhafte Lücke (Speicher leer), ohne zusätzlichen Import: reihum abschalten, alle 15 min beginnt die Reihe bei einem anderen Land
+  // Exportiert Deutschland gerade, fiele zuerst der Export weg
+  const gap=Math.max(0,fos+Math.min(0,imp));
+  // Speicher: Pumpspeicher ~6,5 GW, Batterien nur anteilig (Heimspeicher versorgen nur ihr eigenes Haus)
+  const by=D.stor&&D.stor.years||[],ly=by.length?by[by.length-1]:{},kB=.4,batGw=(ly.gw||0)*kB,batGwh=(ly.gwh||0)*kB,pumpGwh=((D.pump&&D.pump.cap_gwh)||40)*.6;
+  const cap=NF.pump+batGw,cover=Math.min(gap,cap),hours=cover>.05?(batGwh+pumpGwh)/cover:0,now=gap-cover,head=Math.max(0,NF.ntc-Math.max(0,imp));
+  // Ohne Speicher und ohne Zusatzimport: reihum abschalten, alle 15 min beginnt die Reihe bei einem anderen Land
   const shed=[];let sum=0;const st=Math.floor(Date.now()/9e5)%NF_ORDER.length,tot=Object.values(NF.shares).reduce((a,b)=>a+b,0);
-  for(let i=0;i<NF_ORDER.length&&sum<fos-.05;i++){const k=NF_ORDER[(st+i)%NF_ORDER.length];shed.push(k);sum+=load*NF.shares[k]/tot}
-  return{fos,gas:gw("Gas"),bk:gw("Braunkohle"),sk:gw("Steinkohle"),load,imp,hours,head,shed,shedGw:sum,pct:load?Math.min(100,fos/load*100):0}}
-function noFosOverlay(){const r=noFossil();if(!r)return"";if(r.fos<.05)return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><p>Gerade laufen praktisch keine Kohle- und Gaskraftwerke: ohne sie fehlte jetzt nichts.</p></div>`;
-  return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><div class="ltr"><span>Kohle und Gas liefern jetzt</span><b style="color:${K.red}">${f(r.fos,1)} GW</b></div>
+  for(let i=0;i<NF_ORDER.length&&sum<gap-.05;i++){const k=NF_ORDER[(st+i)%NF_ORDER.length];shed.push(k);sum+=load*NF.shares[k]/tot}
+  return{fos,gap,load,imp,cover,hours,now,head,shed,shedGw:sum,pct:load?Math.min(100,gap/load*100):0,shedPct:load?Math.min(100,sum/load*100):0,t:n.t}}
+function noFosOverlay(){const r=noFossil();if(!r)return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><p>Gerade keine Erzeugungsdaten, Rechnung nicht möglich.</p></div>`;
+  if(r.gap<.05)return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment</b><p>Gerade liefern Kohle und Gas kaum etwas oder es wird mehr exportiert: ohne sie fehlte jetzt nichts.</p></div>`;
+  return `<div class="ltov ltnf"><b class="ltnfh">Gedankenexperiment · ${hm(r.t)} Uhr</b><div class="ltr"><span>Es fehlten ohne Kohle und Gas</span><b style="color:${K.red}">${f(r.gap,1)} GW</b></div>
     <div class="ltr"><span>Anteil am Verbrauch</span><b>${f(r.pct,0)} %</b></div>
-    <p>Speicher (Pumpspeicher, Batterien) überbrücken das nur etwa ${f(r.hours,1)} h. Danach rot: ${r.shed.length} Bundesl${r.shed.length==1?"and":"änder"} reihum ohne Strom (wechselt alle 15 min).</p>
-    <p>Freie Leitungen ins Ausland: ${f(r.head,0)} GW. ${r.head>=r.fos?"Das reicht nur, wenn die Nachbarn gleichzeitig so viel übrig hätten; bei Flaute in ganz Europa fraglich.":"Selbst volle Leitungen reichten nicht."}</p>
-    <p class="ltfoot">Grobe Rechnung mit aktuellen Werten, keine Prognose. Geplant ist Ersatz durch neue Gas-/Wasserstoffkraftwerke, Speicher und mehr Leitungen; Kernkraft ist seit 2023 aus. Leitungen ins Ausland ~29 GW (Modo Energy 2025), Länderanteile grob.</p></div>`}
+    <p>Speicher decken davon höchstens ${f(r.cover,1)} GW für etwa ${f(r.hours,1)} h${r.now>.05?`, ${f(r.now,1)} GW fehlen sofort`:""}. Ohne Speicher und Zusatzimport: rot = ${r.shed.length} Bundesl${r.shed.length==1?"and":"änder"} (${f(r.shedPct,0)} % des Verbrauchs) reihum ohne Strom, Wechsel alle 15 min.</p>
+    <p>Grenzleitungen: noch ${f(r.head,0)} GW frei, aber nie alle gleichzeitig nutzbar. Ob die Nachbarn so viel übrig hätten, ist bei Flaute in ganz Europa fraglich.</p>
+    <p class="ltfoot ltnfq">Kein offizielles Szenario: Kohleausstieg spätestens 2038, Kernkraft seit 15.04.2023 aus, Gaskraftwerke (später Wasserstoff) sollen als Reserve bleiben bzw. neu gebaut werden. Öl, Müll, Sonstige bleiben an, Heimspeicher nur anteilig. Grenzkapazität ~29 GW (Modo Energy 2025), Länderanteile grob.</p></div>`}
 function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;if(sc.nofos)return noFosOverlay();
   return""}
 function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
@@ -681,7 +684,7 @@ function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[
   if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;if(sc.home3d&&window.fitPills)fitPills(body)}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle · dunkel = Nacht<span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     const nf=sc.nofos?noFossil():null;document.querySelectorAll("#v-netz .lst").forEach(p=>{p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0));p.classList.toggle("lshed",!!(nf&&nf.shed.indexOf(p.dataset.st)>=0))});const wl=q("#ltwarn");if(wl)wl.style.display=sc.nofos?"none":"";
-    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
+    zoomTo(vbFor(sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
   restartBar(q("#ltstp"),STAGE_MS)}
 // Das große Hausbild der Startseite (sceneSVG aus index.html), IDs umbenannt, damit es neben der Startseite nicht kollidiert
 function homeScene(){try{if(typeof sceneSVG!="function"||!SUM||!SUM.flow)return`<p class="ltmuted">Hausbild lädt…</p>`;
