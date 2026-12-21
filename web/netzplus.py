@@ -444,10 +444,38 @@ def _smard_week(ses, f, zone, ts, final):
     return s
 
 
+def _zone(ses, zone, states, t0):
+    ser = {}
+    for f, k in ((4067, "on"), (1225, "off"), (4068, "pv")):
+        if k == "off" and zone not in OFFSHORE:
+            continue
+        r = ses.get(f"{SMARD}/{f}/{zone}/index_hour.json", timeout=30)
+        r.raise_for_status()
+        idx = (r.json().get("timestamps") or [])[-3:]
+        time.sleep(0.3)
+        vals = {}
+        for i, ts in enumerate(idx):
+            vals.update(_smard_week(ses, f, zone, ts, final=i < len(idx) - 1))
+        ser[k] = {t: v for t, v in vals.items() if t >= t0}
+    hrs = sorted(ser["on"])
+    if not hrs:
+        raise ValueError(f"SMARD {zone}: keine Werte")
+    off = ser.get("off", {})
+    return {"states": states, "cap_on_mw": sum(WIND_LAND[s] for s in states), "cap_off_mw": OFFSHORE.get(zone, 0),
+            "hours": [[t, round(ser["on"][t]), round(off[t]) if t in off else None,
+                       round(ser["pv"][t]) if t in ser["pv"] else None] for t in hrs]}
+
+
 @router.get("/regions")
 def regions():
-    with _RG_LOCK:
+    if _RG["res"] and time.time() - _RG["t"] < _RG["ttl"]:
+        return _RG["res"]
+    if not _RG_LOCK.acquire(timeout=1):            # laeuft schon ein Abruf: alten Stand liefern, nicht warten
+        return {**_RG["res"], "stale": True} if _RG["res"] else {"error": "wird geladen", "stale": True}
+    try:
         return _regions()
+    finally:
+        _RG_LOCK.release()
 
 
 @guarded("Wind je Netzgebiet (SMARD)", _RG)
@@ -461,27 +489,18 @@ def _regions():
     ses = requests.Session()
     ses.headers["User-Agent"] = "keller-pi/1.0"
     t0 = time.time() - 14 * 86400
-    zones = {}
+    zones, bad = {}, []
+    for k in [k for k in _RG_WEEK if k[2] / 1000 < t0 - 8 * 86400]:     # alte Wochen vergessen
+        del _RG_WEEK[k]
+    log_err = None
     for zone, states in ZONE.items():
-        ser = {}
-        for f, k in ((4067, "on"), (1225, "off"), (4068, "pv")):
-            if k == "off" and zone not in OFFSHORE:
-                continue
-            r = ses.get(f"{SMARD}/{f}/{zone}/index_hour.json", timeout=30)
-            r.raise_for_status()
-            idx = r.json().get("timestamps") or []
-            time.sleep(0.3)
-            vals = {}
-            for i, ts in enumerate(idx[-3:]):
-                vals.update(_smard_week(ses, f, zone, ts, final=i < len(idx[-3:]) - 1))
-            ser[k] = {t: v for t, v in vals.items() if t >= t0}
-        hrs = sorted(ser["on"])
-        if not hrs:
-            raise ValueError(f"SMARD {zone}: keine Werte")
-        cap_on = sum(WIND_LAND[s] for s in states)
-        zones[zone] = {"states": states, "cap_on_mw": cap_on, "cap_off_mw": OFFSHORE.get(zone, 0),
-                       "hours": [[t, round(ser["on"].get(t, 0)), round(ser.get("off", {}).get(t, 0)),
-                                  round(ser["pv"].get(t, 0)) if t in ser["pv"] else None] for t in hrs]}
+        try:
+            zones[zone] = _zone(ses, zone, states, t0)
+        except Exception as e:
+            bad.append(zone)
+            log_err = e
+    if not zones:
+        raise ValueError(f"SMARD: kein Netzgebiet lieferbar ({log_err})")
     # juengste Stunde, fuer die alle vier Gebiete Wind an Land gemeldet haben
     common = set.intersection(*[{h[0] for h in z["hours"]} for z in zones.values()])
     last = max(common) if common else None
@@ -492,7 +511,7 @@ def _regions():
         n += 1
         both_low += all(c < .10 for c in cf)
         any_hi += any(c >= .30 for c in cf)
-    res = {"last": last, "zones": zones, "hours_common": n, "all_low_h": both_low, "any_high_h": any_hi,
+    res = {"last": last, "zones": zones, "missing": bad, "hours_common": n, "all_low_h": both_low, "any_high_h": any_hi,
            "cap_on_mw": sum(WIND_LAND.values()), "cap_off_mw": sum(OFFSHORE.values()), "wind_2pct_gw": WIND_2PCT_GW,
            "source": "SMARD (Bundesnetzagentur), Erzeugung je Regelzone; installiert: MaStR-Auswertung FA Wind und Solar 2025"}
     _RG.update(t=time.time(), res=res, fail_t=0)

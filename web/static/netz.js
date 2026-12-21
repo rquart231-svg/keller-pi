@@ -527,8 +527,8 @@ function kpis(){const ld=D.live&&D.live.load,g=genNow(),s=saldoNow(),p=priceNow(
 // Installiert gegen gerade eingespeist (nur Wind + Solar), Energy-Charts aus dem Marktstammdatenregister, täglich neu
 function instGw(){const I=D.stor&&D.stor.inst;if(I&&I.won&&I.solar)return{won:I.won.gw,woff:(I.woff&&I.woff.gw)||0,sol:I.solar.gw,year:I.won.year};
   const c=D.cap&&D.cap.mw;return c&&c.Wind&&c.Solar?{won:null,woff:null,wind:c.Wind/1000,sol:c.Solar/1000,year:D.cap.year}:null}
-function instLine(ws){const I=instGw();if(!I||ws==null)return"";const tot=(I.wind!=null?I.wind:I.won+I.woff)+I.sol;
-  return `<p class="ltinst" title="Wind und Solar: gerade eingespeist gegen installierte Leistung (Energy-Charts/MaStR, Stand ${I.year})"><b>${f(ws/1000,1)}</b> von ${f(tot)} GW installiert (${f(100*ws/1000/tot)} %)</p>`}
+function instLine(ws){const I=instGw(),n=D.mix&&D.mix.now;if(!I||!n)return"";const wi=I.wind!=null?I.wind:I.won+I.woff,w=(n.mw.Wind||0)/1000,so=(n.mw.Solar||0)/1000;
+  return `<p class="ltinst" title="Gerade eingespeist / installiert (Energy-Charts aus dem Marktstammdatenregister, Stand ${I.year}). Solar-Eigenverbrauch auf Dächern ist in der Einspeisung nicht enthalten.">Läuft: Wind <b>${f(w,1)}</b> von ${f(wi)} · Solar <b>${f(so,1)}</b> von ${f(I.sol)} GW</p>`}
 function spark(v,now){const w=120,h=40,mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1,x=i=>i*w/(v.length-1),y=a=>h-3-(a-mn)/r*(h-6);
   const i=Math.min(v.length-1,hourOf(Date.now()/1000));
   return `<svg viewBox="0 0 ${w} ${h}" class="ltspark" aria-hidden="true"><polyline points="${v.map((a,j)=>`${x(j).toFixed(1)},${y(a).toFixed(1)}`).join(" ")}" style="fill:none;stroke:${K.red};stroke-width:2"/>
@@ -609,7 +609,7 @@ function unwInfo(){const W=D.warn,now=Date.now(),st=sunTimes(HOME[0],HOME[1],now
 /* Was wäre wenn … : Szenarien gebündelt in einer Bühne, je Kachel eine große Zahl und ein Satz */
 function wwiScene(){const r=noFossil(),m=D.mix,n=m&&m.now,cap=D.cap&&D.cap.mw;if(!r||!n||!(r.load>0))return`<p class="ltmuted">Daten fehlen gerade.</p>`;
   const mw=n.mw,W=(mw.Wind||0)/1000,S=(mw.Solar||0)/1000,ee=W+S+((mw.Biomasse||0)+(mw.Wasser||0))/1000,ld=r.load,imp=r.imp;
-  const own=Math.min(100,ee/ld*100),kNow=(W+S)>.05?Math.max(0,ld-((mw.Biomasse||0)+(mw.Wasser||0))/1000)/(W+S):Infinity;
+  const own=Math.min(100,(W+S)/ld*100),bh=ee-W-S,kNow=(W+S)>.05?Math.max(0,ld-((mw.Biomasse||0)+(mw.Wasser||0))/1000)/(W+S):Infinity;
   const H=(m.hours||[]).filter(h=>h.mw);let nd=0,ws=0;H.forEach(h=>{const g=Object.values(h.mw).reduce((a,b)=>a+b,0);nd+=Math.max(0,g-(h.mw.Biomasse||0)-(h.mw.Wasser||0));ws+=(h.mw.Wind||0)+(h.mw.Solar||0)});
   const kDay=ws>0&&H.length>=20?nd/ws:null,L=D.lows&&D.lows.runs&&D.lows.runs[0],Y=D.stor&&D.stor.years,bat=Y&&Y.length?Y[Y.length-1].gwh||0:0,have=bat*.4+((D.pump&&D.pump.cap_gwh)||40)*.6,need=L?(L.fossil_gwh||0)+(L.nuclear_gwh||0):0;
   const x=k=>k==null?"–":k===Infinity?"∞":k>=100?f(k)+"×":f(k,1)+"×";
@@ -617,40 +617,40 @@ function wwiScene(){const r=noFossil(),m=D.mix,n=m&&m.now,cap=D.cap&&D.cap.mw;if
   return `<div class="ltwwg">
     ${tile("🏭","Ohne Kohle und Gas",r.gap<.05?"0 GW":"−"+f(r.gap,1)+" GW",r.gap<.05?K.green:K.red,r.gap<.05?"Gerade fehlte nichts.":`${f(r.pct,0)} % des Verbrauchs fehlten. Speicher: ${f(r.cover,0)} GW für ~${f(r.hours,1)} h.`)}
     ${tile("🌍","Ohne die Nachbarländer",imp>.05?"−"+f(imp,1)+" GW":imp<-.05?"+"+f(-imp,1)+" GW":"± 0",imp>.05?K.yellow:K.green,imp>.05?`kommen netto aus dem Ausland, ${f(imp/ld*100,0)} % des Verbrauchs.`:imp<-.05?`Export. Ohne Nachbarn müssten Anlagen gedrosselt werden.`:"Import und Export halten sich die Waage.")}
-    ${tile("🇩🇪","Ganz allein, nur Erneuerbare",f(own,0)+" %",own>=95?K.green:own>=60?K.yellow:K.red,`decken Wind, Sonne, Biomasse, Wasser. Rest ${f(Math.max(0,ld-ee),1)} GW: Kohle, Gas, Import, Sonstige.`)}
+    ${tile("🇩🇪","Ganz allein, nur Wind und Sonne",f(own,0)+" %",own>=95?K.green:own>=60?K.yellow:K.red,`des Verbrauchs decken Wind und Sonne. Biomasse + Wasser ${f(bh,1)} GW, Rest ${f(Math.max(0,ld-ee),1)} GW: Kohle, Gas, Import, Sonstige.`)}
     ${tile("🌬️","Einfach mehr Wind und Solar?",x(kNow),kNow>3?K.red:kNow>1.2?K.yellow:K.green,`so viele Anlagen wie heute bräuchte es jetzt ohne Speicher${kDay?`, mit Tagesspeicher ${x(kDay)}`:""}.${S<.05&&W<5?" Nachts bei Windstille hilft auch das Zehnfache kaum.":""}`)}
     ${landTile(r,W,S,mw)}
     ${L&&need?tile("🔋",`Speicher für ${L.days} Tage Flaute`,x(need/have),K.red,`mindestens so viele Speicher wie heute (~${f(have)} GWh nutzbar) für ${f(need)} GWh ${L.nuclear_gwh?"fossil + Kern":"Kohle + Gas"} ab ${new Date(L.from+"T12:00").toLocaleDateString("de-DE")}.`):""}
     ${rgTile()}
     <button class="ltww ltwwgo" data-wwmap><small>🗺️ Auf der Karte</small><b style="color:#ff8a80">rot = ohne Strom</b><span>Bundesländer reihum ohne Strom, wenn Kohle und Gas jetzt fehlten ›</span></button>
-  </div><p class="ltfoot">Gedankenexperimente mit aktuellen Werten, keine Prognose. Speicher ohne Import, Verluste und Nachladen gerechnet, Heimspeicher nur anteilig. Geplant sind zusätzlich Speicher, Leitungen und Gas-/Wasserstoffkraftwerke als Reserve.</p>`}
+  </div><p class="ltfoot">Gedankenexperimente mit Werten von jetzt, keine Prognose. Speicher ohne Import und Verluste, Heimspeicher anteilig. Platz: nur Wind an Land bei heutiger Windstärke, ohne Speicher und Solar-Zubau. Geplant sind zusätzlich Speicher, Leitungen und Gas-/Wasserstoff-Reserve.</p>`}
 // Reicht der Platz? Lücke jetzt nur mit mehr Wind an Land schließen (bei der Auslastung, die Wind gerade hat)
 function landTile(r,W,S,mw){const I=instGw(),R=D.rg;const won=I&&I.won!=null?I.won:R?R.cap_on_mw/1000:null,wall=I?(I.wind!=null?I.wind:I.won+I.woff):null,g2=(R&&R.wind_2pct_gw)||157;
   if(!won||!wall)return"";const miss=Math.max(0,r.load-((mw.Biomasse||0)+(mw.Wasser||0))/1000-W-S),cf=W/wall,cur=won/g2*2;
   const tile=(big,col,txt)=>`<div class="ltww"><small>🗺️ Reicht der Platz für Windräder?</small><b style="color:${col}">${big}</b><span>${txt}</span></div>`;
   if(miss<.05)return tile(f(cur,1)+" %",K.green,`der Landesfläche nutzt Wind an Land heute (~${f(won)} GW). Gerade reicht das ohne Zubau.`);
-  if(cf<.01)return tile("unbegrenzt",K.red,`Fast Windstille (${f(cf*100,1)} %): auch beliebig viele Windräder liefern jetzt kaum mehr.`);
+  if(cf<.01)return tile("unbegrenzt",K.red,`Fast Windstille (Wind liefert ${f(cf*100,1)} % seiner Leistung): auch beliebig viele Windräder brächten jetzt kaum mehr.`);
   const need=won+miss/cf,p=need/g2*2;
-  return tile(f(p,p<10?1:0)+" %",p>2?K.red:p>cur*1.5?K.yellow:K.green,`der Landesfläche für Wind an Land (${f(need)} statt ${f(won)} GW), um die Lücke jetzt zu schließen. Wind läuft mit ${f(cf*100)} %, vorgesehen sind 2 %.`)}
-const ZN={"50Hertz":["Osten","50Hertz"],"TenneT":["Nord bis Bayern","TenneT"],"Amprion":["Westen","Amprion"],"TransnetBW":["Südwesten","TransnetBW"]};
-function rgFill(c){return c<.10?"#6b1c1c":c<.25?"#5c4a14":"#14532d"}
-function rgCol(c){return c<.10?K.red:c<.25?K.yellow:K.green}
+  return tile(f(p,p<10?1:0)+" %",p>2?K.red:p>cur*1.5?K.yellow:K.green,`der Landesfläche bräuchte Wind an Land (${f(need)} statt ${f(won)} GW), um allein ${f(miss,1)} GW aus Kohle, Gas, Import zu ersetzen. Heute ~${f(cur,1)} %, vorgesehen 2 %.`)}
+const ZN={"50Hertz":["Osten","50Hertz"],"TenneT":["Nord + Bayern","TenneT"],"Amprion":["Westen","Amprion"],"TransnetBW":["Südwesten","TransnetBW"]};
+function rgFill(c){return c<.10?"#6b1c1c":c<.30?"#5c4a14":"#14532d"}
+function rgCol(c){return c<.10?K.red:c<.30?K.yellow:K.green}
 function rgNow(){const R=D.rg;if(!R||!R.zones||!R.last)return null;const o={};for(const z in R.zones){const Z=R.zones[z],h=Z.hours.find(x=>x[0]==R.last)||[0,0,0];
   o[z]={on:h[1],off:h[2],cf:h[1]/Z.cap_on_mw,cap:Z.cap_on_mw,capo:Z.cap_off_mw}}return o}
 function rgStand(){const R=D.rg;if(!R||!R.last)return"";const d=new Date(R.last*1000),old=Date.now()/1000-R.last>30*3600;
   return d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})+" "+hm(R.last)+" Uhr"+(old||R.stale?" (älterer Stand)":"")}
 function rgTile(){const o=rgNow();if(!o)return"";const zs=Object.keys(o),low=zs.filter(z=>o[z].cf<.10).length;
-  return `<button class="ltww ltwwgo" data-wwrg><small>🌬️ Weht er woanders?</small><b style="color:${low==zs.length?K.red:low?K.yellow:K.green}">${low} von ${zs.length}</b><span>Netzgebiete mit Flaute (unter 10 %), Stand ${rgStand()} ›</span></button>`}
+  return `<button class="ltww ltwwgo" data-wwrg><small>🌬️ Weht er woanders?</small><b style="color:${low==zs.length?K.red:low?K.yellow:K.green}">${low} von ${zs.length}</b><span>Netzgebiete mit schwachem Wind (unter 10 % der Leistung), Stand ${rgStand()} ›</span></button>`}
 function rgSpark(Z){const v=Z.hours.map(h=>h[1]/Z.cap_on_mw);if(v.length<2)return"";const w=90,h=20,mx=Math.max(.4,...v),x=i=>i*w/(v.length-1),y=a=>h-1-a/mx*(h-2);
   return `<svg viewBox="0 0 ${w} ${h}" class="ltrgs" aria-hidden="true"><rect x="0" y="${y(.1).toFixed(1)}" width="${w}" height="${(h-1-y(.1)).toFixed(1)}" style="fill:#5a1f1f"/><polyline points="${v.map((a,i)=>`${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ")}" style="fill:none;stroke:#9fd8ff;stroke-width:1.3"/></svg>`}
 function rgOverlay(){const R=D.rg,o=rgNow();if(!o)return `<div class="ltov ltnf ltrgv"><b class="ltnfh">Wind je Netzgebiet</b><p>${R&&R.error?"Quelle (SMARD) gerade nicht erreichbar.":"Daten werden geladen."}</p></div>`;
-  const zs=Object.keys(o),low=zs.filter(z=>o[z].cf<.10).length,hi=zs.filter(z=>o[z].cf>=.25).length;
-  const verdict=low==zs.length?[K.red,"Überall Flaute: mehr Windräder an anderer Stelle hätten jetzt kaum geholfen."]:low&&hi?[K.yellow,"Hier Wind, dort Flaute: Leitungen müssten den Strom verteilen."]:low?[K.yellow,"Teils schwach, nirgends kräftig."]:hi==zs.length?[K.green,"Wind weht gerade überall gut."]:[K.yellow,"Mäßiger Wind in allen Gebieten."];
-  const off=zs.reduce((a,z)=>a+o[z].off,0);
+  const zs=Object.keys(o),low=zs.filter(z=>o[z].cf<.10).length,hi=zs.filter(z=>o[z].cf>=.30).length;
+  const verdict=low==zs.length?[K.red,"Überall schwacher Wind: mehr Windräder an anderer Stelle hätten jetzt kaum geholfen."]:low&&hi?[K.yellow,"Hier Wind, dort Flaute: Leitungen müssten den Strom verteilen."]:low?[K.yellow,"Teils schwach, nirgends kräftig: Ausgleich übers Land reicht nicht."]:hi==zs.length?[K.green,"Wind weht gerade überall gut."]:[K.yellow,"Mäßiger Wind in allen Gebieten."];
+  const ofs=zs.filter(z=>o[z].off!=null),off=ofs.reduce((a,z)=>a+o[z].off,0),nz=zs.length,miss=(R.missing||[]).length;
   return `<div class="ltov ltnf ltrgv"><b class="ltnfh">Wind an Land · ${rgStand()}</b><p class="ltrgvd" style="color:${verdict[0]}">${verdict[1]}</p>
     ${zs.map(z=>`<div class="ltrg"><span>${ZN[z][0]}<small>${ZN[z][1]}</small></span>${rgSpark(R.zones[z])}<b style="color:${rgCol(o[z].cf)}">${f(o[z].cf*100)} %</b><em>${f(o[z].on/1000,1)} / ${f(o[z].cap/1000,0)} GW</em></div>`).join("")}
-    <p>14 Tage: ${R.all_low_h?`in <b>${R.all_low_h} von ${R.hours_common} h</b> wehte es in allen vier Gebieten zugleich schwach (unter 10 %)`:`nie wehte es in allen vier Gebieten zugleich schwach (unter 10 %)`}, in ${R.any_high_h} h lief mindestens eines mit 30 % oder mehr. Auf See: ${f(off/1000,1)} von ${f(R.cap_off_mw/1000,1)} GW.</p>
-    <p class="ltfoot ltnfq">Linie = Auslastung 14 Tage, rot = unter 10 %. SMARD (Bundesnetzagentur), Stundenwerte, kommen mit einigen Stunden Verzögerung. Installiert je Gebiet ca.: Bundesländer grob zugeordnet (MaStR, Ende 2025).</p></div>`}
+    <p>14 Tage: ${R.all_low_h?`in <b>${R.all_low_h} von ${R.hours_common} h</b> wehte es in ${nz==4?"allen vier":`allen ${nz}`} Gebieten zugleich schwach (unter 10 %)`:`nie wehte es in ${nz==4?"allen vier":`allen ${nz}`} Gebieten zugleich schwach (unter 10 %)`}, in ${R.any_high_h} h lief mindestens eines mit 30 % oder mehr. Auf See: ${ofs.length?`${f(off/1000,1)} von ${f(R.cap_off_mw/1000,1)} GW`:"–"}.${miss?` ${miss} Gebiet${miss>1?"e":""} gerade ohne Daten.`:""}</p>
+    <p class="ltfoot ltrgq">Linie = Auslastung 14 Tage, rot = unter 10 %. SMARD (Bundesnetzagentur), Stundenwerte mit einigen Stunden Verzögerung. Leistung je Gebiet geschätzt: Bundesländer zugeordnet (MaStR Ende 2025), echte Gebietsgrenzen weichen ab.</p><p class="ltfoot ltrgqs">SMARD, Stundenwerte. Leistung je Gebiet geschätzt (Länder zugeordnet).</p></div>`}
 function faktInfo(){const F=D.fakt&&D.fakt.items;if(!F)return`<p class="ltmuted">Liste lädt…</p>`;const late=F.filter(x=>x.overdue).length;
   const dd=s=>{const d=new Date(s+"T12:00:00");return isNaN(d)?s:d.toLocaleDateString("de-DE",{month:"2-digit",year:"numeric"})};
   const fv=x=>x.unit=="Datum"?new Date(x.value+"T12:00:00").toLocaleDateString("de-DE"):x.unit=="Jahr"?String(x.value):String(x.value).replace(".",",")+" "+e(x.unit);
@@ -736,15 +736,15 @@ function noFosOverlay(){const r=noFossil();if(!r)return `<div class="ltov ltnf">
     <p class="ltfoot ltnfq">Kein offizielles Szenario: Kohleausstieg spätestens 2038, Kernkraft seit 15.04.2023 aus, Gaskraftwerke (später Wasserstoff) sollen als Reserve bleiben bzw. neu gebaut werden. Öl, Müll, Sonstige bleiben an, Heimspeicher nur anteilig. Grenzkapazität ~29 GW (Modo Energy 2025), Länderanteile grob.</p></div>`}
 function overlay(sc){if(sc.home)return `<div class="ltov">${infoHtml("home")}</div>`;if(sc.nofos)return noFosOverlay();if(sc.rg)return rgOverlay();
   return""}
-function showStage(i,anim){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
+function showStage(i,anim,keep){S.stage=(i+STAGE.length)%STAGE.length;const sc=STAGE[S.stage],box=q("#ltstage");if(!box)return;
   q("#ltsth").textContent=sc.t;q("#ltstd").innerHTML=dots(STAGE.length,S.stage,"data-sd");
   q("#ltstd").querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{showStage(+b.dataset.sd,true);armStage()});
   const body=q("#ltstb");body.classList.toggle("ltauto",!!sc.wwi);
   if(sc.sankey||sc.house||sc.day||sc.facts||sc.home3d||sc.wwi){body.innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;S.vb=null;const wb=body.querySelector("[data-wwmap]");if(wb)wb.onclick=()=>{showStage(STAGE.findIndex(x=>x.nofos),true);armStage()};const wr=body.querySelector("[data-wwrg]");if(wr)wr.onclick=()=>{showStage(STAGE.findIndex(x=>x.rg),true);armStage()};if(sc.home3d){if(window.fitPills)fitPills(body);clampPills(body)}}
   else{if(!body.querySelector(".ltmap")){body.innerHTML=`<div class="ltmw">${mapSvg()}</div><div id="ltovw"></div><div class="ltmleg"><span class="ltmst"></span> · + Import · Kreis = Hauptquelle<span class="ltmnt"> · dunkel = Nacht</span><span class="ltmwl"></span></div>`;setVB(vbFor(null));bindMap()}
     const nf=sc.nofos?noFossil():null,rgo=sc.rg?rgNow():null,rgz={};if(rgo)for(const z in D.rg.zones)D.rg.zones[z].states.forEach(k=>rgz[k]=z);document.querySelectorAll("#v-netz .lst").forEach(p=>{p.classList.toggle("lhl",!!(sc.hl&&sc.hl.indexOf(p.dataset.st)>=0));p.classList.toggle("lshed",!!(nf&&nf.shed.indexOf(p.dataset.st)>=0));p.style.fill=rgo&&rgz[p.dataset.st]?rgFill(rgo[rgz[p.dataset.st]].cf):""});const wl=q("#ltwarn");if(wl)wl.style.display=sc.nofos||sc.rg?"none":"";const nl=q("#ltnight");if(nl)nl.style.display=sc.rg?"none":"";const mn=q("#v-netz .ltmnt");if(mn)mn.style.display=sc.rg?"none":"";
-    zoomTo(vbFor(sc.rg&&innerWidth<600?{}:sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}if(sc.rg){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · Land = Wind im Netzgebiet: rot unter 10 %, gelb bis 25 %, grün darüber"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
-  restartBar(q("#ltstp"),STAGE_MS)}
+    zoomTo(vbFor(sc.rg&&innerWidth<600?{}:sc),anim?1400:0);const ov=q("#ltovw");if(ov&&!S.sel)ov.innerHTML=overlay(sc);const ms=q("#v-netz .ltmst");if(ms)ms.textContent=(sc.rg?"Grenzflüsse ":"")+flowStand();mapLayers();if(sc.nofos){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · rot = ohne Strom (Gedankenexperiment)"}if(sc.rg){const l=q("#v-netz .ltmwl");if(l)l.textContent=" · Land = Wind an Land im Netzgebiet: rot unter 10 %, gelb bis 30 %, grün darüber"}const lg=q("#v-netz .ltmleg");if(lg)lg.style.visibility="visible"}
+  if(!keep)restartBar(q("#ltstp"),STAGE_MS)}
 // Blasen im Hausbild: nie am Rand kleben, mindestens 14 Einheiten Abstand zum Bildrand
 function clampPills(root){const svg=root&&root.querySelector(".lthome3d svg");if(!svg||!svg.viewBox||!svg.viewBox.baseVal)return;
   // Uhrzeit, Frequenz und Wetter zeigt die Energie-Seite schon anderswo: im Hausbild hier weglassen (Startseite unverändert)
@@ -822,12 +822,12 @@ async function loadSlow(force){if(!force&&Date.now()-D.t<5*60e3&&D.flows)return 
   if(Date.now()-(D.wT||0)>10*60e3){D.wT=Date.now();bg.push(api("grid/warn").then(x=>{if(x&&!x.error)D.warn=x;else D.wT=Date.now()-8*60e3}).catch(()=>{D.wT=Date.now()-8*60e3}))}
   bg.push(api("grid/freqstats").then(x=>D.fq=x).catch(()=>{}));if(Date.now()-(D.euT||0)>6*3600e3){const y=new Date(Date.now()-864e5),a=new Date(Date.now()-30*864e5);bg.push(api(`mix/eu?start=${isoD(a)}&end=${isoD(y)}`).then(x=>{D.eu=x;D.euT=Date.now()}).catch(()=>{}))}
   bg.push(api("grid/hourjump").then(x=>{D.jump=x;jumpLine()}).catch(()=>{}),api("grid/events").then(x=>D.ev=x).catch(()=>{}),api("grid/pump").then(x=>D.pump=x).catch(()=>{}));
-  if(Date.now()-(D.rgT||0)>30*60e3){D.rgT=Date.now();bg.push(api("grid/regions").then(x=>{if(x&&x.zones)D.rg=x;else D.rgT=Date.now()-25*60e3}).catch(()=>{D.rgT=Date.now()-25*60e3}))}
+  if(Date.now()-(D.rgT||0)>30*60e3){D.rgT=Date.now();bg.push(api("grid/regions").then(x=>{if(x&&x.zones)D.rg=x;else{D.rgT=Date.now()-25*60e3;if(!D.rg||!D.rg.zones)D.rg={error:1}}}).catch(()=>{D.rgT=Date.now()-25*60e3;if(!D.rg||!D.rg.zones)D.rg={error:1}}))}
   if(Date.now()-(D.faT||0)>6*3600e3)bg.push(api("fakten").then(x=>{D.fakt=x;D.faT=Date.now()}).catch(()=>{}));
   if(Date.now()-D.fT>3600e3)bg.push(api("grid/facts").then(x=>{D.facts=x;D.fT=Date.now()}).catch(()=>{}));
   // Seite erscheint, sobald die Kerndaten da sind; alles andere läuft im Hintergrund nach und erscheint beim nächsten Wechsel
   D.bg=Promise.allSettled(bg).then(()=>{if(view!="netz")return;try{mapLayers();const b=q("#ltinb"),it=INFO[S.info];if(b&&it){b.style.fontSize="";b.innerHTML=`<div>${infoHtml(it[0])}</div>`;fitInfo(b,it[0])}
-    const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`;if(sc&&sc.rg&&!S.sel){const ov=q("#ltovw");if(ov)ov.innerHTML=rgOverlay();showStage(S.stage,false)}}catch(err){}});
+    const sc=STAGE[S.stage],sb=q("#ltstb");if(sb&&sc&&(sc.house||sc.day||sc.facts))sb.innerHTML=`<div>${sceneHtml(sc)}</div>`;if(sc&&sc.rg&&!S.sel)showStage(S.stage,false,true)}catch(err){}});
   await Promise.allSettled(tasks);return old!=JSON.stringify(D.flows&&D.flows.now)}
 async function loadLive(){try{D.live=await api("grid/live");updFreq()}catch(err){}sineStart();
   const sc=STAGE[S.stage],b=q("#ltstb");if(sc&&sc.house&&b)b.innerHTML=`<div>${houseFlow()}</div>`;if(sc&&sc.home3d&&b){const k=JSON.stringify(SUM&&SUM.flow);if(k!=S.h3k&&Date.now()-(S.h3t||0)>30e3){S.h3k=k;S.h3t=Date.now();b.innerHTML=`<div>${homeScene()}</div>`;if(window.fitPills)fitPills(b);clampPills(b)}}}
