@@ -148,8 +148,8 @@ keller:
     dew_margin_k: 3        # Taupunkt draußen mindestens so viel unter drinnen (an) ...
     dew_margin_off_k: 1.5  # ... aus, wenn der Abstand kleiner wird
     min_temp_c: 12         # Frostschutz Akkus: darunter nie lüften (auch nicht von Hand)
-    hot_on_c: 28           # Wärme abführen ab ...
-    hot_off_c: 26          # ... bis darunter
+    hot_on_c: 24           # Wärme abführen ab ... (Nutzer 21.12.: 24 °C, WR soll es kühl haben)
+    hot_off_c: 22          # ... bis darunter
     hot_margin_k: 2        # draußen mindestens so viel kühler
     max_run_min: 60        # danach Pause
     pause_min: 30

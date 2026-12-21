@@ -37,7 +37,7 @@ HEARTBEAT = "/tmp/heartbeat"
 WEB = os.environ.get("WEB_URL", "http://web:8000")
 TSDB = os.environ.get("TSDB_URL", "http://victoriametrics:8428") + "/write"
 FAN_DEF = {"rh_on": 55, "rh_off": 50, "dew_margin_k": 3, "dew_margin_off_k": 1.5, "min_temp_c": 12,
-           "hot_on_c": 28, "hot_off_c": 26, "hot_margin_k": 2, "max_run_min": 60, "pause_min": 30,
+           "hot_on_c": 24, "hot_off_c": 22, "hot_margin_k": 2, "max_run_min": 60, "pause_min": 30,
            "min_run_min": 15, "manual_min": 60, "stop_min": 120}
 
 
