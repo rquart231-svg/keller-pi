@@ -46,7 +46,7 @@ Der Zugang `kellercode` sieht Dashboard, Docker und `/home/pi` absichtlich nicht
 läuft, schreibt der Watchdog jede Minute `/run/keller-bericht/bericht.json` (`ops/bericht.py`, nur Arbeitsspeicher,
 root:kellercode, nur lesbar): Ergebnis des Datenchecks, Zustand des Pi und der Container, eingespielter Commit samt
 fehlgeschlagener oder blockierter Einspielung. Es kommen nur einzeln aufgezählte Felder hinein, keine Protokolltexte
-und keine Zugangsdaten. Fehlt ein Teil, steht dort `nicht_verfuegbar`. Alter prüfen: `erstellt` ist höchstens
+und keine Zugangsdaten. Fehlt ein Teil, steht dort `nicht_verfuegbar` (das heißt nicht „in Ordnung“). Alter prüfen: `erstellt` ist höchstens
 wenige Minuten alt, sonst läuft der Watchdog nicht.
 
 ## Datencheck und Tests (21.12.2026)

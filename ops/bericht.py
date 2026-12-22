@@ -6,6 +6,7 @@ Es geht nur in diese eine Richtung, ueber die Datei laesst sich nichts schalten.
 
 Keine Zugangsdaten: Es kommt nur hinein, was unten ausdruecklich aufgezaehlt ist. Freie Texte aus Systemprotokoll und
 Fehlermeldungen (koennten Adressen mit Schluesseln enthalten) bleiben draussen, davon nur Quelle, Anzahl und Uhrzeit.
+"nicht_verfuegbar" heisst: der Teil fehlt, das ist kein "alles in Ordnung".
 Gibt es die Gruppe kellercode nicht, entsteht kein Bericht.
 """
 import grp
@@ -30,11 +31,16 @@ CONTAINER_KEYS = ("name", "state", "health", "restarts", "started", "cpu", "mem"
 EINGRIFFE = re.compile(r"[\w.-]+ unhealthy -> Neustart|Docker antwortet nicht -> docker neu starten"
                        r"|Keine frischen Daten -> Sammler neu starten|Sammler seit 2 h gestoppt -> wieder starten"
                        r"|Seit 60 min keine Daten trotz 3 Sammler-Neustarts -> Pi neu starten"
-                       r"|SSD \d+ % voll -> alte Images und Logs aufraeumen")
+                       r"|SSD \d+ % voll -> alte Images und Logs aufraeumen"
+                       r"|Dienste ohne laufenden Container: \[[\w', -]*\] -> docker compose up -d"
+                       r"|Dienst keller laeuft nicht -> GPIO \d+ aus")
 
 
 def _pick(d, keys):
     return {k: d[k] for k in keys if k in d}
+
+
+FEHLT = {"nicht_verfuegbar": "keine Werte"}
 
 
 def pi_zustand():
@@ -42,12 +48,14 @@ def pi_zustand():
         d = json.load(f)
     return {
         "jetzt": _pick(d["now"], NOW_KEYS),
-        "tage": {day: {k: {"min": s["min"], "max": s["max"], "mittel": round(s["sum"] / s["n"], 1)} for k, s in v.items()}
+        "tage": {day: {k: {"min": s["min"], "max": s["max"], "mittel": round(s["sum"] / s["n"], 2)} for k, s in v.items()}
                  for day, v in d.get("days", {}).items()},
-        "container": [_pick(c, CONTAINER_KEYS) for c in d.get("containers", [])],
-        "fehler_24h": [_pick(e, ("source", "count", "last")) for e in d.get("errors", [])],
+        "stand_container_fehler_eingriffe": d.get("_slow"),      # nur alle 5 min erneuert
+        # ohne Container laeuft auch die Web-App nicht: leer heisst, dass Docker nicht geantwortet hat
+        "container": [_pick(c, CONTAINER_KEYS) for c in d["containers"]] if d.get("containers") else FEHLT,
+        "fehler_24h": [_pick(e, ("source", "count", "last")) for e in d["errors"]] if "errors" in d else FEHLT,
         "eingriffe_7_tage": [{"ts": a["ts"], "text": a["msg"] if EINGRIFFE.fullmatch(a["msg"]) else "(Text weggelassen)"}
-                             for a in d.get("watchdog", [])],
+                             for a in d["watchdog"]] if "watchdog" in d else FEHLT,
     }
 
 
@@ -64,7 +72,7 @@ def _git(*args):
 
 def _commit(ref):
     h, ts, subject = _git("log", "-1", "--format=%H%n%ct%n%s", ref).split("\n", 2)
-    return {"commit": h, "ts": int(ts), "titel": subject}
+    return {"commit": h, "commit_ts": int(ts), "titel": subject}
 
 
 def _merker(name):
@@ -76,9 +84,17 @@ def _merker(name):
         return None
 
 
+def _abruf_ts():
+    """Letzter erfolgreicher Abruf von GitHub (normal vor hoechstens 1-2 min). Nach einem Fehlschlag ist die Datei leer."""
+    st = os.stat(os.path.join(REPO, ".git", "FETCH_HEAD"))
+    return int(st.st_mtime) if st.st_size else None
+
+
 def stand():
-    return {"eingespielt": _commit("HEAD"), "main_zuletzt_geholt": _commit("refs/remotes/origin/main"),
-            "fehlgeschlagen": _merker("failed"), "blockiert": _merker("blocked"), "laeuft_gerade": _merker("laufend")}
+    os.stat(UPDATE_DIR)         # fehlt der Ordner, laeuft das Einspielen gar nicht: nicht als "nichts fehlgeschlagen" melden
+    return {"eingespielt": _commit("HEAD"), "github_main": _commit("refs/remotes/origin/main"), "github_abruf_ts": _abruf_ts(),
+            "fehlgeschlagen": _merker("failed"), "blockiert": _merker("blocked"),      # bleibt bis zum naechsten Erfolg stehen
+            "laeuft_gerade_alt_neu": _merker("laufend")}
 
 
 def erstellen(now):

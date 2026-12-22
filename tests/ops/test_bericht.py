@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -17,7 +18,7 @@ spec.loader.exec_module(b)
 
 GEHEIM = "token=GEHEIM123"
 STATUS = {
-    "_cpu": [1, 2], "now": {"ts": 100, "temp": 48.5, "neu": GEHEIM},
+    "_cpu": [1, 2], "_slow": 90, "now": {"ts": 100, "temp": 48.5, "neu": GEHEIM},
     "days": {"2026-12-22": {"temp": {"min": 40, "min_ts": 1, "max": 50, "max_ts": 2, "sum": 90.0, "n": 2}}},
     "containers": [{"name": "web", "state": "running", "health": "healthy", "restarts": 0, "env": GEHEIM}],
     "errors": [{"source": "curl", "count": 3, "last": 99, "msg": "https://x/?" + GEHEIM}],
@@ -43,6 +44,8 @@ def pi(tmp_path, monkeypatch):
     neu = git("rev-parse", "HEAD")
     git("update-ref", "refs/remotes/origin/main", neu)
     git("reset", "-q", "--hard", alt)
+    (repo / ".git/FETCH_HEAD").write_text(neu)
+    os.utime(repo / ".git/FETCH_HEAD", (900, 900))
     (tmp_path / "status.json").write_text(json.dumps(STATUS))
     chowns = []
     monkeypatch.setattr(b, "REPO", str(repo))
@@ -64,11 +67,13 @@ def test_inhalt(pi):
     d = pi.lesen()
     assert d["erstellt"] == 1000
     assert d["stand"]["eingespielt"]["commit"] == pi.alt and d["stand"]["eingespielt"]["titel"] == "Alter Stand"
-    assert d["stand"]["main_zuletzt_geholt"]["commit"] == pi.neu
+    assert d["stand"]["github_main"]["commit"] == pi.neu and d["stand"]["github_abruf_ts"] == 900
     assert d["stand"]["fehlgeschlagen"] is None
     assert d["datencheck"]["last"]["count"] == 40 and d["datencheck"]["age_h"] == 9.6
     assert d["pi"]["jetzt"] == {"ts": 100, "temp": 48.5}
     assert d["pi"]["tage"]["2026-12-22"]["temp"] == {"min": 40, "max": 50, "mittel": 45.0}
+    assert d["pi"]["stand_container_fehler_eingriffe"] == 90
+    assert d["pi"]["container"] == [{"name": "web", "state": "running", "health": "healthy", "restarts": 0}]
     assert d["pi"]["fehler_24h"] == [{"source": "curl", "count": 3, "last": 99}]
     assert d["pi"]["eingriffe_7_tage"][0]["text"] == "keller-pi-web-1 unhealthy -> Neustart"
 
@@ -97,6 +102,23 @@ def test_fehlende_teile_stehen_sichtbar_drin(pi, monkeypatch):
     assert d["stand"]["eingespielt"]["commit"] == pi.alt
 
 
+def test_unvollstaendiger_zustand_sieht_nicht_wie_alles_gut_aus(pi):
+    (pi.tmp / "status.json").write_text(json.dumps({"now": {"ts": 100}, "containers": []}))
+    d = pi.lesen()["pi"]
+    assert all("nicht_verfuegbar" in d[k] for k in ("container", "fehler_24h", "eingriffe_7_tage"))
+
+
+def test_ohne_einspiel_ordner_kein_scheinbar_guter_stand(pi):
+    pi.upd.rmdir()
+    assert "nicht_verfuegbar" in pi.lesen()["stand"]
+
+
+def test_gescheiterter_abruf_von_github(pi):
+    repo = pi.tmp / "repo"
+    subprocess.run(["git", "-C", str(repo), "fetch", "-q", str(pi.tmp / "gibtsnicht")], capture_output=True)
+    assert pi.lesen()["stand"]["github_abruf_ts"] in (None, 900)      # nie als frischer Abruf
+
+
 def test_ohne_gruppe_kein_bericht(pi, monkeypatch):
     def fehlt(n):
         raise KeyError(n)
@@ -105,13 +127,34 @@ def test_ohne_gruppe_kein_bericht(pi, monkeypatch):
     assert not (pi.tmp / "aus").exists()
 
 
-def test_eingriffstexte_passen_zum_watchdog():
-    """Ändert jemand einen Satz im Watchdog, würde der Bericht ihn still weglassen."""
-    quelle = (OPS / "keller-watchdog.py").read_text()
-    for satz in ("unhealthy -> Neustart", "Docker antwortet nicht -> docker neu starten",
-                 "Keine frischen Daten -> Sammler neu starten", "Sammler seit 2 h gestoppt -> wieder starten",
-                 "Seit 60 min keine Daten trotz 3 Sammler-Neustarts -> Pi neu starten", "voll -> alte Images und Logs aufraeumen"):
-        assert satz in quelle and satz in b.EINGRIFFE.pattern
+def test_alle_eingriffstexte_des_watchdogs_sind_bekannt():
+    """Neuer oder geänderter Eingriff im Watchdog: sonst stünde im Bericht nur "(Text weggelassen)"."""
+    saetze = re.findall(r'log\(f?"([^"]*->[^"]*)"\)', (OPS / "keller-watchdog.py").read_text())
+    assert len(saetze) >= 8
+    werte = {"{name}": "keller-pi-web-1", "{act}": "['web', 'go2rtc']", "{pin}": "17", "{pct:.0f}": "86"}
+    for s in saetze:
+        for k, v in werte.items():
+            s = s.replace(k, v)
+        assert b.EINGRIFFE.fullmatch(s), s
+
+
+@pytest.mark.parametrize("absturz", [False, True])
+def test_watchdog_schreibt_bericht_zuletzt(tmp_path, absturz):
+    """Auch in der Wartungspause und wenn der Watchdog selbst abstürzt."""
+    ops = tmp_path / "ops"
+    ops.mkdir()
+    (ops / "keller-watchdog.py").write_text((OPS / "keller-watchdog.py").read_text())
+    (ops / "pi-status.py").write_text("def collect(now): pass")
+    (ops / "bericht.py").write_text("def schreiben(): print('BERICHT')")
+    state = tmp_path / "state"
+    if absturz:
+        state.write_text("")            # Datei statt Ordner: main() bricht ab
+    else:
+        state.mkdir()
+        (state / "pause").touch()
+    p = subprocess.run(["python3", str(ops / "keller-watchdog.py")], capture_output=True, text=True,
+                       env={**os.environ, "WATCHDOG_STATE": str(state), "WATCHDOG_REPO": str(tmp_path), "WATCHDOG_DRY": "1"})
+    assert p.stdout.strip().endswith("BERICHT") and p.returncode == (1 if absturz else 0)
 
 
 def test_fehler_im_bericht_stoert_den_watchdog_nicht(tmp_path, monkeypatch):
