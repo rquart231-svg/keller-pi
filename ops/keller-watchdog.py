@@ -23,7 +23,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 import urllib.parse
 import urllib.request
@@ -267,6 +266,18 @@ def pi_status():
         log(f"pi_status: {e}")
 
 
+def bericht():
+    """Lesbarer Bericht fuer den gekapselten Pi-Zugang (ops/bericht.py)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("bericht", os.path.join(REPO, "ops", "bericht.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.schreiben()
+    except Exception as e:   # darf die Selbstheilung nie stoeren
+        log(f"bericht: {e}")
+
+
 def keller_failsafe():
     """Keller-Relais (Pumpe, Lüfter) aus, wenn der Dienst "keller" nicht läuft.
 
@@ -365,4 +376,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    finally:
+        bericht()       # zuletzt, damit er die Selbstheilung nie aufhaelt; auch waehrend einer Wartungspause

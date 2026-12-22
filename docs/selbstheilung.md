@@ -40,6 +40,15 @@ Fehler aus dem Journal (24 h) und Eingriffe des Watchdogs (7 Tage). Min/Max/Mitt
 gestern sowie Stundenmittel 24 h entstehen aus den Minutenwerten und beginnen nach einem Neustart neu.
 Das Dashboard liest die Datei ueber `/api/pi` (Mount `/run/keller-pi:/app/pistatus:ro`).
 
+## Bericht für den gekapselten Zugang (22.12.2026)
+
+Der Zugang `kellercode` sieht Dashboard, Docker und `/home/pi` absichtlich nicht. Damit er trotzdem prüfen kann, ob alles
+läuft, schreibt der Watchdog jede Minute `/run/keller-bericht/bericht.json` (`ops/bericht.py`, nur Arbeitsspeicher,
+root:kellercode, nur lesbar): Ergebnis des Datenchecks, Zustand des Pi und der Container, eingespielter Commit samt
+fehlgeschlagener oder blockierter Einspielung. Es kommen nur einzeln aufgezählte Felder hinein, keine Protokolltexte
+und keine Zugangsdaten. Fehlt ein Teil, steht dort `nicht_verfuegbar`. Alter prüfen: `erstellt` ist höchstens
+wenige Minuten alt, sonst läuft der Watchdog nicht.
+
 ## Datencheck und Tests (21.12.2026)
 
 Die Selbstheilung merkt, wenn Werte fehlen. Ob die gespeicherten Werte stimmen, prüft jeden Morgen ab 6 Uhr der
