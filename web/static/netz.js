@@ -68,7 +68,7 @@ const INFO=[["haus","Heute bei dir"],["dich","Was kostet Strom dich gerade?"],["
 const STAGE_MS=16000,INFO_MS=13000;
 
 let D={xT:0,fc:null,lng:null,jump:null,ev:null,pump:null,stor:null,gas:null,eingr:null,gT:0,facts:null,fT:0,hs:null,plan:null,rec:null,wx:null,hT:0,flows:null,mix:null,price:null,priceTom:null,cap:null,capT:0,live:null,lows:null,lowsT:0,t:0};
-let S={stage:0,info:0,paused:false,stT:0,inT:0,timers:[],vb:null,sel:null};
+let S={stage:0,info:0,paused:false,pausedI:false,pausedT:false,stT:0,inT:0,timers:[],vb:null,sel:null};
 let N={per:"today",data:null,key:null};
 
 function svgAsp(){const svg=q("#v-netz .ltmap");return svg&&svg.clientWidth&&svg.clientHeight?svg.clientWidth/svg.clientHeight:W()/H()}
@@ -515,7 +515,7 @@ function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),bru=D.price&&D.price
     ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w}</div>`:""}
     ${s!=null?`<div class="ltchip"><i style="background:${s>0?"#a78bfa":K.green}"></i>${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW</div>`:""}
     ${bru!=null?`<div class="ltchip" title="Endpreis brutto bei dir (dynamischer Tarif); Börse netto ${f(p,1)} ct/kWh"><i style="background:${bru<=fx*.85?K.green:bru>fx?K.red:K.yellow}"></i>Strom brutto ${f(bru,1)} ct/kWh</div>`:p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse netto ${f(p,1)} ct/kWh</div>`:""}
-    <div class="ltticker" id="ltticker">${e(ticker()[0]||"")}</div>
+    <div class="ltticker" id="ltticker">${e(ticker()[0]||"")}</div>${pbtn("data-ltpauset",S.pausedT,"Laufschrift")}
     <div class="ltclock"><span id="ltdate">${now.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</span><b id="ltclock">${now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</b></div></div>`}
 
 function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
@@ -723,7 +723,9 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
 
 /* ---------- Bühne + Infofeld wechseln ---------- */
 function dots(n,i,attr){return `<button class="ltbtn ltnav" ${attr}="${(i-1+n)%n}" aria-label="Vorherige Ansicht">‹</button><span class="ltcnt">${i+1} / ${n}</span><button class="ltbtn ltnav" ${attr}="${(i+1)%n}" aria-label="Nächste Ansicht">›</button>`}
-function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;if(!S.paused){el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
+function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;const inf=el.id=="ltinp";
+  if(inf?S.pausedI:S.paused){S[inf?"inLeft":"stLeft"]=ms;return}
+  {el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
 /* ---------- Gedankenexperiment: jetzt ohne Kohle und Gas ----------
    Grobe Rechnung mit den aktuellen Werten: fehlende fossile Leistung gegen Pumpspeicher, Großbatterien und freie Leitungen
    ins Ausland. Was übrig bleibt, müsste abgeschaltet werden, reihum nach Bundesländern (Anteile am Stromverbrauch, gerundet). */
@@ -787,8 +789,11 @@ function fitInfo(b,k){const st=q("#v-netz .ltstage");if(!st||innerWidth<1100)ret
   /* letzter Schritt auf kleinen Fernsehern: Fußnote kürzen statt Schrift unlesbar klein */
   if(hh()>room+2)b.querySelectorAll(".ltfoot").forEach(x=>{x.textContent=x.textContent.replace(/^.*?(Quelle:)/,"$1")});
   if(hh()>room+2)b.querySelectorAll(".ltleg").forEach(x=>{if(hh()>room+2)x.style.display="none"})}
-function armStage(){clearInterval(S.stT);if(!S.paused)S.stT=setInterval(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true)},STAGE_MS)}
-function armInfo(){clearInterval(S.inT);if(!S.paused)S.inT=setInterval(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1)},INFO_MS)}
+// Wechsel per Zeitgeber mit bekanntem Ende: Pause merkt sich die Restzeit, Weiter läuft an derselben Stelle weiter (Nutzer 22.12.)
+function armStage(ms){clearTimeout(S.stT);if(S.paused)return;ms=ms||STAGE_MS;S.stEnd=Date.now()+ms;
+  S.stT=setTimeout(()=>{if(view=="netz"&&!document.hidden)showStage(S.stage+1,true);armStage()},ms)}
+function armInfo(ms){clearTimeout(S.inT);if(S.pausedI)return;ms=ms||INFO_MS;S.inEnd=Date.now()+ms;
+  S.inT=setTimeout(()=>{if(view=="netz"&&!document.hidden)showInfo(S.info+1);armInfo()},ms)}
 function bindMap(){document.querySelectorAll("#v-netz .lnb").forEach(g=>g.onclick=()=>{const k=g.dataset.cc;S.sel=S.sel==k?null:k;
   document.querySelectorAll("#v-netz .lnbc").forEach(c=>c.classList.toggle("lsel",c.parentNode.parentNode.dataset.cc==S.sel));
   const ov=q("#ltovw");if(ov)ov.innerHTML=S.sel?countryCard(S.sel):overlay(STAGE[S.stage]);
@@ -800,9 +805,18 @@ function countryCard(k){const r=D.flows&&D.flows.countries.find(x=>x.cc==k),o=r&
     <div class="ltr"><span>Größte Quelle</span><b>${e(o.top||"–")}</b><em></em></div>
     <div class="ltr"><span>☢️ Kernkraft</span><b>${f(o.nuclear)} %</b><em></em></div><div class="ltr"><span>🏭 Kohle</span><b>${f(o.coal)} %</b><em></em></div>
     <div class="ltr"><span>🌬️ Wind + Solar</span><b>${f(o.ws)} %</b><em></em></div><div class="ltr"><span>CO₂ je kWh</span><b>${f(o.g_kwh)} g</b><em></em></div></div>`}
-function togglePause(){S.paused=!S.paused;if(!S.paused)S.autoP=false;const b=q("[data-ltpause]");if(b){b.textContent=S.paused?"▶":"❚❚";b.setAttribute("aria-label",S.paused?"Wechsel fortsetzen":"Wechsel anhalten")}
-  if(S.paused){clearInterval(S.stT);clearInterval(S.inT);["#ltstp","#ltinp"].forEach(s=>{const el=q(s);if(el){const w=getComputedStyle(el).width;el.style.transition="none";el.style.width=w}})}
-  else{armStage();armInfo();restartBar(q("#ltstp"),STAGE_MS);restartBar(q("#ltinp"),INFO_MS)}}
+// Pause/Weiter je Block (Nutzer 22.12.): Bühne, Info-Kachel und Laufschrift halten unabhängig voneinander an
+const pbtn=(attr,on,what)=>`<button class="ltbtn ltpz${on?" on":""}" ${attr} aria-label="${on?what+" fortsetzen":what+" anhalten"}" title="${on?"Weiter":"Anhalten"}">${on?"▶":"❚❚"}</button>`;
+function freezeBar(sel){const el=q(sel);if(el){const w=getComputedStyle(el).width;el.style.transition="none";el.style.width=w}}
+function resumeBar(sel,ms){const el=q(sel);if(!el)return;void el.offsetWidth;el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}
+function setBtn(sel,on,what){const b=q(sel);if(b){b.textContent=on?"▶":"❚❚";b.setAttribute("aria-label",on?what+" fortsetzen":what+" anhalten");b.title=on?"Weiter":"Anhalten";b.classList.toggle("on",on)}}
+function togglePause(){S.paused=!S.paused;if(!S.paused)S.autoP=false;setBtn("[data-ltpause]",S.paused,"Wechsel");
+  if(S.paused){clearTimeout(S.stT);S.stLeft=Math.max(0,(S.stEnd||0)-Date.now());freezeBar("#ltstp")}
+  else{const l=S.stLeft>300?S.stLeft:300;S.stLeft=null;resumeBar("#ltstp",l);armStage(l)}}
+function togglePauseI(){S.pausedI=!S.pausedI;setBtn("[data-ltpausei]",S.pausedI,"Wechsel der Infos");
+  if(S.pausedI){clearTimeout(S.inT);S.inLeft=Math.max(0,(S.inEnd||0)-Date.now());freezeBar("#ltinp")}
+  else{const l=S.inLeft>300?S.inLeft:300;S.inLeft=null;resumeBar("#ltinp",l);armInfo(l)}}
+function togglePauseT(){S.pausedT=!S.pausedT;setBtn("[data-ltpauset]",S.pausedT,"Laufschrift")}
 
 /* ---------- Auswertung je Zeitraum (unten) ---------- */
 const PERS=[["today","Heute"],["yday","Gestern"],["d7","7 Tage"],["d30","30 Tage"]];
@@ -854,15 +868,16 @@ window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.do
   try{await loadPer()}catch(err){}
   if(view!="netz")return;
   v.innerHTML=`<div class="lt">${topBar()}<div class="ltmain">
-    <div class="ltp ltstage" id="ltstage"><div class="lth"><h3 id="ltsth"></h3><div class="ltdots" id="ltstd"></div><button class="ltbtn" data-ltpause aria-label="Wechsel anhalten">❚❚</button></div>
+    <div class="ltp ltstage" id="ltstage"><div class="lth"><h3 id="ltsth"></h3><div class="ltdots" id="ltstd"></div>${pbtn("data-ltpause",S.paused,"Wechsel")}</div>
       <div class="ltstb" id="ltstb"></div><div class="ltprog"><i id="ltstp"></i></div></div>
     <div class="ltright">${kpis()}${todayStrip()}${genBar()}<div class="ltrow2">${freqPanel()}
-      <div class="ltp ltinfo"><div class="lth"><h3 id="ltinh"></h3><div class="ltdots" id="ltind"></div></div><div class="ltinb" id="ltinb"></div><div class="ltprog"><i id="ltinp"></i></div></div></div></div></div>
+      <div class="ltp ltinfo"><div class="lth"><h3 id="ltinh"></h3><div class="ltdots" id="ltind"></div>${pbtn("data-ltpausei",S.pausedI,"Wechsel der Infos")}</div><div class="ltinb" id="ltinb"></div><div class="ltprog"><i id="ltinp"></i></div></div></div></div></div>
     <div class="ltp" id="ltperbox">${perHtml()}</div>
     <button class="ltp ltlink" data-nmix>🌍 Strommix je Stunde und alle Dunkelflauten seit 2015 <span>›</span></button>
     <p class="ltsrc">Daten: Fraunhofer ISE Energy-Charts (mit ENTSO-E), SMARD (Bundesnetzagentur), Netzfrequenz vom eigenen Wechselrichter. Karten: diva-gis / map-of-europe, vereinfacht.</p></div>`;
   showStage(S.stage,false);showInfo(S.info);armStage();armInfo();updFreq();sineStart();bindPer();
-  v.querySelector("[data-ltpause]").onclick=togglePause;
+  v.querySelector("[data-ltpause]").onclick=togglePause;v.querySelector("[data-ltpausei]").onclick=togglePauseI;
+  const tb=v.querySelector("[data-ltpauset]");if(tb)tb.onclick=togglePauseT;
   v.querySelector("[data-nmix]").onclick=()=>{document.documentElement.classList.remove("lt-on");openPage("mix")};
   const hb=v.querySelector("[data-nhum]");if(hb)hb.onclick=()=>humToggle(hb,true);
   v.addEventListener("click",ev=>{if(ev.target.closest("[data-ovx]")){S.sel=null;document.querySelectorAll("#v-netz .lnbc").forEach(c=>c.classList.remove("lsel"));const ov=q("#ltovw");if(ov)ov.innerHTML=overlay(STAGE[S.stage]);if(S.autoP){S.autoP=false;if(S.paused)togglePause()}}});
@@ -871,12 +886,12 @@ window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.do
 // Uhr, Laufschrift, Live-Frequenz, Datenstand
 let tick=0;
 setInterval(()=>{if(view!="netz"||document.hidden)return;tick++;const c=q("#ltclock");if(c)c.textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
-  if(tick%2==0){const t=ticker(),el=q("#ltticker");if(el&&t.length){el.classList.remove("in");void el.offsetWidth;el.textContent=t[(tick/2)%t.length];el.classList.add("in")}}},5000);
+  if(tick%2==0&&!S.pausedT){const t=ticker(),el=q("#ltticker");if(el&&t.length){el.classList.remove("in");void el.offsetWidth;el.textContent=t[(tick/2)%t.length];el.classList.add("in")}}},5000);
 setInterval(()=>{if(view=="netz"&&!document.hidden)loadLive()},5000);
 setInterval(async()=>{if(view=="netz"&&!document.hidden&&await loadSlow())renderNetz()},60e3);
 let rsT=0;window.addEventListener("resize",()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(view!="netz"||!q("#ltstb"))return;const sc=STAGE[S.stage];
   if(sc.sankey||sc.house||sc.day||sc.facts)q("#ltstb").innerHTML=`<div class="ltfade">${sceneHtml(sc)}</div>`;else setVB(vbFor(sc));q("#ltinb").innerHTML=infoHtml(INFO[S.info][0])},300)});
-document.addEventListener("kp:render",ev=>{if(ev.detail.view!="netz"){document.documentElement.classList.remove("lt-on");clearInterval(S.stT);clearInterval(S.inT);if(HUM.on)humToggle(null)}});
+document.addEventListener("kp:render",ev=>{if(ev.detail.view!="netz"){document.documentElement.classList.remove("lt-on");clearTimeout(S.stT);clearTimeout(S.inT);if(HUM.on)humToggle(null)}});
 
 /* ---------- Netzbrummen und Gong (Web Audio) ----------
    Brummen: Grundton 100 Hz (wie ein Trafo), weich gefiltert, zwei leicht verstimmte Stimmen; ±50 mHz = ±2 Halbtöne.
