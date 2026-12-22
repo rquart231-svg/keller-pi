@@ -44,3 +44,13 @@ def test_sonne_heute_morgens_nicht_null():
     assert out[1] == 0.3                      # Zähler größer: Zähler bleibt
     assert out[2] == 5.2                      # ab 1 kWh immer der Zähler
     assert out[3] is None and out[4] == 0
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_sonne_text_liest_die_kurve_der_seite():
+    # gleiche Datenform wie api/series (D.hs = {series: {pv: [[t, W], ...]}})
+    pts = [[9 * 3600 + i * 600, 200 * i / 6] for i in range(7)]
+    code = "\n".join([line("f"), line("kwh"), line("areaKwh"), line("pvToday"), line("pvKwhTxt").replace("const pvKwhTxt", "var pvKwhTxt"),
+                      f"var D={{hs:{{series:{{pv:{json.dumps(pts)}}}}}}};console.log(JSON.stringify([pvKwhTxt(0),(D={{}},pvKwhTxt(0)),pvKwhTxt(2.4)]))"])
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert out == ["0,10 kWh", "0,00 kWh", "2,4 kWh"]
