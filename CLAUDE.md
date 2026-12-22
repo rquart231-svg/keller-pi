@@ -12,9 +12,10 @@ Deshalb nie direkt auf `main` arbeiten, immer per Pull Request.
    - Er sucht: Rechen- und Einheitenfehler, falsche oder still fehlende Daten, Abstürze, Folgen für Akku/Wechselrichter
      und Selbstheilung, Zugangsdaten im Diff, fehlende Tests.
    - Befunde werden behoben oder in der PR-Beschreibung begründet. Danach prüft er die Änderungen nach.
-   - Erst dann kommt in die PR-Beschreibung: `Zweitprüfung: bestanden @<Commit>` mit kurzem Ergebnis.
+   - Erst dann kommt in die PR-Beschreibung: `Zweitprüfung: bestanden @<Commit>`, das kurze Ergebnis in die Zeilen darunter.
      Bei Durchfallen: `Zweitprüfung: nicht bestanden @<Commit>`. Jeder weitere Commit macht den Vermerk ungültig.
      Nur diese eine Zeile „Zweitprüfung:“ verwenden und ersetzen, ohne Zusätze in der Zeile.
+     Steht irgendwo sonst „nicht bestanden“, wird der Status nie grün.
    - Ergebnis: `gh api repos/{owner}/{repo}/commits/{sha}/status`, dort in `statuses` der Eintrag mit `context` „Zweitprüfung“
      (`pending` = ausstehend, `success` = bestanden, `failure` = durchgefallen). Er steht NICHT unter `check-runs`.
    - Bestanden gilt nur, wenn alles drei stimmt: Eintrag `success`, der letzte Lauf „Vermerk lesen“ war erfolgreich (sonst kann

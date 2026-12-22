@@ -2,12 +2,14 @@
 
   Zweitprüfung: bestanden @<Commit>          -> success (nur für genau diesen Commit)
   Zweitprüfung: nicht bestanden @<Commit>    -> failure
-  sonst (offen, fehlt, anderer Commit, widersprüchliche Zeilen, Zusätze in der Zeile) -> pending
+  sonst (offen, fehlt, anderer Commit, mehrere Vermerke, Zusätze in der Zeile,
+  „nicht bestanden“ irgendwo im Text)       -> pending
 Beschreibung und Commit werden frisch von GitHub geholt, nicht aus dem Ereignis: Der jüngste Stand zählt."""
 import json
 import os
 import re
 import subprocess
+import unicodedata
 
 KONTEXT = "Zweitprüfung"
 TEXT = {"success": "Bestanden für diesen Commit", "failure": "Nicht bestanden, siehe PR-Beschreibung",
@@ -15,14 +17,19 @@ TEXT = {"success": "Bestanden für diesen Commit", "failure": "Nicht bestanden, 
 
 
 def status(body, head):
-    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.S)
-    text = re.sub(r"[*_`]", "", text).lower()                       # Hervorhebungen zählen nicht
-    lines = [m.strip() for m in re.findall(r"^\W*zweitprüfung:(.*)$", text, re.M)]
-    marks = [re.fullmatch(r"(nicht\s+)?bestanden\s*@([0-9a-f]{7,40})\.?", ln) for ln in lines]
-    here = [m for m in marks if m and head.startswith(m[2])]
-    if any(m[1] for m in here):
+    raw = unicodedata.normalize("NFC", body or "").lower()
+    alles = re.sub(r"[*_`~]", "", raw)                              # Hervorhebungen zählen nicht
+    # Ein Nein zählt überall, auch in Kommentaren oder anders geschrieben.
+    if any(head.startswith(sha) for sha in re.findall(r"nicht\s+bestanden\W*@\W*([0-9a-f]{7,40})\b", alles)):
         return "failure"
-    return "success" if here and len(here) == len(lines) else "pending"     # jede widersprüchliche Zeile verhindert Grün
+    if re.search(r"nicht\s+bestanden|zweitprüfung\W*(offen|durchgefallen|ausstehend)", alles):
+        return "pending"
+    # Ein Ja zählt nur als einziger Vermerk, sichtbar und allein in seiner Zeile.
+    if len(re.findall(r"zweitprüfung\s*:", alles)) != 1:
+        return "pending"
+    sichtbar = re.sub(r"<!--.*?(-->|\Z)|^\s*(```|~~~).*?(^\s*\2|\Z)", "", raw, flags=re.S | re.M)
+    ja = re.search(r"^[*_]*zweitprüfung:[*_ ]*bestanden *@([0-9a-f]{7,40})[*_]*\.?\s*$", sichtbar, re.M)
+    return "success" if ja and head.startswith(ja[1]) else "pending"
 
 
 def gh(*args):
