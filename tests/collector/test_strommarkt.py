@@ -76,8 +76,8 @@ def test_eu_tageswerte(monkeypatch):
 
 def test_spaetere_fassung_liegt_naeher_am_zeitpunkt():
     """Im Dedup-Fenster (t-100 ms, t] gewinnt der jüngste Zeitstempel, also muss er mit dem Alter steigen."""
-    ms = [round((T - tsdb.version_ts(T, T + h * 3600)) * 1000) for h in (-24, 0, 0.5, 1, 3, 24, 48, 336, 9000)]
-    assert ms == sorted(ms, reverse=True) and len(set(ms[1:-1])) == len(ms) - 2
+    ms = [round((T - tsdb.version_ts(T, T + h * 3600)) * 1000) for h in (-24, 0, 0.5, 1, 3, 24, 47.4, 47.9, 48, 336, 9000)]
+    assert ms == sorted(ms, reverse=True) and len(set(ms[1:])) == len(ms) - 1
     assert all(1 <= m < tsdb.DEDUP_MS for m in ms)
 
 

@@ -6,7 +6,8 @@ Tageswerte der Erzeugung seit 2015 (fuer die Dunkelflauten-Auswertung, einmalig,
     docker compose run --rm collector python backfill.py --daily-since 2015-01-01
 Strommix der EU-Laender je Tag seit 2015 (CO2-Laendervergleich, einmalig, ca. 2-3 h wegen Fair Use):
     docker compose run --rm collector python backfill.py --countries-since 2015-01-01
-Mehrfaches Laden schadet nicht: je Zeitpunkt gilt die zuletzt geladene Fassung (tsdb.version_ts).
+Mehrfaches Laden schadet nicht: je Zeitpunkt gilt eine Fassung, in der Regel die spaeter geladene
+(Grenzen: siehe tsdb.version_ts, alte Werte lassen sich damit nicht nach unten korrigieren).
 """
 import argparse
 import logging

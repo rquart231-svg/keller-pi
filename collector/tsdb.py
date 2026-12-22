@@ -5,7 +5,6 @@ Schreiben per Influx-Line-Protokoll an /write; Metrikname = <quelle>_<wert>, z. 
 Faellt VictoriaMetrics kurz aus, werden bis zu MAX_BUFFER Zeilen gepuffert und nachgeliefert.
 """
 import logging
-import math
 import os
 import re
 import time
@@ -26,10 +25,12 @@ def version_ts(t, now):
     VictoriaMetrics kann nicht ueberschreiben: Bei gleichem Zeitstempel bleibt der GROESSERE Wert, Korrekturen nach unten
     gingen also verloren (gefunden vom Datencheck am 22.12.2026: Stromimport am 20.12. um 10 bis 20 % zu hoch).
     Innerhalb eines Dedup-Fensters (t-100 ms, t] gewinnt dagegen der juengste Zeitstempel. Darum rueckt eine Fassung
-    umso naeher an t, je spaeter sie geladen wurde: 1 bis 99 ms, frisch in feinen, nach Tagen in groben Stufen.
+    umso naeher an t, je spaeter sie geladen wurde: 48 h lang in Stufen von 30 min, danach bis 7, bis 30 und ueber 30 Tage.
+    Grenzen: Innerhalb EINER Stufe bleibt weiter der groessere Wert. Punkte, die vor dem 22.12.2026 genau auf t gespeichert
+    wurden, gewinnen immer und lassen sich so nicht mehr korrigieren.
     Fuer Abfragen je Viertelstunde aendert sich nichts; wer Rohpunkte exportiert, muss auf Sekunden runden."""
     age_h = max(0.0, now - t) / 3600
-    step = max(1, min(DEDUP_MS - 1, int(12 * math.log2(1 + age_h))))
+    step = 1 + int(age_h * 2) if age_h < 48 else 97 if age_h < 168 else 98 if age_h < 720 else 99
     return t - (DEDUP_MS - step) / 1000
 
 
