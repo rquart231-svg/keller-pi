@@ -515,7 +515,7 @@ function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),bru=D.price&&D.price
     ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w}</div>`:""}
     ${s!=null?`<div class="ltchip"><i style="background:${s>0?"#a78bfa":K.green}"></i>${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW</div>`:""}
     ${bru!=null?`<div class="ltchip" title="Endpreis brutto bei dir (dynamischer Tarif); Börse netto ${f(p,1)} ct/kWh"><i style="background:${bru<=fx*.85?K.green:bru>fx?K.red:K.yellow}"></i>Strom brutto ${f(bru,1)} ct/kWh</div>`:p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse netto ${f(p,1)} ct/kWh</div>`:""}
-    <div class="ltticker" id="ltticker">${e(ticker()[0]||"")}</div>${pbtn("data-ltpauset",S.pausedT,"Laufschrift")}
+    <div class="ltticker" id="ltticker">${e((S.pausedT&&S.tkTxt)||ticker()[0]||"")}</div>${pbtn("data-ltpauset",S.pausedT,"Laufschrift")}
     <div class="ltclock"><span id="ltdate">${now.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</span><b id="ltclock">${now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</b></div></div>`}
 
 function ticker(){const out=[],d=D.flows,t=d&&d.total,n=D.mix&&D.mix.now;
@@ -724,7 +724,10 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
 /* ---------- Bühne + Infofeld wechseln ---------- */
 function dots(n,i,attr){return `<button class="ltbtn ltnav" ${attr}="${(i-1+n)%n}" aria-label="Vorherige Ansicht">‹</button><span class="ltcnt">${i+1} / ${n}</span><button class="ltbtn ltnav" ${attr}="${(i+1)%n}" aria-label="Nächste Ansicht">›</button>`}
 function restartBar(el,ms){if(!el)return;el.style.transition="none";el.style.width="0";void el.offsetWidth;const inf=el.id=="ltinp";
-  if(inf?S.pausedI:S.paused){S[inf?"inLeft":"stLeft"]=ms;return}
+  if(inf?S.pausedI:S.paused){const k=inf?"inLeft":"stLeft";
+    /* Neuaufbau der Seite während der Pause (neue Daten, Tab zurück): Balken bleibt an seiner Stelle, Restzeit bleibt */
+    if(S.keep&&S[k]!=null){el.style.width=Math.max(0,Math.min(100,100*(1-S[k]/ms)))+"%";return}
+    S[k]=ms;return}
   {el.style.transition=`width ${ms}ms linear`;el.style.width="100%"}}
 /* ---------- Gedankenexperiment: jetzt ohne Kohle und Gas ----------
    Grobe Rechnung mit den aktuellen Werten: fehlende fossile Leistung gegen Pumpspeicher, Großbatterien und freie Leitungen
@@ -816,7 +819,7 @@ function togglePause(){S.paused=!S.paused;if(!S.paused)S.autoP=false;setBtn("[da
 function togglePauseI(){S.pausedI=!S.pausedI;setBtn("[data-ltpausei]",S.pausedI,"Wechsel der Infos");
   if(S.pausedI){clearTimeout(S.inT);S.inLeft=Math.max(0,(S.inEnd||0)-Date.now());freezeBar("#ltinp")}
   else{const l=S.inLeft>300?S.inLeft:300;S.inLeft=null;resumeBar("#ltinp",l);armInfo(l)}}
-function togglePauseT(){S.pausedT=!S.pausedT;setBtn("[data-ltpauset]",S.pausedT,"Laufschrift")}
+function togglePauseT(){S.pausedT=!S.pausedT;const tk=q("#ltticker");S.tkTxt=S.pausedT&&tk?tk.textContent:null;setBtn("[data-ltpauset]",S.pausedT,"Laufschrift")}
 
 /* ---------- Auswertung je Zeitraum (unten) ---------- */
 const PERS=[["today","Heute"],["yday","Gestern"],["d7","7 Tage"],["d30","30 Tage"]];
@@ -875,7 +878,7 @@ window.renderNetz=async function(){const v=q("#v-netz");if(!v)return;document.do
     <div class="ltp" id="ltperbox">${perHtml()}</div>
     <button class="ltp ltlink" data-nmix>🌍 Strommix je Stunde und alle Dunkelflauten seit 2015 <span>›</span></button>
     <p class="ltsrc">Daten: Fraunhofer ISE Energy-Charts (mit ENTSO-E), SMARD (Bundesnetzagentur), Netzfrequenz vom eigenen Wechselrichter. Karten: diva-gis / map-of-europe, vereinfacht.</p></div>`;
-  showStage(S.stage,false);showInfo(S.info);armStage();armInfo();updFreq();sineStart();bindPer();
+  S.keep=true;try{showStage(S.stage,false);showInfo(S.info)}finally{S.keep=false}armStage();armInfo();updFreq();sineStart();bindPer();
   v.querySelector("[data-ltpause]").onclick=togglePause;v.querySelector("[data-ltpausei]").onclick=togglePauseI;
   const tb=v.querySelector("[data-ltpauset]");if(tb)tb.onclick=togglePauseT;
   v.querySelector("[data-nmix]").onclick=()=>{document.documentElement.classList.remove("lt-on");openPage("mix")};
