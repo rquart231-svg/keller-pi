@@ -2,7 +2,7 @@
 
   Zweitprüfung: bestanden @<Commit>          -> success (nur für genau diesen Commit)
   Zweitprüfung: nicht bestanden @<Commit>    -> failure
-  sonst (offen, fehlt, anderer Commit)       -> pending
+  sonst (offen, fehlt, anderer Commit, widersprüchliche Zeilen, Zusätze in der Zeile) -> pending
 Beschreibung und Commit werden frisch von GitHub geholt, nicht aus dem Ereignis: Der jüngste Stand zählt."""
 import json
 import os
@@ -15,16 +15,18 @@ TEXT = {"success": "Bestanden für diesen Commit", "failure": "Nicht bestanden, 
 
 
 def status(body, head):
-    found = [bool(nein) for nein, sha in
-             re.findall(r"^\W*Zweitprüfung:\W*(nicht\s+)?bestanden\W*@([0-9a-f]{7,40})\b", body or "", re.M)
-             if head.startswith(sha)]
-    if not found:
-        return "pending"
-    return "failure" if any(found) else "success"      # im Zweifel gilt das Nein
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.S)
+    text = re.sub(r"[*_`]", "", text).lower()                       # Hervorhebungen zählen nicht
+    lines = [m.strip() for m in re.findall(r"^\W*zweitprüfung:(.*)$", text, re.M)]
+    marks = [re.fullmatch(r"(nicht\s+)?bestanden\s*@([0-9a-f]{7,40})\.?", ln) for ln in lines]
+    here = [m for m in marks if m and head.startswith(m[2])]
+    if any(m[1] for m in here):
+        return "failure"
+    return "success" if here and len(here) == len(lines) else "pending"     # jede widersprüchliche Zeile verhindert Grün
 
 
 def gh(*args):
-    return json.loads(subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout)
+    return json.loads(subprocess.run(["gh", "api", *args], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
 def main():

@@ -15,6 +15,11 @@ HEAD = "abc1234def" + "0" * 30
     ("Zweitprüfung: bestanden @" + HEAD, "success"),
     ("Zweitprüfung: nicht bestanden @abc1234", "failure"),
     ("Zweitprüfung: bestanden @abc1234\nZweitprüfung: nicht bestanden @abc1234", "failure"),
+    ("Zweitprüfung: bestanden @abc1234\nZweitprüfung: **Nicht** bestanden @`abc1234`", "failure"),
+    ("Zweitprüfung: bestanden @abc1234\nZweitprüfung: offen", "pending"),
+    ("Zweitprüfung: bestanden @abc1234\r\nText", "success"),
+    ("<!-- Zweitprüfung: bestanden @abc1234 -->", "pending"),
+    ("Zweitprüfung: bestanden @abc1234 erst nach Nachprüfung", "pending"),
     ("Zweitprüfung: bestanden @1111111", "pending"),            # gilt für einen anderen Commit
     ("Zweitprüfung: nicht bestanden @1111111", "pending"),      # dort durchgefallen, inzwischen neuer Commit
     ("Zweitprüfung: offen", "pending"),
