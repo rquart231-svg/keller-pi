@@ -173,8 +173,15 @@ function sankey(){const m=D.mix,n=m&&m.now,fl=D.flows&&D.flows.now&&D.flows.now.
 
 /* ---------- Dein Haus (Daten vom Wechselrichter, Plan, Wetter) ---------- */
 const HC={pv:"#f6c344",load:"#5aa7ff",bat:"#3ecf8e",grid:"#b59cf0",exp:"#46c6ef"};
-const kw=w=>f(Math.abs(w||0)/1000,1)+" kW";
+// Unter 1 kW in Watt (Nutzer 22.12.: 40 W sahen als „0,0 kW“ nach Fehler aus)
+const kw=w=>{const a=Math.abs(w||0);return a<995?f(Math.round(a/10)*10)+" W":f(a/1000,1)+" kW"};
 const kwh=v=>v==null?"–":f(v,v>=100?0:1)+" kWh";
+// Energie aus Leistungskurve [[t s, kW], …] (Trapez, Lücken über 30 min zählen nicht)
+const areaKwh=a=>{let e=0;for(let i=1;i<a.length;i++){const dt=a[i][0]-a[i-1][0];if(dt>0&&dt<=1800)e+=(a[i][1]+a[i-1][1])/2*dt/3600}return e};
+// Der Tageszähler des Wechselrichters zählt in 0,1-kWh-Schritten: morgens steht dort noch 0,0, obwohl die Kurve schon Sonne zeigt.
+// Unter 1 kWh deshalb die Fläche unter der eigenen Leistungskurve (D.hs.series.pv, W) nehmen, wenn sie größer ist (Nutzer 22.12.).
+const pvKwhTxt=cnt=>{const h=D.hs&&D.hs.series,c=h&&h.pv?h.pv.map(p=>[p[0],p[1]/1000]):null,v=pvToday(cnt,c);return v!=null&&v<1?f(v,2)+" kWh":kwh(v)};
+const pvToday=(cnt,curve)=>{const ar=curve&&curve.length>1?areaKwh(curve):null;if(cnt==null)return ar;return cnt<1&&ar!=null?Math.max(cnt,ar):cnt};
 function sumNow(){return typeof SUM!="undefined"&&SUM&&SUM.flow?SUM:null}
 function houseFlows(fw){const P=Math.max(0,fw.pv||0),L=Math.max(0,fw.load||0),B=fw.battery||0,G=fw.grid||0;
   const s2h=Math.min(P,L),s2b=B<0?Math.min(-B,Math.max(0,P-s2h)):0,s2g=G<0?-G:0,b2h=B>0?B:0,g2b=B<0?Math.max(0,-B-s2b):0,g2h=G>0?Math.max(0,G-g2b):0;
@@ -223,13 +230,13 @@ function dayChart(){const hs=D.hs&&D.hs.series,pl=D.plan;if(!hs||!hs.pv)return`<
   s+=`<text x="${L}" y="${T-2}" class="lax">kW</text></svg>`;
   const t=sumNow()&&SUM.today||{},rest=pl&&pl.pv?pl.pv.today_rest_kwh:null;
   return s+`<div class="ltleg"><span><i style="background:${HC.pv}"></i>Sonne</span><span><i style="background:${HC.load}"></i>Verbrauch</span><span><i style="background:${HC.bat}"></i>Akku-Stand</span><span><i class="ltdash"></i>Plan bis Mitternacht</span></div>
-    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${kwh(t.pv_energy_today)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
+    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${pvKwhTxt(t.pv_energy_today)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
 
 function houseInfo(k){const S0=sumNow();
   if(k=="haus"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const t=S0.today||{},m=S0.money_today||{},a=S0.autarky_today;
     const row=(ic,l,v,em)=>`<div class="ltr"><span>${ic} ${l}</span><b>${v}</b><em>${em||""}</em></div>`;
     return `<div class="ltbigrow"><div><small>Selbst versorgt</small><b style="color:${HC.bat}">${f(a)} %</b></div><div><small>Gespart heute</small><b style="color:${HC.pv}">${f(m.saved_eur,2)} €</b></div></div>
-      ${row("☀️","Sonne erzeugt",kwh(t.pv_energy_today))}${row("🏠","Verbraucht",kwh(t.load_energy_today))}${row("🔌","Aus dem Netz",kwh(t.import_today),m.grid_eur!=null?f(m.grid_eur,2)+" €":"")}
+      ${row("☀️","Sonne erzeugt",pvKwhTxt(t.pv_energy_today))}${row("🏠","Verbraucht",kwh(t.load_energy_today))}${row("🔌","Aus dem Netz",kwh(t.import_today),m.grid_eur!=null?f(m.grid_eur,2)+" €":"")}
       ${row("↗️","Eingespeist",kwh(t.export_today),m.feed_eur?f(m.feed_eur,2)+" €":"")}
       <p class="ltfoot">Selbst versorgt = Anteil deines Verbrauchs, der heute nicht aus dem Netz kam. Gespart = selbst genutzter Strom × dein Tarif.</p>`}
   if(k=="akku"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const fw=S0.flow,eta=S0.battery_eta,pl=D.plan,res=pl&&pl.reserve&&pl.reserve.setting_pct,b0=pl&&pl.blocks&&pl.blocks[0];
@@ -503,11 +510,11 @@ function cheapest(hrs,n){let best=null;for(let i=0;i+n<=hrs.length;i++){let v=0;
 function ampel(){const ws=wsNow(),ld=D.live&&D.live.load||genNow();if(ws==null||!ld)return null;const p=100*ws/ld;
   return {p,c:p>=60?K.green:p>=30?K.yellow:K.red,w:p>=60?"Grün":p>=30?"Gelb":"Rot"}}
 
-function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),now=new Date();
+function topBar(){const a=ampel(),s=saldoNow(),p=priceNow(),bru=D.price&&D.price.now?D.price.now.dyn:null,fx=(D.price&&D.price.fixed)||28,now=new Date();
   return `<div class="lttop"><div class="ltbrand"><b>Energie</b><span>live · Haus und Netz</span></div>
     ${a?`<div class="ltchip" style="border-color:${a.c}"><i style="background:${a.c}"></i>Stromampel ${a.w}</div>`:""}
     ${s!=null?`<div class="ltchip"><i style="background:${s>0?"#a78bfa":K.green}"></i>${s>0?"Import":"Export"} ${f(Math.abs(s)/1000,1)} GW</div>`:""}
-    ${p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse ${f(p,1)} ct/kWh</div>`:""}
+    ${bru!=null?`<div class="ltchip" title="Endpreis brutto bei dir (dynamischer Tarif); Börse netto ${f(p,1)} ct/kWh"><i style="background:${bru<=fx*.85?K.green:bru>fx?K.red:K.yellow}"></i>Strom brutto ${f(bru,1)} ct/kWh</div>`:p!=null?`<div class="ltchip"><i style="background:${p<=5?K.green:p>=15?K.red:K.yellow}"></i>Börse netto ${f(p,1)} ct/kWh</div>`:""}
     <div class="ltticker" id="ltticker">${e(ticker()[0]||"")}</div>
     <div class="ltclock"><span id="ltdate">${now.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}</span><b id="ltclock">${now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</b></div></div>`}
 
@@ -702,8 +709,8 @@ function infoHtml(k){const d=D.flows;if(["haus","akku","rek","wx"].indexOf(k)>=0
       `<p class="ltfoot">Wie viel der installierten Leistung gerade läuft${D.cap.year?` (Stand ${D.cap.year})`:""}.</p>`}
   if(k=="home"){const fw=typeof SUM!="undefined"&&SUM&&SUM.flow,n=D.mix&&D.mix.now;if(!fw)return`<p class="ltmuted">Keine Hausdaten.</p>`;
     const g=fw.grid||0,ws=n&&wsNow()/genNow()*100;
-    return `<div class="lthome"><div><span>☀️ Deine Anlage</span><b>${f((fw.pv||0)/1000,1)} kW</b></div><div><span>🏠 Dein Verbrauch</span><b>${f((fw.load||0)/1000,1)} kW</b></div>
-      <div><span>🔌 Netz</span><b>${f(Math.abs(g)/1000,1)} kW</b><em>${g>15?"Bezug":g<-15?"Einspeisung":"ruhig"}</em></div><div><span>🔋 Akku</span><b>${f(fw.soc)} %</b></div></div>
+    return `<div class="lthome"><div><span>☀️ Deine Anlage</span><b>${kw(fw.pv)}</b></div><div><span>🏠 Dein Verbrauch</span><b>${kw(fw.load)}</b></div>
+      <div><span>🔌 Netz</span><b>${kw(g)}</b><em>${g>15?"Bezug":g<-15?"Einspeisung":"ruhig"}</em></div><div><span>🔋 Akku</span><b>${f(fw.soc)} %</b></div></div>
       ${typeof SUM!="undefined"&&SUM.autarky_today!=null?`<div class="ltr"><span>Heute selbst versorgt</span><b>${f(SUM.autarky_today)} %</b><em>&nbsp;</em></div>`:""}
       ${ws!=null?`<div class="ltr"><span>Deutschland gerade aus Wind + Solar</span><b>${f(ws)} %</b><em>&nbsp;</em></div>`:""}`}
   if(k=="low"){const L=D.lows&&D.lows.runs&&D.lows.runs[0];if(!L)return`<p class="ltmuted">Dunkelflauten-Liste wird geladen.</p>`;

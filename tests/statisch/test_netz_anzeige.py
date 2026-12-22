@@ -1,0 +1,56 @@
+"""Energie-Seite (web/static/netz.js): Anzeige-Regeln des Nutzers."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+JS = (Path(__file__).resolve().parents[2] / "web" / "static" / "netz.js").read_text(encoding="utf-8")
+
+
+def line(name):
+    m = re.search(rf"^const {name}=.*$", JS, re.M)
+    assert m, name
+    return m.group(0)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_kleine_leistung_in_watt():
+    code = line("f") + "\n" + line("kw") + "\nconsole.log(JSON.stringify([0,40,44,-160,994,995,1500,12345].map(kw)))"
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert out == ["0 W", "40 W", "40 W", "160 W", "990 W", "1,0 kW", "1,5 kW", "12,3 kW"]
+
+
+def test_oben_steht_der_bruttopreis():
+    top = JS[JS.index("function topBar"):JS.index("function ticker")]
+    assert "Strom brutto" in top and "D.price.now.dyn" in top
+
+
+def test_keine_gigawattstunden_bei_import():
+    imp = JS[JS.index('if(k=="imp")'):JS.index('if(k=="nb")')]
+    assert "GWh" not in imp and "gwh(" not in imp
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_sonne_heute_morgens_nicht_null():
+    # 9-10 Uhr steigt die Leistung von 0 auf 0,2 kW (10-min-Werte): Zähler zeigt noch 0,0, Fläche ~0,1 kWh
+    curve = [[9 * 3600 + i * 600, 0.2 * i / 6] for i in range(7)]
+    code = "\n".join([line("areaKwh"), line("pvToday"),
+                      f"const c={json.dumps(curve)};console.log(JSON.stringify([pvToday(0,c),pvToday(0.3,c),pvToday(5.2,c),pvToday(null,[]),pvToday(0,[])]))"])
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert abs(out[0] - 0.1) < 0.01          # Fläche statt 0,0
+    assert out[1] == 0.3                      # Zähler größer: Zähler bleibt
+    assert out[2] == 5.2                      # ab 1 kWh immer der Zähler
+    assert out[3] is None and out[4] == 0
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_sonne_text_liest_die_kurve_der_seite():
+    # gleiche Datenform wie api/series (D.hs = {series: {pv: [[t, W], ...]}})
+    pts = [[9 * 3600 + i * 600, 200 * i / 6] for i in range(7)]
+    code = "\n".join([line("f"), line("kwh"), line("areaKwh"), line("pvToday"), line("pvKwhTxt").replace("const pvKwhTxt", "var pvKwhTxt"),
+                      f"var D={{hs:{{series:{{pv:{json.dumps(pts)}}}}}}};console.log(JSON.stringify([pvKwhTxt(0),(D={{}},pvKwhTxt(0)),pvKwhTxt(2.4)]))"])
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert out == ["0,10 kWh", "0,00 kWh", "2,4 kWh"]
