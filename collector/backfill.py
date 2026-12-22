@@ -6,7 +6,7 @@ Tageswerte der Erzeugung seit 2015 (fuer die Dunkelflauten-Auswertung, einmalig,
     docker compose run --rm collector python backfill.py --daily-since 2015-01-01
 Strommix der EU-Laender je Tag seit 2015 (CO2-Laendervergleich, einmalig, ca. 2-3 h wegen Fair Use):
     docker compose run --rm collector python backfill.py --countries-since 2015-01-01
-Doppelte Zeitpunkte speichert VictoriaMetrics nur einmal (Deduplizierung), mehrfaches Laden schadet nicht.
+Mehrfaches Laden schadet nicht: je Zeitpunkt gilt die zuletzt geladene Fassung (tsdb.version_ts).
 """
 import argparse
 import logging
@@ -43,7 +43,7 @@ def main():
                     logging.warning("%s %s: %s", c, d, e)
                     continue
                 for m, t, v, u in pts:
-                    w.add("eu_mix", m, v, t)
+                    w.add_market("eu_mix", m, v, t, u)
                 w.flush()
                 logging.info("EU-Strommix %s ab %s: %d Werte", c, d, len(pts))
             d = nxt
@@ -52,7 +52,7 @@ def main():
         since = datetime.fromisoformat(a.daily_since).timestamp()
         pts = smard.Source("smard", {}).daily_series(since=since)
         for m, t, v, u in pts:
-            w.add("smard", m, v, t)
+            w.add_market("smard", m, v, t, u)
             if len(w.buf) >= 20000:
                 w.flush()
         w.flush()
@@ -64,7 +64,7 @@ def main():
     for name, src in jobs:
         n = 0
         for m, t, v, u in src.series():
-            w.add(name, m, v, t)
+            w.add_market(name, m, v, t, u)
             n += 1
             if len(w.buf) >= 20000:
                 w.flush()

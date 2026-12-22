@@ -56,7 +56,7 @@ def day_flows(a: date, b: date, last=None):
     out = {}
     last = {} if last is None else last     # Tag -> juengster Zeitpunkt aus VictoriaMetrics
     r = requests.get(f"{VM}/api/v1/export", timeout=60, params={
-        "match[]": '{__name__=~"cbpf_flow_.*"}', "start": int(_day_ts(a)), "end": int(_day_ts(b) + 86400 - 1)})
+        "match[]": '{__name__=~"cbpf_flow_.*"}', "start": int(_day_ts(a)) - 1, "end": int(_day_ts(b + timedelta(days=1))) - 1})
     r.raise_for_status()
     for line in r.text.splitlines():
         if not line.strip():
@@ -67,6 +67,7 @@ def day_flows(a: date, b: date, last=None):
             continue
         seen = set()
         for ts, v in zip(ser["timestamps"], ser["values"]):
+            ts = round(ts / 1000) * 1000        # Marktwerte liegen bis 100 ms vor der vollen Viertelstunde
             if ts in seen:      # doppelt geschriebene Zeitpunkte nur einmal zaehlen
                 continue
             seen.add(ts)
@@ -102,7 +103,7 @@ def _now():
     flows, t = {}, None
     ts = vm_instant('tlast_over_time({__name__="cbpf_flow_sum"}[12h])')
     if ts:
-        t = float(ts[0]["value"][1])
+        t = round(float(ts[0]["value"][1]))
     for s in res:
         cc = s["metric"]["__name__"][len("cbpf_flow_"):]
         flows[cc] = round(float(s["value"][1]))
@@ -251,7 +252,7 @@ def live():
         d0 = _day_ts(datetime.now(TZ).date())
         hrs = vm_range('avg_over_time(energy_charts_power_load[1h])', d0 + 3600, now + 3600, 3600)
         res = {"load": round(float(ld[0]["value"][1])) if ld else None,
-               "load_t": float(lt[0]["value"][1]) if lt else None,
+               "load_t": round(float(lt[0]["value"][1])) if lt else None,
                "load_hours": [[int(float(t)) - 3600, round(float(v))] for t, v in (hrs[0]["values"] if hrs else [])]}
         _LIVE.update(t=now, res=dict(res))
     fr = vm_range("deye_grid_frequency", now - 1800, now, 5)
