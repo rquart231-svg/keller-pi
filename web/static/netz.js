@@ -178,6 +178,7 @@ const kw=w=>{const a=Math.abs(w||0);return a<995?f(Math.round(a/10)*10)+" W":f(a
 const kwh=v=>v==null?"–":f(v,v>=100?0:1)+" kWh";
 // Energie aus Leistungskurve [[t s, kW], …] (Trapez, Lücken über 30 min zählen nicht)
 const areaKwh=a=>{let e=0;for(let i=1;i<a.length;i++){const dt=a[i][0]-a[i-1][0];if(dt>0&&dt<=1800)e+=(a[i][1]+a[i-1][1])/2*dt/3600}return e};
+const pvKwhTxt=cnt=>{const c=D.hs&&D.hs.pv?D.hs.pv.map(p=>[p[0],p[1]/1000]):null,v=pvToday(cnt,c);return v!=null&&v<1?f(v,2)+" kWh":kwh(v)};
 const pvToday=(cnt,curve)=>{const ar=curve&&curve.length>1?areaKwh(curve):null;if(cnt==null)return ar;return cnt<1&&ar!=null?Math.max(cnt,ar):cnt};
 function sumNow(){return typeof SUM!="undefined"&&SUM&&SUM.flow?SUM:null}
 function houseFlows(fw){const P=Math.max(0,fw.pv||0),L=Math.max(0,fw.load||0),B=fw.battery||0,G=fw.grid||0;
@@ -228,15 +229,14 @@ function dayChart(){const hs=D.hs&&D.hs.series,pl=D.plan;if(!hs||!hs.pv)return`<
   const t=sumNow()&&SUM.today||{},rest=pl&&pl.pv?pl.pv.today_rest_kwh:null;
   // Der Tageszähler des Wechselrichters zählt in 0,1-kWh-Schritten: morgens steht dort noch 0,0, obwohl die Kurve schon Sonne zeigt.
   // Unter 1 kWh deshalb die Fläche unter der Kurve nehmen, wenn sie größer ist (Nutzer 22.12.).
-  const pvT=pvToday(t.pv_energy_today,pv);
   return s+`<div class="ltleg"><span><i style="background:${HC.pv}"></i>Sonne</span><span><i style="background:${HC.load}"></i>Verbrauch</span><span><i style="background:${HC.bat}"></i>Akku-Stand</span><span><i class="ltdash"></i>Plan bis Mitternacht</span></div>
-    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${pvT!=null&&pvT<1?f(pvT,2)+" kWh":kwh(pvT)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
+    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${pvKwhTxt(t.pv_energy_today)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
 
 function houseInfo(k){const S0=sumNow();
   if(k=="haus"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const t=S0.today||{},m=S0.money_today||{},a=S0.autarky_today;
     const row=(ic,l,v,em)=>`<div class="ltr"><span>${ic} ${l}</span><b>${v}</b><em>${em||""}</em></div>`;
     return `<div class="ltbigrow"><div><small>Selbst versorgt</small><b style="color:${HC.bat}">${f(a)} %</b></div><div><small>Gespart heute</small><b style="color:${HC.pv}">${f(m.saved_eur,2)} €</b></div></div>
-      ${row("☀️","Sonne erzeugt",kwh(t.pv_energy_today))}${row("🏠","Verbraucht",kwh(t.load_energy_today))}${row("🔌","Aus dem Netz",kwh(t.import_today),m.grid_eur!=null?f(m.grid_eur,2)+" €":"")}
+      ${row("☀️","Sonne erzeugt",pvKwhTxt(t.pv_energy_today))}${row("🏠","Verbraucht",kwh(t.load_energy_today))}${row("🔌","Aus dem Netz",kwh(t.import_today),m.grid_eur!=null?f(m.grid_eur,2)+" €":"")}
       ${row("↗️","Eingespeist",kwh(t.export_today),m.feed_eur?f(m.feed_eur,2)+" €":"")}
       <p class="ltfoot">Selbst versorgt = Anteil deines Verbrauchs, der heute nicht aus dem Netz kam. Gespart = selbst genutzter Strom × dein Tarif.</p>`}
   if(k=="akku"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const fw=S0.flow,eta=S0.battery_eta,pl=D.plan,res=pl&&pl.reserve&&pl.reserve.setting_pct,b0=pl&&pl.blocks&&pl.blocks[0];
