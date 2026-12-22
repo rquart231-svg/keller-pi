@@ -66,7 +66,7 @@ services:
       - -retentionPeriod=100y            # praktisch unbegrenzt
       - -memory.allowedBytes=1GiB        # Pi 5 (8 GB), 16.12.2026
       - -search.maxConcurrentRequests=4
-      - -dedup.minScrapeInterval=1ms     # gleiche Zeitstempel (erneut geladene Preise) nur einmal speichern
+      - -dedup.minScrapeInterval=100ms   # neueste Fassung korrigierter Marktwerte gilt (collector/tsdb.py version_ts)
       - -loggerLevel=WARN
     volumes:
       - ./data/victoriametrics:/storage

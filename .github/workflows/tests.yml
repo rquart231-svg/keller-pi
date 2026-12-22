@@ -21,7 +21,7 @@ jobs:
       - run: pip install -q -r tests/requirements.txt
       - name: Echter Langzeitspeicher für den Datencheck (Version und Schalter wie in docker-compose.yml)
         run: |
-          docker run -d -p 8428:8428 victoriametrics/victoria-metrics:latest -retentionPeriod=100y -dedup.minScrapeInterval=1ms
+          docker run -d -p 8428:8428 victoriametrics/victoria-metrics:latest -retentionPeriod=100y -dedup.minScrapeInterval=100ms
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8428/health
       - run: tests/run.sh
         env:

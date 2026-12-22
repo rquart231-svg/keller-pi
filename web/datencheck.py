@@ -335,4 +335,4 @@ def datencheck():
     age = round((time.time() - _day(date.fromisoformat(last["day"]))[1]) / 3600, 1) if last else None
     return {"last": last, "alerts": alerts(days), "age_h": age,
             "history": [{"day": k, "rot": sum(f["level"] == "rot" for f in v["findings"]),
-                         "gelb": sum(f["level"] == "gelb" for f in v["findings"])} for k, v in sorted(days.items())][-14:]}
+                         "gelb": sum(f["level"] == "gelb" for f in v["findings"]), "findings": v["findings"]} for k, v in sorted(days.items())][-14:]}

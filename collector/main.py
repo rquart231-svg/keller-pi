@@ -79,7 +79,7 @@ def series_worker(name, src, interval):
         try:
             pts = src.series()
             for m, t, v, u in pts:
-                writer.add(name, m, v, t)
+                writer.add_market(name, m, v, t, u)
             writer.flush()
             latest = {}
             for m, t, v, u in pts:   # juengster Wert bis jetzt je Metrik fuer die Live-Anzeige

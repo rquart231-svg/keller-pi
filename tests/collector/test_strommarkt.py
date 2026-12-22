@@ -74,6 +74,24 @@ def test_eu_tageswerte(monkeypatch):
     assert out == [("fr_nuclear", T, 24000, "MWh")]
 
 
+def test_spaetere_fassung_liegt_naeher_am_zeitpunkt():
+    """Im Dedup-Fenster (t-100 ms, t] gewinnt der jüngste Zeitstempel, also muss er mit dem Alter steigen."""
+    ms = [round((T - tsdb.version_ts(T, T + h * 3600)) * 1000) for h in (-24, 0, 0.5, 1, 3, 24, 47.4, 47.9, 48, 336, 9000)]
+    assert ms == sorted(ms, reverse=True) and len(set(ms[1:])) == len(ms) - 1
+    assert all(1 <= m < tsdb.DEDUP_MS for m in ms)
+
+
+def test_dedup_fenster_passt_zum_langzeitspeicher():
+    assert f"-dedup.minScrapeInterval={tsdb.DEDUP_MS}ms" in open("docker-compose.yml").read()
+
+
+def test_preise_behalten_ihren_zeitpunkt():
+    w = tsdb.Writer()
+    w.add_market("smard", "p", 17.9, T, "ct/kWh")
+    w.add_market("smard", "x", None, T, "MW")
+    assert w.buf == [f"smard p=17.9 {T}000000000"]
+
+
 def test_speicher_puffert_bei_ausfall(monkeypatch):
     w = tsdb.Writer()
     w.add("deye", "grid_frequency", 50.01, T)

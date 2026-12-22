@@ -104,6 +104,11 @@ def guter_tag(day):
     return d
 
 
+def speichere(w):
+    assert w.flush()
+    requests.post(VM + "/internal/force_flush", timeout=30).raise_for_status()
+
+
 def pruefe(day, aendern=lambda d: None):
     d = guter_tag(day)
     aendern(d)
@@ -111,9 +116,8 @@ def pruefe(day, aendern=lambda d: None):
     w.url = VM + "/write"
     for (src, name), pts in d.items():
         for t, v in pts:
-            w.add(src, name, v, t)
-    assert w.flush()
-    requests.post(VM + "/internal/force_flush", timeout=30).raise_for_status()
+            w.add_market(src, name, v, t, "MW" if src != "deye" and "price" not in name else "")
+    speichere(w)
     requests.post(VM + "/internal/resetRollupResultCache", timeout=30).raise_for_status()
     return dc.Check(day).run()
 
@@ -173,6 +177,42 @@ def test_eingebauter_fehler_faellt_auf(fall):
     aendern, kennung, stufe = FAELLE[fall]
     r = pruefe(date(2026, 7, 1) + timedelta(days=3 * list(FAELLE).index(fall)), aendern)
     assert [(f["id"], f["level"]) for f in r["findings"]] == [(kennung, stufe)]
+
+
+@braucht_vm
+def test_korrektur_nach_unten_wird_uebernommen(monkeypatch):
+    """20.12.2026: Energy-Charts besserte die Grenzflüsse nach, der Speicher behielt je Land den größeren Wert."""
+    import grid
+    day = date(2025, 10, 26)                # 25 Stunden
+    s, e = dc._day(day)
+    fassungen = [(1, 3500, -1500), (6, 3000, -1500), (30, 3117, -2029)]     # Stunden nach dem Zeitpunkt, Import, Export
+    for alter, fr, at in fassungen:
+        w = tsdb.Writer()
+        for t in range(s - 86400, e + 86400, 900):      # Nachbartage auch, sie dürfen nicht hineinlaufen
+            monkeypatch.setattr(tsdb.time, "time", lambda t=t: t + alter * 3600)
+            for land, v in (("fr", fr), ("at", at), ("sum", fr + at)):
+                w.add_market("cbpf", "flow_" + land, v, t, "MW")
+        speichere(w)
+    monkeypatch.undo()
+    a = dc.energy.one(f"avg_over_time(cbpf_flow_at[{e - s}s])", e - 1)
+    assert (a, dc.energy.one(f"count_over_time(cbpf_flow_at[{e - s}s])", e - 1)) == (-2029, 100)
+    # Rohpunkt-Export der Energie-Seite: ganzer Tag inkl. Mitternacht, nichts im Nachbartag
+    last = {}
+    out = grid.day_flows(day, day, last)
+    assert out == {("fr", "2025-10-26"): [3117 * 25, 0], ("at", "2025-10-26"): [0, 2029 * 25]}
+    assert last == {"2025-10-26": e - 900}
+
+
+@braucht_vm
+def test_alter_punkt_und_neue_fassung_zaehlen_nur_einmal():
+    """Übergang: Vor dem 22.12.2026 genau auf t gespeicherte Punkte bleiben gültig, eine neue Fassung verdoppelt nichts."""
+    s, e = dc._day(date(2025, 6, 10))
+    w = tsdb.Writer()
+    for t in range(s, e, 900):
+        w.add("cbpf", "flow_be", 1000, t)
+        w.add_market("cbpf", "flow_be", 700, t, "MW")
+    speichere(w)
+    assert [dc.energy.one(f"{f}(cbpf_flow_be[{e - s}s])", e - 1) for f in ("count_over_time", "avg_over_time")] == [96, 1000]
 
 
 @braucht_vm

@@ -58,7 +58,8 @@ function dataCard(c){
   return `<div class="card" id="pi-data"><h2>Datencheck <span class="go" style="font-size:12px">für ${dd(L.day)}</span></h2>
     ${old}${F||(L.count?`<div class="okline">✓ ${L.count} Prüfungen, nichts Auffälliges</div>`:"")}
     <div class="pitab"><table><thead><tr><th>Tag</th><th>Falsch</th><th>Auffällig</th></tr></thead><tbody>
-    ${c.history.slice(-7).reverse().map(h=>`<tr><td>${dd(h.day)}</td><td class="${h.rot?"lbad":"lok"}">${h.rot}</td><td class="${h.gelb?"lwarn":"lok"}">${h.gelb}</td></tr>`).join("")}
+    ${c.history.slice(-7).reverse().map(h=>`<tr><td>${dd(h.day)}</td><td class="${h.rot?"lbad":"lok"}">${h.rot}</td><td class="${h.gelb?"lwarn":"lok"}">${h.gelb}</td></tr>`
+      +(h.day==L.day||!h.findings?.length?"":`<tr><td colspan="3" class="pidc">${h.findings.slice(0,4).map(x=>`<div class="${x.level=="rot"?"lbad":"lwarn"}">${x.day!=h.day?dd(x.day)+" ":""}${e(x.text)}</div>`).join("")}${h.findings.length>4?`<div>und ${h.findings.length-4} weitere</div>`:""}</td></tr>`)).join("")}
     </tbody></table></div><p class="small" style="margin:8px 0 0">Jeden Morgen: Lücken, unmögliche Werte, Sprünge, hängende Messung, SMARD gegen Energy-Charts. Strommarkt einen Tag später.</p></div>`}
 
 window.renderPi=async function(){
