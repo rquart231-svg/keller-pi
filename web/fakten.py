@@ -71,7 +71,7 @@ FAKTEN = [
 CHECKS = [
     ("Netzfrequenz am Haus", "last_over_time(deye_grid_frequency[5m])", 49.0, 51.0, "Hz"),
     ("Verbrauch Deutschland", "last_over_time(energy_charts_power_load[6h])", 25000, 95000, "MW"),
-    ("Börsenpreis", "last_over_time(energy_charts_price_day_ahead[6h])", -500, 1000, "€/MWh"),
+    ("Börsenpreis", "last_over_time(energy_charts_price_day_ahead[6h])", -50, 100, "ct/kWh"),   # gespeichert in ct/kWh, nicht €/MWh
 ]
 _CHK = {"t": 0}
 

@@ -39,3 +39,12 @@ Platten, Drosselung/Unterspannung (`vcgencmd`), Netzteilspannung, Luefter; alle 
 Fehler aus dem Journal (24 h) und Eingriffe des Watchdogs (7 Tage). Min/Max/Mittel fuer heute und
 gestern sowie Stundenmittel 24 h entstehen aus den Minutenwerten und beginnen nach einem Neustart neu.
 Das Dashboard liest die Datei ueber `/api/pi` (Mount `/run/keller-pi:/app/pistatus:ro`).
+
+## Datencheck und Tests (21.12.2026)
+
+Die Selbstheilung merkt, wenn Werte fehlen. Ob die gespeicherten Werte stimmen, prüft jeden Morgen ab 6 Uhr der
+Datencheck (`web/datencheck.py`): Lücken, unmögliche Werte, Sprünge, hängende Messung, SMARD gegen Energy-Charts,
+Zähler gegen aufsummierte Leistung. Ergebnis im Reiter „Pi“, Karte „Datencheck“. Der Watchdog pusht Unmögliches sofort,
+Auffälliges erst am zweiten Tag in Folge, jeden Befund nur einmal, und auch, wenn der Check selbst ausfällt.
+
+Jeder PR durchläuft automatische Tests (`tests/run.sh`) und eine Zweitprüfung, Ablauf in `CLAUDE.md`.

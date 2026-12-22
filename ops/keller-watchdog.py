@@ -13,6 +13,7 @@ Prueft der Reihe nach und greift selbst ein:
        ab 60 min und Sammler schon 3x neu gestartet -> Pi neu starten (hoechstens alle 12 h,
                     heilt z. B. einen haengenden USB-RS485-Adapter)
   5. SSD fast voll                              -> alte Images/Logs aufraeumen, ab 90 % Push
+  6. Datenquelle faellt aus / Datencheck findet falsche Werte -> Push
 
 Wartung: Datei /var/lib/keller-watchdog/pause anlegen (sudo touch ...) -> Watchdog greift nicht ein.
 Protokoll: journalctl -u keller-watchdog
@@ -117,13 +118,22 @@ def push(st, key, title, msg):
     try:
         svcs = [n for d in call("/api/services") if d["domain"] == "notify"
                 for n in d["services"] if n.startswith("mobile_app_")]
+        sent = 0
         for s in svcs:
-            call(f"/api/services/notify/{s}", {"title": title, "message": msg,
-                                                "data": {"url": "http://192.168.178.63/", "group": "keller",
-                                                         "push": {"interruption-level": "time-sensitive"}}})
-        call("/api/services/persistent_notification/create",
-             {"notification_id": f"keller_watchdog_{key}", "title": title, "message": msg})
-        log(f"Push gesendet: {title}")
+            try:      # ein abgemeldetes Handy darf die anderen nicht aufhalten
+                call(f"/api/services/notify/{s}", {"title": title, "message": msg,
+                                                    "data": {"url": "http://192.168.178.63/", "group": "keller",
+                                                             "push": {"interruption-level": "time-sensitive"}}})
+                sent += 1
+            except Exception as e:
+                log(f"Push an {s} fehlgeschlagen: {e}")
+        try:
+            call("/api/services/persistent_notification/create",
+                 {"notification_id": f"keller_watchdog_{key}", "title": title, "message": msg})
+        except Exception as e:
+            log(f"Glocke in HA fehlgeschlagen: {e}")
+        log(f"Push gesendet: {title} ({sent} von {len(svcs)} Handys)")
+        return sent > 0
     except Exception as e:
         log(f"Push fehlgeschlagen: {e}")
 
@@ -296,6 +306,36 @@ def check_sources(st):
                  f"Seit {x.get('age_h') or '?'} h keine neuen Daten ({x.get('error') or 'Fehler'}). Die Anzeige zeigt den letzten Stand.")
 
 
+DATACHECK_MAX_AGE_H = 54      # normal 6 bis 30 h; darueber ist der taegliche Datencheck zweimal ausgefallen
+
+
+def check_data(st):
+    """Ergebnis des taeglichen Datenchecks (web/datencheck.py) melden. Derselbe Befund wird nur einmal gepusht,
+    erst wieder, wenn etwas Neues dazukommt oder er zwischendurch weg war."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1/api/datencheck", timeout=15) as r:
+            d = json.loads(r.read())
+    except Exception as e:
+        log(f"check_data: Web-App nicht erreichbar ({e})")
+        return
+    items = {a["id"]: a["text"] for a in d.get("alerts") or []}
+    age = d.get("age_h")
+    if age is None:           # noch nie ein Ergebnis: ab dem ersten Mal zaehlen, damit auch das irgendwann auffaellt
+        age = (now - st.setdefault("data_wait", now)) / 3600
+    else:
+        st.pop("data_wait", None)
+    if age > DATACHECK_MAX_AGE_H:
+        items = {"check": f"Der taegliche Datencheck hat seit {age / 24:.0f} Tagen kein Ergebnis geliefert."}
+    known = [i for i in st.get("data_known", []) if i in items]     # verschwundene Befunde vergessen
+    new = [i for i in items if i not in known]
+    if new:
+        more = f" (und {len(new) - 3} weitere)" if len(new) > 3 else ""
+        if push(st, "data", "⚠️ Keller-Pi: auffällige Messwerte",
+                " · ".join(items[i] for i in new[:3]) + more + ". Einzelheiten im Reiter Pi, Karte Datencheck."):
+            known += new
+    st["data_known"] = known
+
+
 def main():
     os.makedirs(STATE_DIR, exist_ok=True)
     try:
@@ -315,7 +355,7 @@ def main():
                 run("systemctl", "restart", "docker", timeout=300)
                 st.setdefault("restart", {})["docker"] = now
             return
-        for step in (check_unhealthy, check_missing, check_fresh, check_disk, check_sources):
+        for step in (check_unhealthy, check_missing, check_fresh, check_disk, check_sources, check_data):
             try:
                 step(st)
             except Exception as e:   # ein Pruefschritt darf die anderen nicht stoppen
