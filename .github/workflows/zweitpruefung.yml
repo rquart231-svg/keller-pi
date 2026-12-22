@@ -1,20 +1,26 @@
-# Grün nur, wenn ein zweiter Agent genau den aktuellen Stand des PRs geprüft hat (Ablauf: CLAUDE.md).
-# In der PR-Beschreibung muss stehen:  Zweitprüfung: bestanden @<Commit>
-# Jeder neue Commit macht den Vermerk ungültig, dann ist neu zu prüfen.
-name: Zweitprüfung
+# Setzt am aktuellen Commit des PRs den Status „Zweitprüfung“ (Ablauf: CLAUDE.md, Regeln: .github/zweitpruefung.py):
+#   gelb = ausstehend, grün = bestanden für genau diesen Commit, rot = nicht bestanden.
+# Der Lauf selbst bleibt beim Warten grün, sonst schickt GitHub für jeden neuen Commit eine Fehler-Mail.
+# Maßgeblich ist darum nur der Status „Zweitprüfung“, nicht dieser Lauf („Vermerk lesen“).
+name: Vermerk lesen
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
 permissions:
   contents: read
+  pull-requests: read
+  statuses: write
+concurrency:                 # nacheinander, damit ein alter Lauf keinen neueren Status überschreibt
+  group: zweitpruefung-${{ github.event.pull_request.number }}
 jobs:
-  zweitpruefung:
-    name: Zweitprüfung
+  vermerk:
+    name: Vermerk lesen
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/zweitpruefung.py
         env:
-          BODY: ${{ github.event.pull_request.body }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}

@@ -13,8 +13,11 @@ Deshalb nie direkt auf `main` arbeiten, immer per Pull Request.
      und Selbstheilung, Zugangsdaten im Diff, fehlende Tests.
    - Befunde werden behoben oder in der PR-Beschreibung begründet. Danach prüft er die Änderungen nach.
    - Erst dann kommt in die PR-Beschreibung: `Zweitprüfung: bestanden @<Commit>` mit kurzem Ergebnis.
-     Jeder weitere Commit macht den Vermerk ungültig. Der Check „Zweitprüfung“ kontrolliert das.
-3. Beide Checks grün: Nutzer im Projekt-Chat fragen. **Merge nur nach seinem ausdrücklichen Ja.** Kein Auto-Merge.
+     Bei Durchfallen: `Zweitprüfung: nicht bestanden @<Commit>`. Jeder weitere Commit macht den Vermerk ungültig.
+   - Maßgeblich ist der Commit-Status „Zweitprüfung“ (`gh api repos/{owner}/{repo}/commits/{sha}/status`): gelb = ausstehend,
+     grün = bestanden, rot = durchgefallen. Er steht NICHT unter `check-runs`. Der Lauf „Vermerk lesen“ ist auch beim
+     Warten grün und sagt nichts über das Ergebnis.
+3. „Tests“, „Container bauen“ und Status „Zweitprüfung“ am letzten Commit grün, fehlend zählt als nicht bestanden: Nutzer im Projekt-Chat fragen. **Merge nur nach seinem ausdrücklichen Ja.** Kein Auto-Merge.
 
 ## Daten
 
