@@ -176,6 +176,9 @@ const HC={pv:"#f6c344",load:"#5aa7ff",bat:"#3ecf8e",grid:"#b59cf0",exp:"#46c6ef"
 // Unter 1 kW in Watt (Nutzer 22.12.: 40 W sahen als „0,0 kW“ nach Fehler aus)
 const kw=w=>{const a=Math.abs(w||0);return a<995?f(Math.round(a/10)*10)+" W":f(a/1000,1)+" kW"};
 const kwh=v=>v==null?"–":f(v,v>=100?0:1)+" kWh";
+// Energie aus Leistungskurve [[t s, kW], …] (Trapez, Lücken über 30 min zählen nicht)
+const areaKwh=a=>{let e=0;for(let i=1;i<a.length;i++){const dt=a[i][0]-a[i-1][0];if(dt>0&&dt<=1800)e+=(a[i][1]+a[i-1][1])/2*dt/3600}return e};
+const pvToday=(cnt,curve)=>{const ar=curve&&curve.length>1?areaKwh(curve):null;if(cnt==null)return ar;return cnt<1&&ar!=null?Math.max(cnt,ar):cnt};
 function sumNow(){return typeof SUM!="undefined"&&SUM&&SUM.flow?SUM:null}
 function houseFlows(fw){const P=Math.max(0,fw.pv||0),L=Math.max(0,fw.load||0),B=fw.battery||0,G=fw.grid||0;
   const s2h=Math.min(P,L),s2b=B<0?Math.min(-B,Math.max(0,P-s2h)):0,s2g=G<0?-G:0,b2h=B>0?B:0,g2b=B<0?Math.max(0,-B-s2b):0,g2h=G>0?Math.max(0,G-g2b):0;
@@ -223,8 +226,11 @@ function dayChart(){const hs=D.hs&&D.hs.series,pl=D.plan;if(!hs||!hs.pv)return`<
   const xn=xx(now);s+=`<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="${T}" y2="${h-Bm}" style="stroke:#fff;stroke-dasharray:3 4;opacity:.7"/><text x="${(xn+5).toFixed(1)}" y="${T+12}" class="lax lax2">jetzt</text>`;
   s+=`<text x="${L}" y="${T-2}" class="lax">kW</text></svg>`;
   const t=sumNow()&&SUM.today||{},rest=pl&&pl.pv?pl.pv.today_rest_kwh:null;
+  // Der Tageszähler des Wechselrichters zählt in 0,1-kWh-Schritten: morgens steht dort noch 0,0, obwohl die Kurve schon Sonne zeigt.
+  // Unter 1 kWh deshalb die Fläche unter der Kurve nehmen, wenn sie größer ist (Nutzer 22.12.).
+  const pvT=pvToday(t.pv_energy_today,pv);
   return s+`<div class="ltleg"><span><i style="background:${HC.pv}"></i>Sonne</span><span><i style="background:${HC.load}"></i>Verbrauch</span><span><i style="background:${HC.bat}"></i>Akku-Stand</span><span><i class="ltdash"></i>Plan bis Mitternacht</span></div>
-    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${kwh(t.pv_energy_today)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
+    <p class="ltexp">Heute bisher <b style="color:${HC.pv}">${pvT!=null&&pvT<1?f(pvT,2)+" kWh":kwh(pvT)}</b> Sonne und <b style="color:${HC.load}">${kwh(t.load_energy_today)}</b> Verbrauch.${rest!=null?` Bis Mitternacht erwartet: noch ${kwh(rest)} von der Sonne.`:""}</p>`}
 
 function houseInfo(k){const S0=sumNow();
   if(k=="haus"){if(!S0)return`<p class="ltmuted">Keine Hausdaten.</p>`;const t=S0.today||{},m=S0.money_today||{},a=S0.autarky_today;

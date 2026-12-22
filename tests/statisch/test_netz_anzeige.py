@@ -31,3 +31,16 @@ def test_oben_steht_der_bruttopreis():
 def test_keine_gigawattstunden_bei_import():
     imp = JS[JS.index('if(k=="imp")'):JS.index('if(k=="nb")')]
     assert "GWh" not in imp and "gwh(" not in imp
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_sonne_heute_morgens_nicht_null():
+    # 9-10 Uhr steigt die Leistung von 0 auf 0,2 kW (10-min-Werte): Zähler zeigt noch 0,0, Fläche ~0,1 kWh
+    curve = [[9 * 3600 + i * 600, 0.2 * i / 6] for i in range(7)]
+    code = "\n".join([line("areaKwh"), line("pvToday"),
+                      f"const c={json.dumps(curve)};console.log(JSON.stringify([pvToday(0,c),pvToday(0.3,c),pvToday(5.2,c),pvToday(null,[]),pvToday(0,[])]))"])
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert abs(out[0] - 0.1) < 0.01          # Fläche statt 0,0
+    assert out[1] == 0.3                      # Zähler größer: Zähler bleibt
+    assert out[2] == 5.2                      # ab 1 kWh immer der Zähler
+    assert out[3] is None and out[4] == 0
