@@ -46,9 +46,16 @@ def test_installiert_je_jahr_aus_energy_charts(monkeypatch):
     monkeypatch.setattr(factsx.requests, "get", lambda *a, **k: R())
     factsx._STO["res"] = None
     cap = factsx._storage()["cap"]
-    # Solar = Wechselrichterleistung (AC, passt zur Einspeisung); fehlt sie, Modulleistung (DC)
-    assert cap == [{"year": 2024, "wind": 72.8, "won": 63.6, "woff": 9.2, "solar": 99.3, "solar_dc": 99.3},
-                   {"year": 2025, "wind": 77.8, "won": 68.1, "woff": 9.7, "solar": 104.0, "solar_dc": 116.0}]
+    # Wechselrichterleistung fehlt 2024 -> durchgehend Modulleistung, nie gemischt
+    assert cap == [{"year": 2024, "wind": 72.8, "won": 63.6, "woff": 9.2, "solar": 99.3, "solar_dc": 99.3, "solar_kind": "dc"},
+                   {"year": 2025, "wind": 77.8, "won": 68.1, "woff": 9.7, "solar": 116.0, "solar_dc": 116.0, "solar_kind": "dc"}]
+    # Wechselrichterleistung in allen Jahren -> durchgehend AC
+    R.json = lambda self: {"time": ["2024", "2025"], "production_types": [
+        {"name": "Wind onshore", "data": [63.6, 68.1]}, {"name": "Solar DC", "data": [99.3, 116.0]},
+        {"name": "Solar AC", "data": [90.0, 104.0]}, {"name": "Battery storage (capacity)", "data": [19, 25]}]}
+    factsx._STO["res"] = None
+    cap = factsx._storage()["cap"]
+    assert [(c["solar"], c["solar_kind"]) for c in cap] == [(90.0, "ac"), (104.0, "ac")]
     factsx._STO["res"] = None
 
 

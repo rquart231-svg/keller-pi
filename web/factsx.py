@@ -233,15 +233,17 @@ def _storage():
     # Installiert je Jahresende seit 2015, Wind (an Land + auf See) und Solar getrennt, GW (Nutzer 23.12.:
     # installierte Leistung nur als Vergleich neben der tatsaechlich eingespeisten Durchschnittsleistung)
     cap = []
-    for i, y in enumerate(t):
-        yr = int(str(y)[:4])
-        v = lambda nm: (pt.get(nm) or [None] * len(t))[i] if i < len(pt.get(nm) or []) else None
-        # Solar: Wechselrichterleistung (AC) passt zur gemessenen Einspeisung, Modulleistung (DC) nur als Zusatz/Rueckfall
-        won, woff, dc = v("Wind onshore"), v("Wind offshore"), v("Solar DC")
-        sol = v("Solar AC") if v("Solar AC") is not None else dc
-        if yr >= 2014 and won is not None and sol is not None:
+    v = lambda nm, i: (pt.get(nm) or [])[i] if i < len(pt.get(nm) or []) else None
+    yrs = [(i, int(str(y)[:4])) for i, y in enumerate(t) if int(str(y)[:4]) >= 2014 and v("Wind onshore", i) is not None]
+    # Solar: Wechselrichterleistung (AC) passt zur gemessenen Einspeisung, Modulleistung (DC) nur als Zusatz/Rueckfall.
+    # Eine Reihe fuer alle Jahre, nie gemischt (sonst mittelt der Jahresdurchschnitt AC und DC).
+    kind = "ac" if all(v("Solar AC", i) is not None for i, _ in yrs) else "dc"
+    for i, yr in yrs:
+        won, woff, dc = v("Wind onshore", i), v("Wind offshore", i), v("Solar DC", i)
+        sol = v("Solar AC", i) if kind == "ac" else dc
+        if sol is not None:
             cap.append({"year": yr, "wind": round(won + (woff or 0), 1), "won": round(won, 1), "woff": round(woff or 0, 1),
-                        "solar": round(sol, 1), "solar_dc": round(dc, 1) if dc is not None else None})
+                        "solar": round(sol, 1), "solar_dc": round(dc, 1) if dc is not None else None, "solar_kind": kind})
     res["cap"] = cap
     _STO.update(t=time.time(), res=res)
     return res
