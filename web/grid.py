@@ -314,7 +314,11 @@ def facts():
         if n < 20 or not tot:
             continue
         g = co2_g_kwh(c) or 0
+        h = n * 24                                       # Stunden mit Daten -> Durchschnittsleistung (MWh / h / 1000 = GW)
         rows.append({"year": yr, "days": n, "twh": round(tot / 1e6, 1), "ws": round(100 * (c.get("Wind", 0) + c.get("Solar", 0)) / tot, 1),
+                     # Wind und Solar getrennt (Nutzer 23.12.): Anteil und tatsaechlich eingespeiste Durchschnittsleistung
+                     "wind": round(100 * c.get("Wind", 0) / tot, 1), "solar": round(100 * c.get("Solar", 0) / tot, 1),
+                     "wind_gw": round(c.get("Wind", 0) / h / 1000, 2), "solar_gw": round(c.get("Solar", 0) / h / 1000, 2),
                      "fossil": round(100 * sum(c.get(k, 0) for k in FOSSIL) / tot, 1), "coal": round(100 * (c.get("Braunkohle", 0) + c.get("Steinkohle", 0)) / tot, 1),
                      "nuclear": round(100 * c.get("Kernkraft", 0) / tot, 1), "g_kwh": round(g), "co2_mt": round(g * tot / 1e9, 1)})
     y0 = datetime.now(TZ).year

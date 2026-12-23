@@ -453,7 +453,10 @@ def mix_days(start: str, end: str):
     for x in mix_daily():
         d = x[0].isoformat()
         if start <= d < end:
+            tot = sum(x[4].values()) or 0
             out.append({"day": d, "ws": x[1], "ren": x[2], "cf": x[5], "g_kwh": round(co2_g_kwh(x[4]) or 0),
+                        "wind": round(100 * x[4].get("Wind", 0) / tot, 1) if tot else None,
+                        "solar": round(100 * x[4].get("Solar", 0) / tot, 1) if tot else None,
                         "gwh": round(sum(x[4].values()) / 1000, 1)})
     return {"start": start, "end": end, "days": out}
 

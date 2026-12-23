@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=3" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=34" defer></script>
+<script src="netz.js?v=35" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1531,19 +1531,22 @@ async function pageMixPeriod(s,e){
   const r=await api(`mix/days?start=${iso(s)}&end=${iso(e)}`),D=r.days;
   if(!D.length)return`<div class="card"><p class="muted">Für diesen Zeitraum sind keine Strommix-Tageswerte gespeichert.</p></div>`;
   const avg=k=>{const a=D.filter(x=>x[k]!=null);return a.length?a.reduce((t,x)=>t+x[k],0)/a.length:null};
-  const gw=D.reduce((t,x)=>t+x.gwh,0),wsE=D.reduce((t,x)=>t+x.gwh*x.ws/100,0),co2E=D.reduce((t,x)=>t+x.gwh*x.g_kwh,0);
+  const gw=D.reduce((t,x)=>t+x.gwh,0),wsE=D.reduce((t,x)=>t+x.gwh*x.ws/100,0),wiE=D.reduce((t,x)=>t+x.gwh*(x.wind??0)/100,0),soE=D.reduce((t,x)=>t+x.gwh*(x.solar??0)/100,0),co2E=D.reduce((t,x)=>t+x.gwh*x.g_kwh,0);
   const W=680,H=180,Lm=34,B=20,T=8,n=D.length,bw=(W-Lm)/n,mx=Math.max(50,...D.map(x=>x.ws))*1.05,Y=v=>T+(H-T-B)*(1-v/mx);
   let g="";for(const v of [0,20,40,60,80].filter(v=>v<=mx))g+=`<line class="gridl" x1="${Lm}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${Lm-4}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
   const t0=new Date(iso(s)+"T00:00");
-  D.forEach(x=>{const i=Math.round((new Date(x.day+"T00:00")-t0)/864e5);g+=`<rect x="${Lm+i*bw+(bw>3?.5:0)}" y="${Y(x.ws)}" width="${Math.max(1,bw-(bw>3?1:0))}" height="${Y(0)-Y(x.ws)}" fill="${x.ws<=20?"var(--red)":"var(--green)"}"><title>${new Date(x.day+"T12:00").toLocaleDateString("de-DE")}: ${fmt(x.ws,1)} % Wind+Solar${x.cf!=null?", Auslastung "+fmt(x.cf,1)+" %":""}</title></rect>`});
+  // Wind und Solar übereinander als eigene Farben (Nutzer 23.12.); Tage ≤ 20 % bekommen unten einen roten Strich
+  D.forEach(x=>{const i=Math.round((new Date(x.day+"T00:00")-t0)/864e5),bx=Lm+i*bw+(bw>3?.5:0),bwd=Math.max(1,bw-(bw>3?1:0)),
+      wi=x.wind??x.ws,so=x.solar??0,tt=`<title>${new Date(x.day+"T12:00").toLocaleDateString("de-DE")}: Wind ${fmt(wi,1)} %, Solar ${fmt(so,1)} % (zusammen ${fmt(x.ws,1)} %)${x.cf!=null?", Auslastung "+fmt(x.cf,1)+" %":""}</title>`;
+    g+=`<g>${tt}<rect x="${bx}" y="${Y(wi)}" width="${bwd}" height="${Y(0)-Y(wi)}" fill="#3b82c4"/><rect x="${bx}" y="${Y(wi+so)}" width="${bwd}" height="${Y(wi)-Y(wi+so)}" fill="var(--pv)"/>${x.ws<=20?`<rect x="${bx}" y="${Y(0)+1}" width="${bwd}" height="3" fill="var(--red)"/>`:""}</g>`});
   g+=`<line x1="${Lm}" x2="${W}" y1="${Y(20)}" y2="${Y(20)}" stroke="var(--red)" stroke-dasharray="4 3"/>`;
   const lbl=PG.per=="year"?[0,3,6,9].map(m=>[Math.round((new Date(s.getFullYear(),m,1)-t0)/864e5),new Date(s.getFullYear(),m,1).toLocaleDateString("de-DE",{month:"short"})]):[[0,new Date(s).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})],[Math.round(n/2),new Date(+t0+Math.round(n/2)*864e5).toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})]];
   for(const [i,t] of lbl)g+=`<text class="axis" x="${Lm+i*bw}" y="${H-5}">${t}</text>`;
-  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar</div><div class="v">${fmt(gw?100*wsE/gw:null,1)} %</div></div>
+  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar</div><div class="v">${fmt(gw?100*wsE/gw:null,1)} %</div><div class="small">Wind ${fmt(gw?100*wiE/gw:null,1)} % · Solar ${fmt(gw?100*soE/gw:null,1)} %</div></div>
    <div class="kpi"><div class="k">Auslastung Ø</div><div class="v">${fmt(avg("cf"),1)} %</div></div>
    <div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(gw?co2E/gw:null)} g/kWh</div></div>
    <div class="kpi"><div class="k">Tage ≤ 20 % Wind+Solar</div><div class="v">${D.filter(x=>x.ws<=20).length} von ${D.length}</div></div></div>
-   <div class="card"><h2>Anteil Wind + Solar je Tag (%)</h2><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><p class="small">Rot = höchstens 20 %. Gestrichelt: 20-%-Grenze. Tippen/Zeigen auf einen Balken zeigt den Wert.</p></div>
+   <div class="card"><h2>Anteil Wind und Solar je Tag (%)</h2><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><div class="legend"><span><i class="sw" style="background:#3b82c4"></i>Wind</span><span><i class="sw" style="background:var(--pv)"></i>Solar</span></div><p class="small">Roter Strich unten = zusammen höchstens 20 %. Gestrichelt: 20-%-Grenze. Tippen/Zeigen auf einen Balken zeigt den Wert.</p></div>
    <p class="note">Anteile und CO₂ nach erzeugter Strommenge gewichtet (${fmt(gw)} GWh öffentliche Nettoerzeugung im Zeitraum). Daten: SMARD (Bundesnetzagentur), jüngste Tage Energy-Charts.</p>`;
 }
 /* Dunkelflauten: Zeiträume ab 3 Tagen in Folge, an denen Wind + Solar je Tag höchstens X % erzeugt haben (Nutzer 15.12.) */
