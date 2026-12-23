@@ -471,14 +471,15 @@ function ausbauInfo(){const B=D.stor&&D.stor.build;if(!B)return staleNote(D.stor
    Leistung steht nur als Vergleich daneben. Anzahl Anlagen: feste Werte aus web/fakten.py (wea_anzahl, pv_anlagen). */
 const WKA={land:29226,see:1680,stand:"Ende 2025",pv:4.8};
 // Ø installiert in einem Jahr = Mittel aus Jahresanfang (Vorjahresende) und Jahresende; ohne Vorjahr das Jahresende
+// (überschätzt dann leicht, kommt praktisch nicht vor: Leistungsdaten reichen bis 2014 zurück)
 function capAvg(C,y,k){const a=C.find(x=>x.year==y-1),b=C.find(x=>x.year==y);return b?(a?(a[k]+b[k])/2:b[k]):null}
 function einspRows(){const F=D.facts,Y=F&&F.years,C=D.stor&&D.stor.cap;if(!Y||!C||!C.length)return[];
-  return Y.filter(y=>y.wind_gw!=null).map(y=>({year:y.year,days:y.days,wind:y.wind_gw,solar:y.solar_gw,cw:capAvg(C,y.year,"wind"),cs:capAvg(C,y.year,"solar")})).filter(r=>r.cw&&r.cs)}
+  return Y.filter(y=>y.wind_gw!=null).map(y=>({year:y.year,days:y.days,wind:y.wind_gw,solar:y.solar_gw,cw:capAvg(C,y.year,"wind"),cs:capAvg(C,y.year,"solar"),cd:C.every(c=>c.solar_dc!=null)?capAvg(C,y.year,"solar_dc"):null})).filter(r=>r.cw&&r.cs)}
 function einspInfo(){const R=einspRows();if(R.length<2)return staleNote(D.stor)||`<p class="ltmuted">Daten werden geladen.</p>`;
-  const z=R.filter(r=>r.days>=365).pop()||R[R.length-1],cur=R[R.length-1],[w,h]=chartWH(120);
-  const big=(ic,l,v,c,col,n)=>`<div class="ltbuild"><div class="ltbh"><span>${ic} ${l} ${z.year}</span><b style="color:${col}">Ø ${f(v,1)} GW</b><em>eingespeist</em></div>
+  const yNow=new Date().getFullYear(),z=R.filter(r=>r.year<yNow).pop()||R[R.length-1],cur=R[R.length-1],[w,h]=chartWH(120);
+  const big=(ic,l,v,c,col,n,x)=>`<div class="ltbuild"><div class="ltbh"><span>${ic} ${l} ${z.year}</span><b style="color:${col}">Ø ${f(v,1)} GW</b><em>eingespeist</em></div>
     <div class="ltbt"><i style="width:${Math.min(100,100*v/c)}%;background:${col}"></i></div>
-    <small>von Ø ${f(c)} GW installiert = <b>${f(100*v/c)} %</b> · ${n}</small></div>`;
+    <small>von Ø ${f(c)} GW installiert${x||""} = <b>${f(100*v/c)} %</b> · ${n}${z.days<360?` · nur ${z.days} Tage mit Daten`:""}</small></div>`;
   const mx=Math.max(...R.map(r=>Math.max(r.cw,r.cs))),bw=(w-34)/R.length,yy=v=>6+(h-24)*(1-v/mx),narrow=bw<30;
   let s=`<svg viewBox="0 0 ${w} ${h}" class="ltchart" role="img" aria-label="Installierte und eingespeiste Leistung Wind und Solar je Jahr">`;
   [0,50,100,150].filter(v=>v<mx).forEach(v=>s+=`<line x1="30" x2="${w}" y1="${yy(v).toFixed(1)}" y2="${yy(v).toFixed(1)}" style="stroke:#1a2532"/><text x="26" y="${(yy(v)+4).toFixed(1)}" class="lax" text-anchor="end">${v}</text>`);
@@ -486,11 +487,11 @@ function einspInfo(){const R=einspRows();if(R.length<2)return staleNote(D.stor)|
     [[r.cw,r.wind,K.cyan],[r.cs,r.solar,K.yellow]].forEach(([c,v,col],j)=>{const xx=(x+1+j*b).toFixed(1),bb=Math.max(1,b-1).toFixed(1);
       s+=`<rect x="${xx}" y="${yy(c).toFixed(1)}" width="${bb}" height="${(yy(0)-yy(c)).toFixed(1)}" style="fill:${col};fill-opacity:.16;stroke:${col};stroke-opacity:.45"/>`+
          `<rect x="${xx}" y="${yy(v).toFixed(1)}" width="${bb}" height="${(yy(0)-yy(v)).toFixed(1)}" style="fill:${col}"/>`});
-    if(!narrow||i%2==0||i==R.length-1)s+=`<text x="${(x+bw/2).toFixed(1)}" y="${h-5}" class="lax" text-anchor="middle">${narrow?"'"+String(r.year).slice(2):r.year}${r.days<300?"*":""}</text>`});
+    if(!narrow||i%2==0||i==R.length-1)s+=`<text x="${(x+bw/2).toFixed(1)}" y="${h-5}" class="lax" text-anchor="middle">${narrow?"'"+String(r.year).slice(2):r.year}${r.year==yNow?"*":""}</text>`});
   s+=`</svg>`;
-  return big("🌬️","Wind",z.wind,z.cw,K.cyan,`${f(WKA.land+WKA.see)} Windräder (${WKA.stand})`)+big("☀️","Solar",z.solar,z.cs,K.yellow,`${f(WKA.pv,1)} Mio. Anlagen (${WKA.stand})`)+s+
+  return big("🌬️","Wind",z.wind,z.cw,K.cyan,`${f(WKA.land+WKA.see)} Windräder (${WKA.stand})`)+big("☀️","Solar",z.solar,z.cs,K.yellow,`${f(WKA.pv,1)} Mio. Anlagen (${WKA.stand})`,z.cd?` (Wechselrichter; Module ${f(z.cd)} GW)`:"")+s+
     `<div class="ltleg"><span><i style="background:${K.cyan};opacity:.3"></i>installiert (GW)</span><span><i style="background:${K.cyan}"></i>Wind eingespeist Ø</span><span><i style="background:${K.yellow}"></i>Solar eingespeist Ø</span>${cur.year!=z.year?`<span>* ${cur.year} bisher: Wind Ø ${f(cur.wind,1)}, Solar Ø ${f(cur.solar,1)} GW</span>`:""}</div>
-    <p class="ltfoot">Ø = Jahresmenge ÷ Stunden des Jahres. Eingespeist = öffentliches Netz (SMARD, Energy-Charts); selbst verbrauchter Dachstrom zählt nicht mit. Installiert = Mittel aus Jahresanfang und -ende (Energy-Charts aus dem Marktstammdatenregister, Solar = Modulleistung). Die volle Leistung wird nur bei starkem Wind bzw. Mittagssonne erreicht, deshalb ist der Durchschnitt so viel kleiner. Anlagenzahl: FA Wind und Solar, WindGuard, Destatis.</p>`}
+    <p class="ltfoot">Ø = Jahresmenge ÷ Stunden des Jahres. Eingespeist = öffentliches Netz (SMARD, Energy-Charts); selbst verbrauchter Dachstrom zählt nicht mit. Installiert = Mittel aus Jahresanfang und -ende (Energy-Charts aus dem Marktstammdatenregister, Solar = Wechselrichterleistung). Die volle Leistung wird nur bei starkem Wind bzw. Mittagssonne erreicht, deshalb ist der Durchschnitt so viel kleiner. Anlagenzahl: FA Wind und Solar, WindGuard, Destatis.</p>`}
 
 function euInfo(){const E=D.eu,R=E&&E.rows;if(!R||!R.length)return`<p class="ltmuted">Ländervergleich wird geladen.</p>`;
   const rows=R.filter(x=>x.complete||x.cc=="de"),mx=Math.max(...rows.map(x=>x.g_kwh),100),de=rows.findIndex(x=>x.cc=="de");

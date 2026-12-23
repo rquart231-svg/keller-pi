@@ -236,9 +236,12 @@ def _storage():
     for i, y in enumerate(t):
         yr = int(str(y)[:4])
         v = lambda nm: (pt.get(nm) or [None] * len(t))[i] if i < len(pt.get(nm) or []) else None
-        won, woff, sol = v("Wind onshore"), v("Wind offshore"), v("Solar DC")
+        # Solar: Wechselrichterleistung (AC) passt zur gemessenen Einspeisung, Modulleistung (DC) nur als Zusatz/Rueckfall
+        won, woff, dc = v("Wind onshore"), v("Wind offshore"), v("Solar DC")
+        sol = v("Solar AC") if v("Solar AC") is not None else dc
         if yr >= 2014 and won is not None and sol is not None:
-            cap.append({"year": yr, "wind": round(won + (woff or 0), 1), "won": round(won, 1), "woff": round(woff or 0, 1), "solar": round(sol, 1)})
+            cap.append({"year": yr, "wind": round(won + (woff or 0), 1), "won": round(won, 1), "woff": round(woff or 0, 1),
+                        "solar": round(sol, 1), "solar_dc": round(dc, 1) if dc is not None else None})
     res["cap"] = cap
     _STO.update(t=time.time(), res=res)
     return res

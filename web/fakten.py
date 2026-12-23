@@ -63,7 +63,7 @@ FAKTEN = [
      "FA Wind und Solar (an Land, Tabelle 1) und Deutsche WindGuard / BWE (auf See), Status 2025",
      "https://www.fachagentur-wind-solar.de/fileadmin/Veroeffentlichungen/Wind/Analysen/FA_Wind_Solar_Status_des_Windenergieausbaus_an_Land_Jahr_2025.pdf",
      "2025-12-31", "2027-02-28", "web/static/netz.js WKA"),
-    ("pv_anlagen", "Photovoltaikanlagen mit Netzeinspeisung Ende 2025 (ohne Balkonkraftwerke)", 4.8, "Mio.",
+    ("pv_anlagen", "Photovoltaikanlagen mit Netzeinspeisung Ende 2025 (Balkonkraftwerke meist nicht erfasst)", 4.8, "Mio.",
      "Statistisches Bundesamt, Pressemitteilung 12.03.2026 (Marktstammdatenregister)",
      "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/03/PD26_N017_43.html", "2025-12-31", "2027-03-31",
      "web/static/netz.js WKA"),
