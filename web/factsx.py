@@ -230,6 +230,16 @@ def _storage():
                 inst[k] = {"gw": round(a[ix[-1]], 1), "year": int(str(t[ix[-1]])[:4]), "name": nm}
                 break
     res["inst"] = inst
+    # Installiert je Jahresende seit 2015, Wind (an Land + auf See) und Solar getrennt, GW (Nutzer 23.12.:
+    # installierte Leistung nur als Vergleich neben der tatsaechlich eingespeisten Durchschnittsleistung)
+    cap = []
+    for i, y in enumerate(t):
+        yr = int(str(y)[:4])
+        v = lambda nm: (pt.get(nm) or [None] * len(t))[i] if i < len(pt.get(nm) or []) else None
+        won, woff, sol = v("Wind onshore"), v("Wind offshore"), v("Solar DC")
+        if yr >= 2014 and won is not None and sol is not None:
+            cap.append({"year": yr, "wind": round(won + (woff or 0), 1), "won": round(won, 1), "woff": round(woff or 0, 1), "solar": round(sol, 1)})
+    res["cap"] = cap
     _STO.update(t=time.time(), res=res)
     return res
 

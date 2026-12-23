@@ -101,3 +101,17 @@ S.keep=false;restartBar(el,16000);console.log(JSON.stringify([a,[el.style.width,
 def test_angehaltene_laufschrift_bleibt_beim_neuaufbau():
     top = JS[JS.index("function topBar"):JS.index("function ticker")]
     assert "S.pausedT&&S.tkTxt" in top
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_installiert_im_jahresmittel():
+    # Ø installiert = Mittel aus Vorjahresende und Jahresende; erstes Jahr ohne Vorjahr: Jahresende
+    fn = JS[JS.index("function capAvg("):JS.index("function einspRows(")]
+    code = fn + '\nconst C=[{year:2024,wind:72,solar:99},{year:2025,wind:78,solar:116}];console.log(JSON.stringify([capAvg(C,2025,"wind"),capAvg(C,2025,"solar"),capAvg(C,2024,"wind"),capAvg(C,2026,"wind")]))'
+    out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert out == [75, 107.5, 72, None]
+
+
+def test_wind_und_solar_getrennt_im_jahresverlauf():
+    fc = JS[JS.index("function factsChart"):JS.index("function priceWhy")]
+    assert "y.wind" in fc and "y.solar" in fc and ">Wind</span>" in fc and ">Solar</span>" in fc
