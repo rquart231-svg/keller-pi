@@ -41,7 +41,7 @@ FAKTEN = [
     ("stromsteuer", "Stromsteuer", 2.05, "ct/kWh", "StromStG §3",
      "https://www.gesetze-im-internet.de/stromstg/__3.html", "2026-01-01", "2027-01-31", "config/app.yaml tariff.stromsteuer"),
     ("netzentgelt", "Netzentgelt E.DIS (Arbeitspreis netto)", 5.47, "ct/kWh", "E.DIS-Preisblatt 2026, Niederspannung ohne Leistungsmessung",
-     "https://www.e-dis-netz.de", "2026-01-01", "2027-01-31", "config/app.yaml tariff.dynamic.netzentgelt"),
+     "https://www.e-dis-netz.de/content/dam/revu-global/e-dis-netz/dokumente/Preisblaetter_Netzentgelte_Strom_20260101.pdf", "2026-01-01", "2027-01-31", "config/app.yaml tariff.dynamic.netzentgelt"),
     ("umlagen", "Umlagen (KWKG, besondere Netznutzung, Offshore), netto", "2026: 2,946 · ab 01.01.2027: 3,621", "ct/kWh",
      "Übertragungsnetzbetreiber (netztransparenz.de)", "https://www.netztransparenz.de", "2026-10-25", "2027-11-15",
      "config/app.yaml tariff.dynamic (umlagen, ab)"),

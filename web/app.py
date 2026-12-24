@@ -106,7 +106,7 @@ def config():
     c = appcfg()
     tariff = c.get("tariff")
     if tariff and tariff.get("dynamic"):
-        tariff = {**tariff, "dynamic": energy.dyn_parts()}      # heute gueltige Bestandteile, Stichtage aufgeloest
+        tariff = {**tariff, "dynamic": energy.dyn_config()}
     return {"tariff": tariff, "feed_in": c.get("feed_in"), "plant": c.get("plant"),
             "battery": c.get("battery")}
 

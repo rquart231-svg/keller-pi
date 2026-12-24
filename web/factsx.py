@@ -22,12 +22,12 @@ SRC = {}
 
 
 def mark(name, ok, err=None):
-    s = SRC.setdefault(name, {"ok": None, "last_ok": None, "last_try": None, "fails": 0, "error": None})
+    s = SRC.setdefault(name, {"ok": None, "last_ok": None, "last_try": None, "fails": 0, "error": None, "fail_since": None})
     s["last_try"] = time.time()
     if ok:
-        s.update(ok=True, last_ok=time.time(), fails=0, error=None)
+        s.update(ok=True, last_ok=time.time(), fails=0, error=None, fail_since=None)
     else:
-        s.update(ok=False, fails=s["fails"] + 1, error=(type(err).__name__ + ": " + str(err))[:160] if err else "Fehler")
+        s.update(ok=False, fail_since=s["fail_since"] or time.time(), fails=s["fails"] + 1, error=(type(err).__name__ + ": " + str(err))[:160] if err else "Fehler")
 
 
 def guarded(name, cache, ttl_fail=900):
@@ -267,5 +267,7 @@ def health():
     except Exception:
         pass
     now = time.time()
-    return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None}
+    return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None,
+                                      # Beginn der Fehlerserie: last_ok ist bei Quellen mit einem Abruf am Tag immer alt
+                                      "fail_h": round((now - v["fail_since"]) / 3600, 1) if v["fail_since"] else None}
                                      for k, v in sorted(SRC.items())]}

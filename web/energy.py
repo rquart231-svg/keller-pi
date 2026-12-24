@@ -136,6 +136,14 @@ def dyn_parts(t=None):
     return d
 
 
+def dyn_config():
+    """Bestandteile fuer den Browser: Grundwerte und Stichtage als Unix-Zeit, damit auch dort jeder Tag richtig rechnet."""
+    d = dict(cfg()["tariff"]["dynamic"])
+    d["ab"] = [{"t": int(datetime(a.year, a.month, a.day, tzinfo=TZ).timestamp()), **neu}
+               for a, neu in sorted((d.get("ab") or {}).items())]
+    return d
+
+
 def dyn_end(spot_ct, t=None):
     """Dynamischer Endpreis brutto aus Boersenpreis (netto) + amtlichen Bestandteilen, die zum Zeitpunkt t gelten."""
     d = dyn_parts(t)
@@ -552,10 +560,10 @@ def mix_eu(start: str, end: str):
         per["de"], days["de"] = de, de_days
     rows = []
     for cc, cats in per.items():
-        tot = sum(cats.values())
-        if not tot:
+        tot, g = sum(cats.values()), co2_g_kwh(cats)
+        if not tot or g is None:            # nur Pumpspeicher gemeldet: kein sinnvoller Strommix
             continue
-        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()), "g_kwh": round(co2_g_kwh(cats)),
+        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()), "g_kwh": round(g),
                      "ws": round(100 * (cats.get("Wind", 0) + cats.get("Solar", 0)) / tot, 1),
                      "nuclear": round(100 * cats.get("Kernkraft", 0) / tot, 1),
                      "fossil": round(100 * sum(cats.get(c, 0) for c in FOSSIL) / tot, 1),

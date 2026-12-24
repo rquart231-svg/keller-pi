@@ -434,7 +434,7 @@ function lngInfo(){const G=D.lng,L=G&&G.latest;if(!L&&G&&G.nokey)return`<p class
 
 function dichInfo(){const S0=sumNow(),c=typeof CFG!="undefined"&&CFG;if(!S0||!c||!c.tariff)return`<p class="ltmuted">Hausdaten fehlen gerade.</p>`;
   const hf=houseFlows(S0.flow),L=Math.max(1,hf.L),net=Math.max(0,1-(hf.s2h+hf.b2h)/L),fix=c.tariff.fixed.ct_kwh,feed=(c.feed_in&&c.feed_in.ct_kwh)||0,now=net*fix+(1-net)*feed;
-  const d=c.tariff.dynamic,sp=priceNow(),dyn=d&&sp!=null?(sp+d.netzentgelt+d.umlagen+d.konzessionsabgabe+d.stromsteuer+(d.marge||0))*(1+d.mwst/100):null;
+  const d=c.tariff.dynamic,sp=priceNow(),dyn=d&&sp!=null?dynEnd(sp):null;
   const dev=[["🧺","Wäsche waschen",0.9],["🍽️","Geschirrspüler",1.0],["🍰","Backofen 1 Stunde",1.2]];
   const pl=D.plan&&D.plan.series||[],t0=Date.now()/1000,fut=pl.filter(x=>x.t>=t0&&x.t<t0+86400);let best=null;
   for(let i=0;i+12<=fut.length;i++){const sm=fut.slice(i,i+12).reduce((a,x)=>a+(x.pv||0),0);if(!best||sm>best.s)best={s:sm,t:fut[i].t}}

@@ -137,9 +137,32 @@ def test_umlagen_gelten_ab_stichtag():
     assert energy.cfg()["tariff"]["dynamic"]["umlagen"] == 2.946       # Vorlage bleibt unverändert
 
 
-def test_config_liefert_gueltige_bestandteile():
+@braucht_node
+def test_browser_rechnet_mit_denselben_stichtagen():
     import app
-    assert "ab" not in json.loads(json.dumps(app.config()["tariff"]["dynamic"], default=str))
+    import energy
+    d = app.config()["tariff"]["dynamic"]
+    html = (ROOT / "web/static/index.html").read_text(encoding="utf-8")
+    fn = "\n".join(z for z in html.splitlines() if z.startswith(("function dynAt(", "function dynEnd(")))
+    ts = [mitternacht(date(2027, 1, 1)) - 1, mitternacht(date(2027, 1, 1))]
+    r = subprocess.run(["node", "-e", f"const CFG={{tariff:{{dynamic:{json.dumps(d)}}}}};{fn};console.log(JSON.stringify({ts}.map(t=>dynEnd(10,t))))"],
+                       capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == pytest.approx([energy.dyn_end(10, t) for t in ts])
+
+
+def test_ein_fehlversuch_nach_24_h_ist_noch_kein_ausfall():
+    """Quelle mit einem Abruf am Tag: last_ok ist beim naechsten Abruf immer 24 h alt."""
+    import factsx
+    try:
+        factsx.mark("Testquelle", True)
+        factsx.SRC["Testquelle"]["last_ok"] -= 86400
+        factsx.mark("Testquelle", False, RuntimeError("weg"))
+        x = next(x for x in factsx.health()["sources"] if x["name"] == "Testquelle")
+        assert x["age_h"] == 24 and x["fail_h"] == 0 and x["fails"] == 1
+        factsx.mark("Testquelle", True)
+        assert factsx.SRC["Testquelle"]["fail_since"] is None
+    finally:
+        factsx.SRC.pop("Testquelle", None)
 
 
 def test_pumpspeicher_verduennen_co2_nicht():
@@ -187,9 +210,10 @@ def test_gasspeicher_ohne_wert_ist_nicht_null_prozent(monkeypatch):
 
 def test_laendervergleich_kennt_fehlende_tage(monkeypatch):
     import energy
-    monkeypatch.setattr(energy, "eu_days", lambda a, b: {})
+    monkeypatch.setattr(energy, "eu_days", lambda a, b: {("lu", date(2026, 12, 1)): {"Pumpspeicher": 500}})
     monkeypatch.setattr(energy, "mix_daily", lambda: [(date(2026, 12, 1), 0, 0, "x", {"Gas": 1}, None)])
-    assert energy.mix_eu("2026-12-01", "2026-12-30")["rows"][0]["complete"] is False
+    rows = energy.mix_eu("2026-12-01", "2026-12-30")["rows"]
+    assert [r["cc"] for r in rows] == ["de"] and rows[0]["complete"] is False       # nur Pumpspeicher: Land auslassen
     assert energy.mix_eu("2026-12-01", "2026-12-01")["rows"][0]["complete"] is True
 
 
