@@ -673,7 +673,7 @@ function fxPrepare(f,sun,clouds,night,dusk){
 }
 // Grüne Stunde: viel Wind + Solar im deutschen Netz oder sehr billige Börse. Steht in der Kachel „Strommix Deutschland“,
 // nicht mehr im Hausbild (Nutzer 24.12.: im Bild nur, was das eigene Haus betrifft, dazu Wetter, Uhrzeit, Netzfrequenz)
-function greenWhy(){const m=MIX&&MIX.now,p=PRICE&&PRICE.now;
+function greenWhy(){const m=MIX&&!MIX.fallback&&MIX.now,p=PRICE&&PRICE.now;   // gestern zählt nicht als „jetzt“
   if(m&&m.ren>=60)return"viel Wind und Sonne im Netz";if(p&&p.spot!=null&&p.spot<=3)return`Börse ${fmt(p.spot,1)} ct/kWh`;return null}
 function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
   const w=WX&&WX.now;if(!w)return"";const ic=w.icon||"",rain=(w.rain_1h||0)>0||/rain|sleet/.test(ic),snow=/snow/.test(ic)||(rain&&w.temp!=null&&w.temp<=1),fog=/fog/.test(ic);
@@ -1229,7 +1229,7 @@ function mixCard(){
   return`<div class="card tap" data-go="mix"><h2>Strommix Deutschland · ${MIX.fallback?"gestern ":""}${hm(m.t)} Uhr <span class="go">›</span></h2>
     ${gw?`<div class="greenhr">🌿 Grüne Stunde · ${gw}</div>`:""}
     <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> Wind + Solar</small></div><div class="muted">Wind ${sh("Wind")} % · Solar ${sh("Solar")} % · ≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
-    <p class="small muted" style="margin:4px 0 0">Anteil an der Stromerzeugung in Deutschland, Stundenmittel, gemessen (Energy-Charts).</p>
+    <p class="small muted" style="margin:4px 0 0">Anteil an der Stromerzeugung in Deutschland, Stundenmittel, gemessen (${esc(MIX.source||"Energy-Charts")}).</p>
     <div class="bar">${bar}</div><div class="legend">${top}</div></div>`;
 }
 function yearCard(){

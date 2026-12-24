@@ -10,3 +10,10 @@ def test_gruene_stunde_nicht_im_hausbild():
     card = HTML[HTML.index("function mixCard"):HTML.index("function yearCard")]
     assert "Grüne Stunde" in card and "greenWhy()" in card
     assert HTML.count("Grüne Stunde ·") == 1
+
+
+def test_strommix_kachel_nennt_die_echte_quelle_und_gestern_ist_keine_gruene_stunde():
+    card = HTML[HTML.index("function mixCard"):HTML.index("function yearCard")]
+    assert "MIX.source" in card                      # SMARD-Rückfall wird richtig benannt
+    gw = HTML[HTML.index("function greenWhy"):HTML.index("function fxWeather")]
+    assert "!MIX.fallback" in gw
