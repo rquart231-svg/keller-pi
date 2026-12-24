@@ -23,12 +23,14 @@ tariff:
     monthly_eur: 14.01     # Grundpreis brutto
     valid_from: 2026-12-23
   dynamic:                 # netto ct/kWh, Boersenpreis kommt je Viertelstunde dazu, dann MwSt
-    netzentgelt: 7.5       # SCHAETZUNG E.DIS 2026, Preisblatt-Wert noch eintragen (e-dis-netz.de, Netzentgelte Strom)
+    netzentgelt: 5.47      # E.DIS-Preisblatt 2026, Niederspannung ohne Leistungsmessung, Arbeitspreis netto
     umlagen: 2.946         # 2026: KWKG 0,446 + Aufschlag bes. Netznutzung 1,559 + Offshore 0,941
     konzessionsabgabe: 1.32  # Gemeinde bis 25.000 Einwohner (Tarifkunden)
     stromsteuer: 2.05
     marge: 0               # Aufschlag des Anbieters; 0 = reiner Kostenvergleich
     mwst: 19
+    ab:                    # Aenderungen ab Stichtag, Rueckblicke rechnen weiter mit den alten Werten
+      2027-01-01: {umlagen: 3.621}   # KWKG 0,451 + Aufschlag bes. Netznutzung 2,027 + Offshore 1,143 (netztransparenz.de)
 
 # Einspeiseverguetung EEG (fest fuer 20 Jahre ab Inbetriebnahme). Teileinspeisung, Inbetriebnahme 08-12/2026:
 # bis 10 kWp 7,70 ct, 10-40 kWp 6,66 ct -> anteilig fuer 12,22 kWp = (10*7,70 + 2,22*6,66) / 12,22

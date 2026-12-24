@@ -90,7 +90,7 @@ def main(path):
             day += timedelta(days=1)
             continue
         sp = [spot[t] for t in ts]
-        buy = [dyn_end(v) for v in sp]
+        buy = [dyn_end(v, t) for t, v in zip(ts, sp)]
         res = P.reserve_for(day.month)
         base = dict(t=ts, spot=sp, feed_ct=c["feed_in"]["ct_kwh"],
                     export_cap_kwh=pc.get("export_cap_kw", 7.332) * 0.25, reserve_pct=res, bat=bat)
@@ -141,7 +141,7 @@ def main(path):
         row["D_grid_charge_kwh"] = round(m["D_plan"]["grid_charge_kwh"])
         out_m.append(row)
     # Akkustand am Ende fair bewerten (mehr Inhalt = weniger kuenftiger Bezug), wie im Heute-Plan
-    val = sorted(dyn_end(v) for v in spot.values())[len(spot) // 2] * bat.eta / 100 if spot else 0.0
+    val = sorted(dyn_end(v, t) for t, v in spot.items())[len(spot) // 2] * bat.eta / 100 if spot else 0.0
     for k in names:
         tot[k] -= (soc[k] - soc_start[k]) / 100 * bat.cap_kwh * val
     json.dump({"status": "done", "skipped_days": skipped, "computed": int(time.time()), "seconds": round(time.time() - t_start),

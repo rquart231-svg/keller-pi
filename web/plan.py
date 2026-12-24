@@ -65,10 +65,10 @@ def spot_slots(start, end, throttle=False):
 def _vm_chunk(start, end):
     out = {}
     try:
-        res = vm_range(f"last_over_time(({energy.VIRTUAL['price']})[1h])", start + 1, end, 900)
+        res = vm_range(f"last_over_time(({energy.VIRTUAL['price']})[1h])", start, end - 1, 900)      # genau auf den Viertelstunden, s. energy.day_slots
         for s in res[:1]:
             for t, v in s["values"]:
-                out[int((float(t) - 1) // 900 * 900)] = float(v)
+                out[int(float(t))] = float(v)
     except Exception:
         pass
     return out
@@ -185,7 +185,7 @@ def _build_today():
     load = [prof[slot_k(t)] for t in ts]
     pv = [pvf.get(t, 0.0) * pess for t in ts]
     sp = [spot[t] for t in ts]
-    buy = [dyn_end(p) for p in sp]
+    buy = [dyn_end(p, t) for t, p in zip(ts, sp)]
     soc_real = one("last_over_time(deye_battery_soc[15m])") or 50.0
     res_pct = reserve_for(today.month)
     # Fiktive Welt: Dort wäre die Reserve immer gehalten worden. Startet der echte Akku darunter (am WR ist sie noch
