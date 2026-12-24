@@ -47,7 +47,7 @@ def test_beide_ansichten_zeigen_die_zahlen():
                                 "const g=T.ewScene('gut'),s=T.ewScene('schlecht');console.log(JSON.stringify([tx(g),tx(s),tx(l)]))")
     assert "−58 %" in gut and "58,6 %" in gut and "11,7 Minuten" in gut and "134 von 215 GW" in gut and "16,2 GW" in gut
     assert "36,2 ct/kWh" in schlecht and "18 % in Betrieb" in schlecht and "12.031 km" in schlecht
-    assert "72,5 von 115 GW" in schlecht and "+5,5 Mio. t" in schlecht and "22,4 %" in schlecht
+    assert "72,5 von 115 GW" in schlecht and "+5,5 Mio. t Treibhausgase" in schlecht and "22,4 %" in schlecht
     assert "geladen" in leer
     for t in (gut, schlecht):
         assert "NaN" not in t and "undefined" not in t and "GWh" not in t
@@ -104,3 +104,18 @@ def test_strom_im_haus_kostet_die_mischung():
     r = seite("""global.CFG={tariff:{fixed:{ct_kwh:28}},feed_in:{ct_kwh:8}};
         console.log(JSON.stringify([T.kwhCost({flow:{pv:500,load:1000,battery:0,grid:500}}).now,T.kwhCost({flow:{pv:0,load:1000,battery:0,grid:1000}}).now,T.kwhCost(null)]))""")
     assert r == [18, 28, None]
+
+
+def test_fester_gasverbrauch_steht_in_der_faktenliste():
+    js = (Path(fakten.__file__).parent / "static" / "netz.js").read_text(encoding="utf-8")
+    wert = {f[0]: f[2] for f in fakten.FAKTEN}["gas_tag"]
+    assert f"const GAS_TAG={wert};" in js and wert == round(864e3 / 365)
+
+
+@braucht_node
+def test_solar_nicht_rot_wenn_das_tempo_fast_reicht():
+    """Kachel „Solar wächst schnell“ und „Schaffen wir das Ziel 2030?“ dürfen sich nicht widersprechen."""
+    r = seite("""D.stor={build:{solar:[[2024,101.7,88],[2025,118.1,108],[2026,134.3,128],[2030,null,215]],won:[[2024,63.5,69],[2025,68.1,76],[2026,72.4,84],[2030,null,115]],woff:[]}};
+        try{T.ausbauInfo()}catch(e){D.stor.build.woff=[[2025,9,9],[2026,10,10],[2030,null,30]]}console.log(JSON.stringify(tx(T.ausbauInfo())))""")
+    solar, wind = r.split("Wind an Land")
+    assert "Tempo knapp zu langsam" in solar and "Tempo zu langsam" in wind

@@ -308,6 +308,7 @@ function partsInfo(){const P=D.facts&&D.facts.price_parts;if(!P)return`<p class=
     ${P.parts.map((x,i)=>`<div class="ltr"><span><i class="ltsq" style="background:${cols[i]}"></i>${e(x[0])}</span><b>${f(x[1],2)} ct</b><em>${pct(x[1],P.total)} %</em></div>`).join("")}
     <p class="ltfoot">Quelle: ${e(P.source)}. Rund 4 von 10 Cent sind Beschaffung und Vertrieb, der Rest Netz und Staat. Gilt für neue Verträge im Oktober 2026.</p>`}
 
+const GAS_TAG=2367;   // Gasverbrauch Deutschland je Tag im Jahresmittel, GWh (web/fakten.py gas_tag)
 function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return staleNote(G)||`<p class="ltmuted">Gasspeicher-Daten werden geladen.</p>`;const P=G.last_year;
   const df=P?L.full-P.full:null,col=df==null?K.cyan:df>=-5?K.green:df>=-15?K.yellow:K.red,[w,h]=chartWH(130),S0=G.series||[];
   const cut=new Date(L.day);cut.setMonth(cut.getMonth()-12);const ly=S0.filter(p=>new Date(p[0])<=new Date(P?P.day:0)).slice(-120),cur=S0.slice(-120);
@@ -321,8 +322,8 @@ function gasInfo(){const G=D.gas,L=G&&G.latest;if(!L)return staleNote(G)||`<p cl
   return `<div class="ltwx"><b style="color:${col}">${f(L.full,1)} %</b><span>${f(L.twh)} TWh im Speicher · ${L.trend<0?"wird entnommen":"wird befüllt"} (${sgn(L.trend)}${f(Math.abs(L.trend),2)} %/Tag)</span></div>${s}
     <div class="ltleg"><span><i style="background:${col}"></i>${new Date(L.day).getFullYear()}</span>${P?`<span><i class="ltdash" style="border-color:#5b6b7d"></i>Vorjahr</span>`:""}</div>
     ${P?`<div class="ltr"><span>Gleicher Tag im Vorjahr</span><b>${f(P.full,1)} %</b><em>${sgn(df)}${f(Math.abs(df),1)} Punkte</em></div>`:""}
-    ${l?`<div class="ltr"><span>🚢 Gas per Schiff (LNG), Ø 30 Tage</span><b>≈ ${f(100*l/2300)} %</b><em>eines Tagesverbrauchs</em></div>`:""}
-    ${staleNote(G)}<p class="ltfoot">Winterpuffer für Heizungen und Gaskraftwerke. ${df!=null?"Farbe = Vergleich mit dem Vorjahr. ":""}${l?"Tagesverbrauch im Jahresmittel rund 2.300 GWh. ":""}Quelle: ${e(G.source)}${l?", GIE ALSI":""}.</p>`}
+    ${l?`<div class="ltr"><span>🚢 Gas per Schiff (LNG), Ø 30 Tage</span><b>≈ ${f(100*l/GAS_TAG)} %</b><em>eines Tagesverbrauchs</em></div>`:""}
+    ${staleNote(G)}<p class="ltfoot">Winterpuffer für Heizungen und Gaskraftwerke. ${df!=null?"Farbe = Vergleich mit dem Vorjahr. ":""}${l?"Tagesverbrauch = Jahresmittel 2025. ":""}Quelle: ${e(G.source)}${l?", GIE ALSI, Bundesnetzagentur":""}.</p>`}
 
 function eingrInfo(){const E0=D.eingr,M=E0&&E0.months;if(!M||!M.length)return`<p class="ltmuted">Netzeingriffe werden geladen${E0&&E0.error?" (Fehler beim Abruf)":""}.</p>${costRows()}`;
   const [w,h]=chartWH(140),bw=(w-8)/M.length,tot=x=>x.rd_down_ee+x.rd_down_conv+x.rd_down_other,mx=Math.max(1,...M.map(tot));
@@ -362,7 +363,7 @@ function ausbauInfo(){const B=D.stor&&D.stor.build;if(!B)return staleNote(D.stor
     const pPrev=pp.find(x=>x[0]==z[0]-1);if(pl&&run&&pPrev)pl[2]=pPrev[2]+(pl[2]-pPrev[2])*frac;
     const left=2031-(yr+frac),need=left>0?Math.max(0,G-z[1])/left:null,full=run?act.slice(0,-1):act,f1=full[full.length-1],f0=full[full.length-2];
     const last=f1&&f0?f1[1]-f0[1]:null,cur=run&&prev?z[1]-prev[1]:null;
-    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):["",K.dim],tempo=need!=null&&last!=null?(last>=need?["Tempo reicht",K.green]:["Tempo zu langsam",K.red]):null;
+    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):["",K.dim],tempo=need!=null&&last!=null?(last>=need?["Tempo reicht",K.green]:last>=.8*need?["Tempo knapp zu langsam",K.yellow]:["Tempo zu langsam",K.red]):null;
     return `<div class="ltbuild"><div class="ltbh"><span>${nm[k][0]}</span><b>${f(z[1],1)} GW</b><em style="color:${st[1]}">${st[0]}</em>${tempo?`<em style="color:${tempo[1]}">${tempo[0]}</em>`:""}</div>
       <div class="ltbt"><i style="width:${Math.min(100,100*z[1]/G)}%;background:${nm[k][1]}"></i>${pl?`<s style="left:${Math.min(100,100*pl[2]/G)}%" title="Plan ${z[0]}"></s>`:""}</div>
       <small>Ziel 2030: ${f(G)} GW${pl?` · Plan heute: ${f(pl[2])} GW`:""}${last!=null?` · Zubau ${f1[0]}: ${sgn(last)}${f(Math.abs(last),1)} GW`:""}${cur!=null?` · ${z[0]} bisher: ${sgn(cur)}${f(Math.abs(cur),1)} GW`:""}${need!=null?` · ab jetzt nötig ${f(need,1)} GW/Jahr`:""}</small></div>`});
@@ -682,7 +683,7 @@ function ewScene(k){const E=D.fakt&&D.fakt.ew;if(!E)return`<p class="ltmuted">Za
   return `<div class="ltewg">${tile(0,"Strom ist teuer",`${f(P.werte[0][1],1)} <small>ct/kWh</small>`,`für Haushalte, ${P.stand}`,ewBars(P.werte.map((x,i)=>[x[0],x[1],f(x[1],1)+" ct",i?EWC.grey:EWC.line]),pm))}
     ${tile(0,"Leitungen fehlen",`${f(100*N.betrieb/N.gesamt)} % <small>in Betrieb</small>`,`von ${f(N.gesamt)} km neuen Leitungen, ${N.stand}`,ewBars([["in Betrieb",N.betrieb,f(N.betrieb)+" km",EWC.line],["gebaut, noch aus",N.fertig,f(N.fertig)+" km",EWC.line],["fehlt noch",N.gesamt-N.betrieb-N.fertig,f(N.gesamt-N.betrieb-N.fertig)+" km",EWC.grey]],N.gesamt))}
     ${ziel(0,"Wind an Land hinkt hinterher",E.wind,K.cyan)}
-    ${tile(0,"Heizen und Fahren stocken",`${sgn(sum)}${f(Math.abs(sum),1)} <small>Mio. t CO₂</small>`,`${S.jahr} gegenüber ${S.jahr-1}`,ewBars(S.werte.map(x=>[x[0],Math.abs(x[1]),`${sgn(x[1])}${f(Math.abs(x[1]),1)}`,EWC.line]),sm))}
+    ${tile(0,"Heizen und Fahren stocken",`${sgn(sum)}${f(Math.abs(sum),1)} <small>Mio. t</small>`,`Treibhausgase ${S.jahr} gegenüber ${S.jahr-1}`,ewBars(S.werte.map(x=>[x[0],Math.abs(x[1]),`${sgn(x[1])}${f(Math.abs(x[1]),1)}`,EWC.line]),sm))}
     <div class="ltewx"><b>${f(p[3],1)} %</b><span>Und Strom ist nur ein Teil: So viel der <u>gesamten</u> Energie war ${p[2]} erneuerbar, mit Heizung, Autos und Industrie (${p[0]}: ${f(p[1],1)} %).</span><p><i style="width:${p[3]}%"></i></p></div></div>${foot}`}
 function sceneHtml(sc){return sc.ew?ewScene(sc.ew):sc.wwi?wwiScene():sc.home3d?homeScene():sc.house?houseFlow():sc.day?dayChart():sc.facts?factsChart():sankey()}
 function showInfo(i){S.info=(i+INFO.length)%INFO.length;const it=INFO[S.info];q("#ltinh").textContent=typeof it[1]=="function"?it[1]():it[1];

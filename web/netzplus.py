@@ -139,6 +139,7 @@ def _fc_day(day, d0, fc):
 
 @router.get("/forecast")
 def forecast():
+    """Seit 24.12.2026 zeigt die Energie-Seite das nicht mehr, nur noch zum Nachsehen."""
     return _forecast()
 
 
@@ -261,7 +262,8 @@ _EV = {"t": 0, "res": None}
 @router.get("/events")
 def events():
     """Auffaellige Ereignisse der letzten 24 h, je mit Uhrzeit: grosse Stundenspruenge, Prognose-Abweichungen,
-    tiefster/hoechster Boersenpreis, negative Preise. Nur aus bereits vorhandenen Werten."""
+    tiefster/hoechster Boersenpreis, negative Preise. Nur aus bereits vorhandenen Werten.
+    Seit 24.12.2026 zeigt die Energie-Seite das nicht mehr, nur noch zum Nachsehen."""
     if _EV["res"] and time.time() - _EV["t"] < 300:
         return _EV["res"]
     now = time.time()

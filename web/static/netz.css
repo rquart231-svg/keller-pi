@@ -318,3 +318,5 @@ html.lt-on header h1{color:#e9eef4}
 @media (max-width:759px){.ltfk{grid-template-columns:minmax(0,1fr) auto}.ltfk b{max-width:44vw}}
 .ltnav[data-sd]:only-child{padding:0 12px;font-size:.95em}
 @media (max-width:599px){.ltbh{flex-wrap:wrap}.ltbh span{white-space:nowrap}}
+@media (min-width:1100px) and (max-width:1599px){.ltinfo .lth h3{white-space:normal;font-size:.72em;letter-spacing:.03em;line-height:1.2}.ltinfo .lth{gap:6px}.ltinfo .ltcnt{font-size:.8em}}
+@media (min-width:1100px) and (max-height:950px){.ltinfo .ltr{padding:3px 0}.ltinfo .ltrec{margin:0 0 4px}.ltinfo .ltbigrow b{font-size:1.4em}.ltinfo .ltbigrow div{padding:4px 10px}.ltinfo .ltakb{height:84px}}

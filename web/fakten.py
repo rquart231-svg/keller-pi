@@ -41,7 +41,7 @@ EW = {
     "preis": {"werte": [["Deutschland", 36.2], ["EU-Schnitt", 28.3], ["Frankreich", 24.9]], "stand": "1. Halbjahr 2026"},
     # Veraenderung der Treibhausgase gegenueber dem Vorjahr, Mio. t
     "sektor": {"werte": [["Verkehr", 2.1], ["Gebäude", 3.4]], "jahr": 2025},
-    "quellen_gut": "Umweltbundesamt, BDEW, Bundesnetzagentur",
+    "quellen_gut": "Umweltbundesamt, Bundesnetzagentur, Ökostrom 2026 BDEW",
     "quellen_schlecht": "Eurostat, Bundesnetzagentur, Umweltbundesamt, AG Energiebilanzen",
 }
 
@@ -56,10 +56,8 @@ FAKTEN = [
      "https://www.energy-charts.info", "2025-01-01", "2027-01-31", "web/netzplus.py PUMP_GWH"),
     ("fcr", "Primärregelleistung Kontinentaleuropa je mHz", 15, "MW/mHz", "ENTSO-E (3000 MW bei 200 mHz)",
      "https://www.entsoe.eu", "2024-01-01", "2027-12-31", "web/netzplus.py FCR_MW_PER_MHZ"),
-    ("kohleausstieg", "Kohleausstieg spätestens", 2038, "Jahr", "Kohleverstromungsbeendigungsgesetz (KVBG)",
-     "https://www.gesetze-im-internet.de/kvbg/", "2020-08-08", "2027-06-30", "netz.js Gedankenexperiment (Text)"),
     ("kernkraft_aus", "Letzte Kernkraftwerke abgeschaltet", "2023-04-15", "Datum", "Atomgesetz / BMUV",
-     "https://www.base.bund.de", "2023-04-15", "2028-12-31", "netz.js Gedankenexperiment (Text)"),
+     "https://www.base.bund.de", "2023-04-15", "2028-12-31", "web/static/netz.js factsChart (Text)"),
     ("ziel_pv_2030", "Ausbauziel Photovoltaik 2030", 215, "GW", "EEG 2023 §4 (Energy-Charts Plan-Pfad)",
      "https://www.gesetze-im-internet.de/eeg_2014/__4.html", "2023-01-01", "2027-01-31", "Energy-Charts installed_power (automatisch)"),
     ("ziel_won_2030", "Ausbauziel Wind an Land 2030", 115, "GW", "EEG 2023 §4",
@@ -107,6 +105,9 @@ FAKTEN = [
     ("laender_anteile", "Stromverbrauch je Bundesland (Anteile, grob)", "NRW 24 %, BY 15 %, BW 13 % …", "%",
      "Länderarbeitskreis Energiebilanzen, gerundet", "https://www.lak-energiebilanzen.de", "2022-12-31", "2027-12-31",
      "web/static/netz.js NF.shares"),
+    ("gas_tag", "Gasverbrauch Deutschland je Tag (864 TWh im Jahr 2025)", 2367, "GWh", "Bundesnetzagentur, 09.01.2026",
+     "https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2026/20260109_JahresRueckblickGAS.html", "2025-12-31", "2027-02-28",
+     "web/static/netz.js GAS_TAG"),
     ("ew_co2", "CO₂ der Stromerzeugung 2025 (1990: 367 Mio. t)", EW["co2"][2025], "Mio. t", "Umweltbundesamt, Climate Change 16/2026 (2025 geschätzt)",
      "https://www.umweltbundesamt.de/system/files/medien/11850/publikationen/2026-03/16_2026_CC.pdf", "2026-03-31", "2027-04-30", "web/fakten.py EW.co2"),
     ("ew_oeko", "Ökostrom am Stromverbrauch 2026, vorläufig", EW["oeko"][2026], "%", "BDEW, Stand 08.12.2026 (2015 bis 2025: Umweltbundesamt, AGEE-Stat)",
