@@ -15,6 +15,36 @@ from factsx import mark
 
 router = APIRouter(prefix="/api")
 
+# Zahlen der Ansicht „Energiewende auf einen Blick“ (Energie-Seite). Jeder Block hat unten in FAKTEN einen Eintrag „ew_…“ mit
+# Quelle, Stand und Pruefdatum. Beim Nachtragen beides aendern; tests/web/test_auf_einen_blick.py prueft, ob „laeuft gut“ und
+# „laeuft schlecht“ noch zu den Zahlen passen.
+EW = {
+    "jahr": 2026,                                   # letztes Jahr, vorlaeufig
+    # CO2 der Stromerzeugung im Inland, Mio. t
+    "co2": {1990: 367, 1995: 336, 2000: 328, 2005: 334, 2010: 314, 2015: 305, 2016: 304, 2017: 286, 2018: 272, 2019: 222, 2020: 187,
+            2021: 215, 2022: 223, 2023: 172, 2024: 158, 2025: 154},
+    # Erneuerbare am Bruttostromverbrauch, %
+    "oeko": {2015: 31.6, 2016: 31.8, 2017: 36.2, 2018: 37.9, 2019: 42.2, 2020: 45.4, 2021: 41.7, 2022: 46.3, 2023: 52.9, 2024: 54.4,
+             2025: 55.1, 2026: 58.6},
+    # Stromausfall je Kunde und Jahr (SAIDI, ungeplant, ab 3 Minuten), Minuten
+    "ausfall": {2014: 12.3, 2015: 12.7, 2016: 12.8, 2017: 15.1, 2018: 13.9, 2019: 12.2, 2020: 10.7, 2021: 12.7, 2022: 12.2, 2023: 12.8,
+                2024: 11.7},
+    # Erneuerbare am gesamten Energieverbrauch (Primaerenergie), %
+    "primaer": {2015: 12.6, 2016: 12.5, 2017: 13.3, 2018: 13.9, 2019: 14.9, 2020: 16.6, 2021: 15.8, 2022: 17.5, 2023: 19.3, 2024: 20.1,
+                2025: 20.8, 2026: 22.4},
+    # Installiert und Ziel in GW; zubau = netto im Jahr „jahr“ nach „monate“ Monaten; noetig = GW je Jahr bis 2030 (Bundesnetzagentur)
+    "solar": {"ist": 134.3, "ziel": 215, "zubau": 16.2, "noetig": 19.6, "jahr": 2026, "monate": 11, "stand": "November 2026"},
+    "wind": {"ist": 72.5, "ziel": 115, "zubau": 4.4, "noetig": 9.4, "jahr": 2026, "monate": 11, "stand": "November 2026"},
+    # Vorhaben nach EnLAG und BBPlG, km
+    "netz": {"gesamt": 16879, "betrieb": 2983, "fertig": 1865, "stand": "Juni 2026"},
+    # Haushalte 2.500 bis 5.000 kWh/Jahr mit Steuern, ct/kWh; Deutschland zuerst
+    "preis": {"werte": [["Deutschland", 36.2], ["EU-Schnitt", 28.3], ["Frankreich", 24.9]], "stand": "1. Halbjahr 2026"},
+    # Veraenderung der Treibhausgase gegenueber dem Vorjahr, Mio. t
+    "sektor": {"werte": [["Verkehr", 2.1], ["Gebäude", 3.4]], "jahr": 2025},
+    "quellen_gut": "Umweltbundesamt, BDEW, Bundesnetzagentur",
+    "quellen_schlecht": "Eurostat, Bundesnetzagentur, Umweltbundesamt, AG Energiebilanzen",
+}
+
 # id, Beschreibung, Wert, Einheit, Quelle, URL, Stand (Datum der Quelle), naechste Pruefung, Ort im Code
 FAKTEN = [
     ("ntc", "Grenzkuppelkapazität Deutschland (Summe)", 29, "GW", "Modo Energy, 2025",
@@ -77,6 +107,28 @@ FAKTEN = [
     ("laender_anteile", "Stromverbrauch je Bundesland (Anteile, grob)", "NRW 24 %, BY 15 %, BW 13 % …", "%",
      "Länderarbeitskreis Energiebilanzen, gerundet", "https://www.lak-energiebilanzen.de", "2022-12-31", "2027-12-31",
      "web/static/netz.js NF.shares"),
+    ("ew_co2", "CO₂ der Stromerzeugung 2025 (1990: 367 Mio. t)", EW["co2"][2025], "Mio. t", "Umweltbundesamt, Climate Change 16/2026 (2025 geschätzt)",
+     "https://www.umweltbundesamt.de/system/files/medien/11850/publikationen/2026-03/16_2026_CC.pdf", "2026-03-31", "2027-04-30", "web/fakten.py EW.co2"),
+    ("ew_oeko", "Ökostrom am Stromverbrauch 2026, vorläufig", EW["oeko"][2026], "%", "BDEW, Stand 08.12.2026 (2015 bis 2025: Umweltbundesamt, AGEE-Stat)",
+     "https://www.bdew.de/media/documents/STRERZ_Tabelle_2026_12_08.pdf", "2026-12-08", "2027-03-31", "web/fakten.py EW.oeko"),
+    ("ew_ausfall", "Stromausfall je Kunde im Jahr 2024 (ungeplant, ab 3 Minuten)", EW["ausfall"][2024], "Minuten", "Bundesnetzagentur über BDEW",
+     "https://www.bdew.de/media/documents/Versorgungszuverlaessigkeit_Strom_Entw_10J_o_jaehrlich_dw_online_FS_09102025.pdf", "2025-10-09", "2027-02-28", "web/fakten.py EW.ausfall"),
+    ("ew_primaer", "Erneuerbare am gesamten Energieverbrauch 2026, vorläufig", EW["primaer"][2026], "%", "AG Energiebilanzen, 16.12.2026 (2015 bis 2025: Umweltbundesamt, AGEE-Stat)",
+     "https://ag-energiebilanzen.de/der-energieverbrauch-ist-2026-deutlich-gesunken/", "2026-12-16", "2027-04-30", "web/fakten.py EW.primaer"),
+    ("ew_solar", "Solar installiert (brutto)", EW["solar"]["ist"], "GW", "Bundesnetzagentur, EE-Statistik MaStR (letzter Monat geschätzt)",
+     "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EE-Statistik/DL/EEStatistikMaStR.pdf?__blob=publicationFile",
+     "2026-11-30", "2027-02-28", "web/fakten.py EW.solar"),
+    ("ew_wind", "Wind an Land installiert (brutto)", EW["wind"]["ist"], "GW", "Bundesnetzagentur, EE-Statistik MaStR",
+     "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EE-Statistik/DL/EEStatistikMaStR.pdf?__blob=publicationFile",
+     "2026-11-30", "2027-02-28", "web/fakten.py EW.wind"),
+    ("ew_noetig", "Nötiger Zubau bis 2030 je Jahr: Solar 19,6 GW, Wind an Land", EW["wind"]["noetig"], "GW", "Bundesnetzagentur, 08.01.2026",
+     "https://www.bundesnetzagentur.de/SharedDocs/Pressemitteilungen/DE/2026/20260108_EEG.html", "2026-01-08", "2027-02-28", "web/fakten.py EW.solar, EW.wind"),
+    ("ew_netz", "Neue Stromleitungen in Betrieb (von 16.879 km geplant)", EW["netz"]["betrieb"], "km", "Bundesnetzagentur, Netzausbau-Monitoring",
+     "https://www.netzausbau.de/monitoring", "2026-06-30", "2027-02-28", "web/fakten.py EW.netz"),
+    ("ew_preis", "Strompreis für Haushalte in Deutschland (EU 28,3, Frankreich 24,9)", EW["preis"]["werte"][0][1], "ct/kWh", "Eurostat, 1. Halbjahr 2026",
+     "https://ec.europa.eu/eurostat/statistics-explained/index.php/Electricity_price_statistics", "2026-06-30", "2027-05-31", "web/fakten.py EW.preis"),
+    ("ew_sektor", "Treibhausgase 2025 gegenüber 2024: Gebäude (Verkehr +2,1)", EW["sektor"]["werte"][1][1], "Mio. t", "Umweltbundesamt, März 2026",
+     "https://www.umweltbundesamt.de/presse/pressemitteilungen/treibhausgasdaten-zeigen-klimaschutz-braucht-neuen", "2026-03-31", "2027-04-30", "web/fakten.py EW.sektor"),
 ]
 
 # Plausible Bereiche fuer Live-Werte (sonst Messfehler oder Quelle defekt)
@@ -110,7 +162,7 @@ def run_checks():
 @router.get("/fakten")
 def fakten():
     today = date.today()
-    return {"today": today.isoformat(), "items": [
+    return {"today": today.isoformat(), "ew": EW, "items": [
         {"id": i, "text": t, "value": v, "unit": u, "source": s, "url": url, "stand": st, "check_by": pb, "where": ort,
          "overdue": today > date.fromisoformat(pb)}
         for i, t, v, u, s, url, st, pb, ort in FAKTEN]}

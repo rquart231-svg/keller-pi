@@ -29,7 +29,7 @@ def test_oben_steht_der_bruttopreis():
 
 
 def test_keine_gigawattstunden_bei_import():
-    imp = JS[JS.index('if(k=="imp")'):JS.index('if(k=="nb")')]
+    imp = JS[JS.index('if(k=="imp")'):JS.index('if(k=="price")')]
     assert "GWh" not in imp and "gwh(" not in imp
 
 
