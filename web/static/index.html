@@ -266,7 +266,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=3" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=35" defer></script>
+<script src="netz.js?v=37" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1506,7 +1506,7 @@ async function pagePrice(s,e){
     h+=`<div class="card">${chart("p1",[{label:"Dynamisch (Endpreis)",color:C("red"),data:data("dyn")},{label:"Börse netto",color:C("grid"),data:data("spot")},{label:"Festpreis",color:C("text"),dash:1,width:1.2,data:[[s/1000,fx],[e/1000,fx]]}],{unit:"ct",from:s/1000,to:e/1000,dec:1})}</div>`;
     if(st.best2h)h+=`<div class="card"><div class="row2"><span>Günstigste 2 Stunden</span><b>${hm(st.best2h.t)}–${hm(st.best2h.t+7200)} · ${fmt(st.best2h.ct,1)} ct</b></div><div class="row2"><span>Teuerste 2 Stunden</span><b>${hm(st.worst2h.t)}–${hm(st.worst2h.t+7200)} · ${fmt(st.worst2h.ct,1)} ct</b></div>${st.negative?`<div class="row2"><span>Negative Börsenpreise</span><b>${st.negative} Viertelstunden</b></div>`:""}</div>`;
     if(p.mine)h+=`<div class="card"><h2>Dein Netzbezug an diesem Tag</h2><div class="row2"><span>Bezogen</span><b>${fmt(p.mine.kwh,2)} kWh</b></div><div class="row2"><span>Kosten Festpreis (${fmt(fx,2)} ct)</span><b>${eur(p.mine.fixed_eur)}</b></div><div class="row2"><span>Kosten dynamisch (gleicher Verbrauch)</span><b>${eur(p.mine.dyn_eur)}</b></div><div class="row2"><span>Unterschied</span><b style="color:${p.mine.dyn_eur<p.mine.fixed_eur?"var(--green)":"var(--red)"}">${p.mine.dyn_eur<p.mine.fixed_eur?"dynamisch spart ":"Festpreis spart "}${eur(Math.abs(p.mine.fixed_eur-p.mine.dyn_eur))}</b></div></div>`;
-    return h+priceNote(Math.min(e/1000-1,Date.now()/1000));
+    return h+priceNote(e/1000-1);
   }
   const r=await ser(["price"],s,e);
   const d=(r.series.price||[]);
@@ -1514,7 +1514,7 @@ async function pagePrice(s,e){
   let h=`<div class="card">${chart("p2",[{label:"Dynamisch (Endpreis)",color:C("red"),band:true,data:dyn},{label:"Festpreis",color:C("text"),dash:1,width:1.2,data:[[s/1000,fx],[e/1000,fx]]}],{unit:"ct",from:s/1000,to:e/1000,dec:1})}</div>`;
   if(PG.per!="year"){const c=await api("compare?days_back=31");const rows=c.rows.filter(x=>x.day>=iso(s)&&x.day<iso(e));
     if(rows.length)h+=`<div class="card"><h2>Deine Kosten je Tag: fest gegen dynamisch</h2><table class="t"><tr><th>Tag</th><th>kWh</th><th>Fest</th><th>Dyn.</th></tr>${rows.map(x=>`<tr><td>${new Date(x.day+"T12:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})}</td><td>${fmt(x.kwh,1)}</td><td>${eur(x.fixed_eur)}</td><td style="color:${x.dyn_eur<x.fixed_eur?"var(--green)":"var(--red)"}">${eur(x.dyn_eur)}</td></tr>`).join("")}</table></div>`}
-  return h+priceNote(Math.min(e/1000-1,Date.now()/1000));
+  return h+priceNote(e/1000-1);
 }
 // Bestandteile des dynamischen Tarifs zum Zeitpunkt t (Unix-Sekunden, ohne t = jetzt); Stichtage aus config/app.yaml
 function dynAt(t){let d=CFG.tariff.dynamic;t=t??Date.now()/1000;for(const a of d.ab||[])if(t>=a.t)d={...d,...a};return d}
