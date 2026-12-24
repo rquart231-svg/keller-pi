@@ -225,7 +225,7 @@ global.Date=class extends Echt{constructor(...a){a.length?super(...a):super(jetz
 global.window={addEventListener(){},matchMedia:()=>({matches:false})};global.innerWidth=1900;global.innerHeight=1000;
 global.document={querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},documentElement:{classList:{remove(){},add(){}}}};
 global.setInterval=()=>0;global.localStorage={getItem:()=>null};
-src=src.replace(/\\n\\}\\)\\(\\);\\s*$/,"\\nglobal.T={D,wwiScene,noFossil,storInfo,priceWhy,ausbauInfo,infoHtml,countryCard,negInfo,factsChart,eingrInfo,euInfo,kpis};\\n})();");
+src=src.replace(/\\n\\}\\)\\(\\);\\s*$/,"\\nglobal.T={D,wwiScene,noFossil,storInfo,priceWhy,ausbauInfo,infoHtml,countryCard,negInfo,factsChart,eingrInfo,euInfo,kpis,ewScene,STAGE,STAGE_N,INFO,stageNav,kwhCost};\\n})();");
 eval(src);const {D}=T,tx=s=>s.replace(/<svg.*?<\\/svg>/gs,"").replace(/<[^>]+>/g," ").replace(/\\s+/g," ");
 const now=Date.now()/1000,H=Math.floor(now/3600)*3600;
 const lage=(mw,load,imp,p)=>{D.mix={now:{t:H-3600,mw},hours:[]};D.live={load,freq:[]};D.flows={now:{t:H,flows:{fr:imp},sum:imp},countries:[]};D.price={fixed:27.88,now:{spot:p,dyn:22},slots:[]}};
@@ -260,7 +260,7 @@ def test_ausbautempo_kippt_nicht_zum_jahreswechsel():
     b = """D.stor={build:{solar:[[2025,118,108],[2026,136,128],[2027,137.2,150],[2030,null,215]],won:[],woff:[]}};
         try{console.log(JSON.stringify(tx(T.ausbauInfo())))}catch(e){console.log(JSON.stringify("Fehler "+e))}"""
     t = seite(b, "2027-01-15T12:00:00+01:00")
-    assert "vor dem Plan" in t and "Zubau 2026: +18,0 GW" in t and "2027 bisher: +1,2 GW" in t and "nötig 19,6 GW/Jahr" in t
+    assert "vor dem Plan" in t and "Zubau 2026: +18,0 GW" in t and "2027 bisher: +1,2 GW" in t and "ab jetzt nötig 19,6 GW/Jahr" in t
 
 
 @braucht_node
