@@ -233,6 +233,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
 .toggle.on{background:var(--green)} .toggle.on::after{left:23px}
 @media (min-width:700px){.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.duo>.card{margin-bottom:0}.duo{margin-bottom:12px}}
+.greenhr{display:inline-block;margin:0 0 8px;padding:3px 10px;border-radius:11px;background:#4cd38a22;color:var(--green);font-weight:650;font-size:13px}
 </style>
 <link rel="stylesheet" href="netz.css?v=19">
 </head>
@@ -670,10 +671,10 @@ function fxPrepare(f,sun,clouds,night,dusk){
   CAL=calInfo(SIMT||new Date());CAL.lights=CAL.xmas&&(night||dusk);
   WINGLOW=(night||dusk)?Math.min(1,Math.max(.12,(f.load||0)/1200)):0;                            // Fenster nach Hausverbrauch
 }
-function fxSky(W,hy,night){ // grüne Stunde
-  const m=MIX&&MIX.now,p=PRICE&&PRICE.now,green=(m&&m.ren>=60)||(p&&p.spot!=null&&p.spot<=3);
-  if(!green)return"";const why=m&&m.ren>=60?`${fmt(m.ren)} % Wind + Solar`:`Börse ${fmt(p.spot,1)} ct`;
-  return`<rect width="${W}" height="${hy}" fill="#4cd38a" opacity="${night?.12:.16}"/><g class="pill" data-go="mix"><rect x="8" y="${hy-30}" width="${why.length*6.2+108}" height="22" rx="11"/><text x="18" y="${hy-15}" class="fl">🌿 Grüne Stunde · ${why}</text></g>`}
+// Grüne Stunde: viel Wind + Solar im deutschen Netz oder sehr billige Börse. Steht in der Kachel „Strommix Deutschland“,
+// nicht mehr im Hausbild (Nutzer 24.12.: im Bild nur, was das eigene Haus betrifft, dazu Wetter, Uhrzeit, Netzfrequenz)
+function greenWhy(){const m=MIX&&!MIX.fallback&&MIX.now,p=PRICE&&PRICE.now;   // gestern zählt nicht als „jetzt“
+  if(m&&m.ren>=60)return"viel Wind und Sonne im Netz";if(p&&p.spot!=null&&p.spot<=3)return`Börse ${fmt(p.spot,1)} ct/kWh`;return null}
 function fxWeather(W,H,hy){ // Regen, Schnee, Nebel, Raureif nach DWD
   const w=WX&&WX.now;if(!w)return"";const ic=w.icon||"",rain=(w.rain_1h||0)>0||/rain|sleet/.test(ic),snow=/snow/.test(ic)||(rain&&w.temp!=null&&w.temp<=1),fog=/fog/.test(ic);
   let s="";
@@ -920,7 +921,7 @@ function sceneSVG(f){
     <rect width="${W}" height="${H}" fill="url(#sky)"/>`;
   // echter Sternenhimmel ab bürgerlicher Dämmerung, bei Wolken schwächer
   s+=skySVG(now,hy,Math.max(0,Math.min(1,(-sun.el-4)/8))*(1-.85*clouds)*(WX&&WX.now&&/fog/.test(WX.now.icon||"")?.35:1),W);
-  s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxMeteors(now,hy,W,sun,clouds)+fxFireworks(W,hy)+fxSky(W,hy,night);
+  s+=fxISS(now,hy,W,sun.el<-6&&clouds<.8)+fxMeteors(now,hy,W,sun,clouds)+fxFireworks(W,hy);
   // heutige Sonnenbahn (gleiche Kamera wie das Haus)
   const sd=sunDay(now),tm=d=>d?d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):"–";
   {const q=sd.path.filter(p=>p.el>-1).map(p=>dirPJ(p.az,p.el)).filter(Boolean);
@@ -1224,8 +1225,11 @@ function mixCard(){
   const cats=MIX.cats.filter(c=>m.mw[c.name]>0);
   const bar=cats.map(c=>`<span style="width:${100*m.mw[c.name]/tot}%;background:${c.color}" title="${c.name}"></span>`).join("");
   const top=[...cats].sort((a,b)=>m.mw[b.name]-m.mw[a.name]).slice(0,5).map(c=>`<span><i class="sw" style="background:${c.color}"></i>${c.name} ${fmt(100*m.mw[c.name]/tot)} %</span>`).join("");
+  const gw=greenWhy(),sh=k=>fmt(100*(m.mw[k]||0)/tot);
   return`<div class="card tap" data-go="mix"><h2>Strommix Deutschland · ${MIX.fallback?"gestern ":""}${hm(m.t)} Uhr <span class="go">›</span></h2>
-    <div style="display:flex;gap:14px;align-items:baseline"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> Wind + Solar</small></div><div class="muted">≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
+    ${gw?`<div class="greenhr">🌿 Grüne Stunde · ${gw}</div>`:""}
+    <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><div style="font-size:24px;font-weight:780">${fmt(m.ren)} %<small class="muted"> Wind + Solar</small></div><div class="muted">Wind ${sh("Wind")} % · Solar ${sh("Solar")} % · ≈ ${fmt(m.co2)} g CO₂/kWh</div></div>
+    <p class="small muted" style="margin:4px 0 0">Anteil an der Stromerzeugung in Deutschland, Stundenmittel, gemessen (${esc(MIX.source||"Energy-Charts")}).</p>
     <div class="bar">${bar}</div><div class="legend">${top}</div></div>`;
 }
 function yearCard(){
