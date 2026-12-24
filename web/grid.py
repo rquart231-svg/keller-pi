@@ -185,12 +185,12 @@ def flows(start: str | None = None, end: str | None = None):
            "mix_imp": {k: round(v) for k, v in sorted(c.items(), key=lambda kv: -kv[1])}}
     if a == b:      # Tagesverlauf: Saldo je Stunde und Land (MW)
         s0 = _day_ts(a)
-        sr = vm_range('avg_over_time({__name__=~"cbpf_flow_.*"}[1h])', s0 + 3600, min(s0 + 86400, time.time() + 3600), 3600)
+        sr = vm_range('avg_over_time({__name__=~"cbpf_flow_.*"}[1h])', s0 + 3599, min(s0 + 86400, time.time() + 3600), 3600)
         hours = {}
         for ser in sr:
             cc = ser["metric"]["__name__"][len("cbpf_flow_"):]
             for t, v in ser["values"]:
-                hours.setdefault(int(float(t)) - 3600, {})[cc] = round(float(v))
+                hours.setdefault(int(float(t)) - 3599, {})[cc] = round(float(v))
         res["hours"] = [{"t": t, **v} for t, v in sorted(hours.items())]
     try:
         res["now"] = _now()
@@ -250,10 +250,10 @@ def live():
         ld = vm_instant('last_over_time(energy_charts_power_load[3h])')
         lt = vm_instant('tlast_over_time(energy_charts_power_load[3h])')
         d0 = _day_ts(datetime.now(TZ).date())
-        hrs = vm_range('avg_over_time(energy_charts_power_load[1h])', d0 + 3600, now + 3600, 3600)
+        hrs = vm_range('avg_over_time(energy_charts_power_load[1h])', d0 + 3599, now + 3600, 3600)
         res = {"load": round(float(ld[0]["value"][1])) if ld else None,
                "load_t": round(float(lt[0]["value"][1])) if lt else None,
-               "load_hours": [[int(float(t)) - 3600, round(float(v))] for t, v in (hrs[0]["values"] if hrs else [])]}
+               "load_hours": [[int(float(t)) - 3599, round(float(v))] for t, v in (hrs[0]["values"] if hrs else [])]}
         _LIVE.update(t=now, res=dict(res))
     fr = vm_range("deye_grid_frequency", now - 1800, now, 5)
     pts = [[int(float(t)), round(float(v), 4)] for t, v in (fr[0]["values"] if fr else [])]
@@ -279,9 +279,12 @@ def _neg_hours(year):
     r.raise_for_status()
     j = r.json()
     ts, pr = j.get("unix_seconds") or [], j.get("price") or []
-    step = (ts[1] - ts[0]) / 3600 if len(ts) > 1 else 1
     neg, high, n = [0.0] * 12, [0.0] * 12, [0.0] * 12
-    for t, p in zip(ts, pr):
+    step = 1
+    for i, (t, p) in enumerate(zip(ts, pr)):
+        # Dauer je Punkt einzeln: 2025 wechselt der Markt am 1. Oktober von Stunden- auf Viertelstundenpreise
+        if i + 1 < len(ts) and ts[i + 1] - t <= 3600:
+            step = (ts[i + 1] - t) / 3600
         if p is None:
             continue
         m = datetime.fromtimestamp(t, TZ).month - 1

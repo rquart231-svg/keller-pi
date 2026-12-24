@@ -63,3 +63,19 @@ def test_ein_totes_handy_haelt_die_anderen_nicht_auf(monkeypatch):
     monkeypatch.setattr(wd, "env_value", lambda k: "x")
     monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
     assert wd.push({}, "data", "t", "m") is True
+
+
+def test_quelle_faellt_erst_nach_24_h_fehlern_aus(monkeypatch):
+    pushes = []
+    monkeypatch.setattr(wd, "push", lambda st, key, title, msg: pushes.append(key))
+
+    def lauf(**x):
+        body = json.dumps({"sources": [{"name": "Q", "ok": False, "last_ok": 1, "error": "weg", **x}]}).encode()
+        monkeypatch.setattr(wd.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(body))
+        pushes.clear()
+        wd.check_sources({})
+        return len(pushes)
+    assert lauf(age_h=24.0, fail_h=0.0, fails=1) == 0       # ein Fehlversuch bei einer Quelle mit einem Abruf am Tag
+    assert lauf(age_h=60.0, fail_h=30.0, fails=1) == 0      # danach hat niemand mehr abgerufen
+    assert lauf(age_h=48.0, fail_h=24.5, fails=9) == 1
+    assert lauf(age_h=None, fail_h=2.0, fails=6, last_ok=None) == 1

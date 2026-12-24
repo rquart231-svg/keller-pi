@@ -37,15 +37,15 @@ VIRTUAL = {
     "gridside_load": "clamp_min(deye_grid_power - ((deye_internal_power < 40000) > -40000), 0)",
 }
 
-# Strommix: Kategorie -> (Farbe, wetterabhängig = nur Wind und Solar (Nutzer 08.12.: Biomasse/Wasser sind regelbar und zählen nicht mit), CO2 g/kWh direkt (UBA-Naeherung), Energy-Charts-Schluessel, SMARD-Schluessel)
+# Strommix: Kategorie -> (Farbe, wetterabhängig = nur Wind und Solar (Nutzer 08.12.: Biomasse/Wasser sind regelbar und zählen nicht mit), CO2 g/kWh direkt (UBA fuer 2025, vorlaeufig; Sonstige 600 = eigene Annahme), Energy-Charts-Schluessel, SMARD-Schluessel)
 MIX = [
     ("Wind", "#3b82c4", True, 0, ["wind_onshore", "wind_offshore"], ["gen_wind_onshore", "gen_wind_offshore"]),
     ("Solar", "#e0a21a", True, 0, ["solar"], ["gen_solar"]),
     ("Biomasse", "#5e9e48", False, 0, ["biomass"], ["gen_biomass"]),
     ("Wasser", "#38a3a5", False, 0, ["hydro_run_of_river", "hydro_water_reservoir", "geothermal"], ["gen_hydro", "gen_other_renewable"]),
-    ("Gas", "#c47a3b", False, 400, ["fossil_gas", "fossil_coal_derived_gas"], ["gen_gas"]),
-    ("Steinkohle", "#6b6b6b", False, 830, ["fossil_hard_coal"], ["gen_hard_coal"]),
-    ("Braunkohle", "#7a5230", False, 1090, ["fossil_brown_coal_lignite"], ["gen_lignite"]),
+    ("Gas", "#c47a3b", False, 394, ["fossil_gas", "fossil_coal_derived_gas"], ["gen_gas"]),
+    ("Steinkohle", "#6b6b6b", False, 860, ["fossil_hard_coal"], ["gen_hard_coal"]),
+    ("Braunkohle", "#7a5230", False, 1119, ["fossil_brown_coal_lignite"], ["gen_lignite"]),
     ("Pumpspeicher", "#8f7cc9", False, 0, ["hydro_pumped_storage"], ["gen_pumped_storage"]),
     ("Kernkraft", "#c25b9b", False, 0, ["nuclear"], ["gen_nuclear"]),
     ("Sonstige", "#a3a3a3", False, 600, ["fossil_oil", "fossil_peat", "others", "waste"], ["gen_other_conventional"]),
@@ -125,9 +125,28 @@ def fixed_day_eur():
     return cfg()["tariff"]["fixed"]["monthly_eur"] * 12 / 365
 
 
-def dyn_end(spot_ct):
-    """Dynamischer Endpreis brutto aus Boersenpreis (netto) + amtlichen Bestandteilen."""
-    d = cfg()["tariff"]["dynamic"]
+def dyn_parts(t=None):
+    """Bestandteile des dynamischen Tarifs, wie sie zum Zeitpunkt t (Unix, None = jetzt) gelten. Aenderungen zu einem
+    Stichtag stehen in config/app.yaml unter tariff.dynamic.ab, damit Rueckblicke mit den alten Werten rechnen."""
+    d = dict(cfg()["tariff"]["dynamic"])
+    day = datetime.fromtimestamp(time.time() if t is None else t, TZ).date()
+    for ab, neu in sorted((d.pop("ab", None) or {}).items()):
+        if day >= ab:
+            d.update(neu)
+    return d
+
+
+def dyn_config():
+    """Bestandteile fuer den Browser: Grundwerte und Stichtage als Unix-Zeit, damit auch dort jeder Tag richtig rechnet."""
+    d = dict(cfg()["tariff"]["dynamic"])
+    d["ab"] = [{"t": int(datetime(a.year, a.month, a.day, tzinfo=TZ).timestamp()), **neu}
+               for a, neu in sorted((d.get("ab") or {}).items())]
+    return d
+
+
+def dyn_end(spot_ct, t=None):
+    """Dynamischer Endpreis brutto aus Boersenpreis (netto) + amtlichen Bestandteilen, die zum Zeitpunkt t gelten."""
+    d = dyn_parts(t)
     net = spot_ct + d["netzentgelt"] + d["umlagen"] + d["konzessionsabgabe"] + d["stromsteuer"] + d.get("marge", 0)
     return net * (1 + d["mwst"] / 100)
 
@@ -166,11 +185,13 @@ def series(keys: str, start: float | None = None, end: float | None = None, hour
 
 def day_slots(start, end):
     """Boersenpreis je Viertelstunde (ct/kWh) zwischen start und end -> {slot_start: ct}."""
-    res = vm_range(f"last_over_time(({VIRTUAL['price']})[15m])", start + 1, end, 900)
+    # Genau auf den Viertelstunden abfragen: VictoriaMetrics rundet start/end ab 50 Punkten auf Vielfache der Schrittweite.
+    # Mit start + 1 landete dadurch jeder Preis eine Viertelstunde zu frueh, und 23:45 fehlte (24.12.2026).
+    res = vm_range(f"last_over_time(({VIRTUAL['price']})[15m])", start, end - 1, 900)
     out = {}
     for s in res[:1]:
         for t, v in s["values"]:
-            out[int((float(t) - 1) // 900 * 900)] = float(v)
+            out[int(float(t))] = float(v)
     return out
 
 
@@ -195,7 +216,7 @@ def prices(day: str | None = None):
     slots = []
     for t in range(int(s), int(e), 900):
         p = spot.get(t)
-        slots.append({"t": t, "spot": p, "dyn": None if p is None else round(dyn_end(p), 2),
+        slots.append({"t": t, "spot": p, "dyn": None if p is None else round(dyn_end(p, t), 2),
                       "kwh": round(imp[t], 4) if t in imp else None})
     have = [x for x in slots if x["dyn"] is not None]
     now = time.time()
@@ -246,18 +267,19 @@ def mix(day: str | None = None):
     d, s, e = local_day(day)
     e = min(e, time.time() + 3600)
     src = "Energy-Charts (Fraunhofer ISE)"
-    res = vm_range('avg_over_time({__name__=~"energy_charts_power_.*"}[1h])', s + 3600, e, 3600)
+    # 1 s vor der vollen Stunde abfragen: Das Fenster ist (t-1h, t], der Wert mit Startzeit 13:00 gehoert nicht zu Stunde 12
+    res = vm_range('avg_over_time({__name__=~"energy_charts_power_.*"}[1h])', s + 3599, e, 3600)
     by = _mix_from(res, "energy_charts_power_", 4)
     if not by:
         src = "SMARD (Bundesnetzagentur)"
-        res = vm_range('avg_over_time({__name__=~"smard_gen_.*"}[1h])', s + 3600, e, 3600)
+        res = vm_range('avg_over_time({__name__=~"smard_gen_.*"}[1h])', s + 3599, e, 3600)
         by = _mix_from(res, "smard_", 5)
     hours = []
     for t, cats in sorted(by.items()):
         tot = sum(cats.values()) or 1
         ren = sum(v for k, v in cats.items() if next(m for m in MIX if m[0] == k)[2])
-        co2 = sum(v * next(m for m in MIX if m[0] == k)[3] for k, v in cats.items()) / tot
-        hours.append({"t": t - 3600, "mw": {k: round(v) for k, v in cats.items()},
+        co2 = co2_g_kwh(cats) or 0
+        hours.append({"t": t - 3599, "mw": {k: round(v) for k, v in cats.items()},
                       "ren": round(100 * ren / tot, 1), "co2": round(co2)})
     if not hours and day is None:
         # kurz nach Mitternacht hat der neue Tag noch keine Werte (Energy-Charts/SMARD ~1-2 h Verzug): Vortag zeigen
@@ -309,7 +331,9 @@ NUCLEAR_LC = 12      # g CO2/kWh Kernkraft ueber den Lebenszyklus (IPCC AR5, Med
 
 
 def co2_g_kwh(cats):
-    """Direkte CO2-Intensitaet g/kWh aus {kategorie: MWh} (UBA-Naeherung je Energietraeger, Kernkraft/EE = 0)."""
+    """Direkte CO2-Intensitaet g/kWh aus {kategorie: MWh} (UBA-Werte je Energietraeger, Kernkraft/EE = 0).
+    Pumpspeicher zaehlen nicht mit: Ihr Strom wurde vorher schon erzeugt und steckt in den anderen Kategorien."""
+    cats = {k: v for k, v in cats.items() if k != "Pumpspeicher"}
     tot = sum(cats.values())
     return sum(v * next(m[3] for m in MIX if m[0] == k) for k, v in cats.items()) / tot if tot else None
 
@@ -340,6 +364,10 @@ def cap_ws(d):
     return start + (end - start) * f
 
 
+# Ohne diese Kategorien ist ein Tageswert aus Stundenwerten wertlos (Solar fehlt hier: nachts manchmal ohne Wert)
+MUST = ("Wind", "Braunkohle", "Steinkohle", "Gas", "Biomasse")
+
+
 def mix_daily():
     """Anteil Wind+Solar und aller Erneuerbaren je Kalendertag, so weit gespeichert (SMARD-Tageswerte seit 2015,
     Luecken und die juengsten Tage aus den Stunden-/Viertelstundenwerten von SMARD bzw. Energy-Charts).
@@ -347,7 +375,7 @@ def mix_daily():
     if _DAILY["days"] is not None and time.time() - _DAILY["t"] < 3600:
         return _DAILY["days"]
     today = datetime.now(TZ).date()
-    days = {}
+    days, cover = {}, {}
     # 0) Archiv (SMARD-Tageswerte seit 2015)
     for cc, d, key, v in archive_rows("SELECT cc, day, key, mwh FROM day WHERE cc='de'"):
         _share_add(days, date.fromisoformat(d), "SMARD Tageswerte", _cat(key, 5), v)
@@ -368,21 +396,32 @@ def mix_daily():
     s0 = datetime(first.year, first.month, first.day, tzinfo=TZ).timestamp() + 86400
     e0 = datetime(today.year, today.month, today.day, tzinfo=TZ).timestamp()
     for prefix, idx, src in (("smard_", 5, "SMARD"), ("energy_charts_power_", 4, "Energy-Charts")):
-        rq = requests.get(f"{VM}/api/v1/query_range", timeout=60, params={
-            "query": f'avg_over_time({{__name__=~"{prefix}{"gen_" if idx == 5 else ""}.*"}}[1d])',
-            "start": int(s0), "end": int(e0), "step": "86400s", "nocache": 1})
-        rq.raise_for_status()
-        for ser in rq.json()["data"]["result"]:
-            m = _cat(ser["metric"]["__name__"][len(prefix):], idx)
-            for t, v in ser["values"]:
-                d = datetime.fromtimestamp(float(t) - 7200, TZ).date()
-                _share_add(days, d, src, m, float(v) * 24)   # mittlere MW -> MWh je Tag
+        sel = f'{{__name__=~"{prefix}{"gen_" if idx == 5 else ""}.*"}}'
+
+        def tage(query):
+            # end + 1 h: ab der Sommerzeit liegen die 24-h-Schritte bei 1 Uhr, sonst fehlte im April der gestrige Tag
+            rq = requests.get(f"{VM}/api/v1/query_range", timeout=60, params={
+                "query": query, "start": int(s0) - 1, "end": int(e0) + 3600, "step": "86400s", "nocache": 1})
+            rq.raise_for_status()
+            for ser in rq.json()["data"]["result"]:
+                m = _cat(ser["metric"]["__name__"][len(prefix):], idx)
+                for t, v in ser["values"]:
+                    yield m, datetime.fromtimestamp(float(t) - 7200, TZ).date(), float(v)
+        for m, d, v in tage(f"avg_over_time({sel}[1d])"):
+            _share_add(days, d, src, m, v * 24)              # mittlere MW -> MWh je Tag
+        # Stunden mit Daten je Tag und Kategorie: Ein halber Tag darf nicht auf 24 h hochgerechnet werden
+        for m, d, v in tage(f"count_over_time(last_over_time({sel}[1h])[1d:1h]) keep_metric_names"):
+            if m:
+                x = cover.setdefault((d, src), {})
+                x[m[0]] = max(x.get(m[0], 0), v)
     out = []
     for d in sorted(days):
         if d >= today:
             continue
         for src in ("SMARD Tageswerte", "SMARD Tageswerte VM", "SMARD", "Energy-Charts"):
             x = days[d].get(src)
+            if (d, src) in cover and any(cover[d, src].get(k, 0) < 22 for k in MUST):
+                continue            # Tag unvollstaendig oder ein Kraftwerkstyp fehlt: naechste Quelle, sonst Luecke
             if x and x[0] > 0 and x[1] > 0:
                 cap = cap_ws(d)
                 ws = x[3].get("Wind", 0) + x[3].get("Solar", 0)
@@ -511,19 +550,20 @@ def mix_eu(start: str, end: str):
             per.setdefault(cc, {})[c] = per.setdefault(cc, {}).get(c, 0) + v
         days.setdefault(cc, set()).add(d)
     want = (b - a).days + 1
-    de = {}
+    de, de_days = {}, set()
     for x in mix_daily():
         if a <= x[0] <= b:
+            de_days.add(x[0])
             for c, v in x[4].items():
                 de[c] = de.get(c, 0) + v
     if de:
-        per["de"], days["de"] = de, set(range(want))
+        per["de"], days["de"] = de, de_days
     rows = []
     for cc, cats in per.items():
-        tot = sum(cats.values())
-        if not tot:
+        tot, g = sum(cats.values()), co2_g_kwh(cats)
+        if not tot or g is None:            # nur Pumpspeicher gemeldet: kein sinnvoller Strommix
             continue
-        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()), "g_kwh": round(co2_g_kwh(cats)),
+        rows.append({"cc": cc, "name": EU_NAMES.get(cc, cc.upper()), "g_kwh": round(g),
                      "ws": round(100 * (cats.get("Wind", 0) + cats.get("Solar", 0)) / tot, 1),
                      "nuclear": round(100 * cats.get("Kernkraft", 0) / tot, 1),
                      "fossil": round(100 * sum(cats.get(c, 0) for c in FOSSIL) / tot, 1),

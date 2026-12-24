@@ -22,20 +22,27 @@ SRC = {}
 
 
 def mark(name, ok, err=None):
-    s = SRC.setdefault(name, {"ok": None, "last_ok": None, "last_try": None, "fails": 0, "error": None})
+    s = SRC.setdefault(name, {"ok": None, "last_ok": None, "last_try": None, "fails": 0, "error": None, "fail_since": None})
     s["last_try"] = time.time()
     if ok:
-        s.update(ok=True, last_ok=time.time(), fails=0, error=None)
+        s.update(ok=True, last_ok=time.time(), fails=0, error=None, fail_since=None)
     else:
-        s.update(ok=False, fails=s["fails"] + 1, error=(type(err).__name__ + ": " + str(err))[:160] if err else "Fehler")
+        s.update(ok=False, fail_since=s["fail_since"] or time.time(), fails=s["fails"] + 1, error=(type(err).__name__ + ": " + str(err))[:160] if err else "Fehler")
 
 
 def guarded(name, cache, ttl_fail=900):
     """Decorator-Ersatz: fuehrt den Abruf aus; bei Fehler alten Stand liefern (mit stale/as_of) und in 15 min erneut."""
     def wrap(fn):
         def inner(*a, **k):
+            before = cache.get("t")
             try:
                 res = fn(*a, **k)
+                if cache.get("t") == before and name in SRC:
+                    # Nur aus dem Zwischenspeicher: kein Beleg, dass die Quelle lebt. Nach einem Fehler bleibt sie "stale",
+                    # sonst setzte jeder Seitenaufruf die Ausfallzeit zurueck und der Waechter meldete nie etwas.
+                    if SRC[name]["ok"] is False and isinstance(res, dict):
+                        return {**res, "stale": True, "as_of": SRC[name]["last_ok"]}
+                    return res
                 mark(name, True)
                 return res
             except Exception as e:
@@ -84,7 +91,7 @@ def _gas():
         if page >= int(j.get("last_page") or 1):
             break
     pts = sorted((x["gasDayStart"], _f(x.get("full")), _f(x.get("gasInStorage")), _f(x.get("trend")))
-                 for x in rows if x.get("gasDayStart"))
+                 for x in rows if x.get("gasDayStart") and _f(x.get("full")) > 0)      # "-" = noch nicht gemeldet, nicht 0 %
     if not pts:
         return {"latest": None}
     d, full, twh, trend = pts[-1]
@@ -155,7 +162,9 @@ def eingriffe():
         k = f"{y}-{m:02d}"
         cur = (y, m) == (now.year, now.month)
         c = cache.get(k)
-        if c and ((not cur and not c.get("_partial")) or (cur and time.time() - c.get("_t", 0) < 12 * 3600)):
+        # Die Netzbetreiber melden nach: Monate bis 60 Tage nach ihrem Ende noch einmal am Tag neu laden
+        frisch = (now - date(y + (m == 12), m % 12 + 1, 1)).days < 60
+        if c and ((not cur and not c.get("_partial") and (not frisch or time.time() - c.get("_t", 0) < 24 * 3600)) or (cur and time.time() - c.get("_t", 0) < 12 * 3600)):
             continue
         if loaded >= 3:
             continue
@@ -258,5 +267,7 @@ def health():
     except Exception:
         pass
     now = time.time()
-    return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None}
+    return {"now": now, "sources": [{"name": k, **v, "age_h": round((now - v["last_ok"]) / 3600, 1) if v["last_ok"] else None,
+                                      # Beginn der Fehlerserie: last_ok ist bei Quellen mit einem Abruf am Tag immer alt
+                                      "fail_h": round((now - v["fail_since"]) / 3600, 1) if v["fail_since"] else None}
                                      for k, v in sorted(SRC.items())]}

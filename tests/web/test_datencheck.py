@@ -98,6 +98,8 @@ def guter_tag(day):
                       ("price_day_ahead", "price_day_ahead_de_lu", 17.962)):
         put("energy_charts", ec, markt, lambda i, t, v=v: v)
         put("smard", sm, markt, lambda i, t, v=v: v)
+    for k in ("lignite", "hard_coal", "gas", "biomass", "hydro", "other_conventional"):
+        put("smard", "gen_" + k, markt, lambda i, t: 3000)
     put("cbpf", "flow_fr", markt, lambda i, t: 1500)
     put("cbpf", "flow_pl", markt, lambda i, t: -700)
     put("cbpf", "flow_sum", markt, lambda i, t: 800)
@@ -156,6 +158,7 @@ FAELLE = {
     "alle_laender_fehlen": (lambda d: [d.pop(("cbpf", k)) for k in ("flow_fr", "flow_pl")], "fehlt:cbpf_flow_*", "rot"),
     "zaehler_fehlt": (lambda d: d.pop(("deye", "import_total")), "fehlt:deye_import_total", "rot"),
     "solar_smard_fehlt": (lambda d: d.pop(("smard", "gen_solar")), "fehlt:smard_gen_solar", "rot"),
+    "braunkohle_fehlt": (lambda d: d.pop(("smard", "gen_lignite")), "fehlt:smard_gen_lignite", "rot"),
     "spannung_null_ohne_ausfall": (ersetze(("deye", "grid_l1_voltage"), lambda i, t, v: 0 if i > 2500 else v), "grenze:deye_grid_l1_voltage", "rot"),
     "ladestand_einzelner_nullwert": (ersetze(("deye", "battery_soc"), lambda i, t, v: 0 if i == 1234 else v), "sprung:deye_battery_soc", "gelb"),
     "zeitversatz": (lambda d: d.update({("energy_charts", "power_solar"): tagesgang(d, 0), ("smard", "gen_solar"): tagesgang(d, 4)}),

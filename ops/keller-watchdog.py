@@ -303,7 +303,7 @@ def keller_failsafe():
 def check_sources(st):
     """Externe Quellen des Energie-Leitstands (Gasspeicher, Netzeingriffe, Boersenpreise ...). Die Web-App versucht es
     selbst alle 15 min erneut und zeigt in der Kachel den letzten Stand. Push erst, wenn eine Quelle seit 24 h
-    (bzw. 6 Versuchen ohne jeden Erfolg) nicht geht, hoechstens einmal je Cooldown."""
+    und mindestens zweimal in Folge (bzw. 6 Versuchen ohne jeden Erfolg) nicht geht, hoechstens einmal je Cooldown."""
     try:
         with urllib.request.urlopen("http://127.0.0.1/api/grid/health", timeout=15) as r:
             srcs = json.loads(r.read()).get("sources", [])
@@ -311,7 +311,7 @@ def check_sources(st):
         log(f"check_sources: Web-App nicht erreichbar ({e})")
         return
     for x in srcs:
-        bad = x.get("ok") is False and ((x.get("age_h") or 0) >= 24 or (x.get("last_ok") is None and x.get("fails", 0) >= 6))
+        bad = x.get("ok") is False and (((x.get("fail_h", x.get("age_h")) or 0) >= 24 and x.get("fails", 0) >= 2) or (x.get("last_ok") is None and x.get("fails", 0) >= 6))
         if bad:
             push(st, "src_" + x["name"], f"⚠️ Keller-Pi: Datenquelle {x['name']} fällt aus",
                  f"Seit {x.get('age_h') or '?'} h keine neuen Daten ({x.get('error') or 'Fehler'}). Die Anzeige zeigt den letzten Stand.")

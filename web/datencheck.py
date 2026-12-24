@@ -47,7 +47,10 @@ SERIES = [
     ("Grenzflüsse", "cbpf_flow_sum", 900, True),
 ] + [(f"{name} ({src})", m, 900, True) for name, a, b in (
     ("Solar Deutschland", "solar", "solar"), ("Wind an Land", "wind_onshore", "wind_onshore"),
-    ("Wind auf See", "wind_offshore", "wind_offshore")) for src, m in (("Energy-Charts", EC + "power_" + a), ("SMARD", SM + "gen_" + b))]
+    ("Wind auf See", "wind_offshore", "wind_offshore")) for src, m in (("Energy-Charts", EC + "power_" + a), ("SMARD", SM + "gen_" + b))] + [
+    # Fehlt ein Kraftwerkstyp, stimmen Anteile und CO2 nicht mehr (24.12.2026). Kernkraft fehlt zu Recht.
+    (f"{name} (SMARD)", SM + "gen_" + k, 900, True) for name, k in (("Braunkohle", "lignite"), ("Steinkohle", "hard_coal"),
+    ("Gas", "gas"), ("Biomasse", "biomass"), ("Wasserkraft", "hydro"), ("Sonstige", "other_conventional"))]
 MAX_GAP_MIN = 60
 MIN_COVER = 90
 

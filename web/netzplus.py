@@ -122,8 +122,8 @@ def _fc_day(day, d0, fc):
     out = {}
     end = min(time.time(), d0 + 86400)
     for pt, name, metric in FC_TYPES:
-        r = vm_range(f"avg_over_time({metric}[1h])", d0 + 3600, end + 3600, 3600)
-        act = {int(float(t)) - 3600: float(v) for t, v in (r[0]["values"] if r else [])}
+        r = vm_range(f"avg_over_time({metric}[1h])", d0 + 3599, end + 3599, 3600)
+        act = {int(float(t)) - 3599: float(v) for t, v in (r[0]["values"] if r else [])}
         hrs = {}
         for t, v in fc.get(pt, []):
             if not d0 <= t < d0 + 86400:
@@ -424,7 +424,7 @@ WIND_LAND = {"BW": 2058, "BY": 2760, "BE": 17, "BB": 9525, "HB": 198, "HH": 121,
              "NW": 9074, "RP": 4327, "SL": 564, "SN": 1418, "ST": 5786, "SH": 9624, "TH": 1896}
 ZONE = {"50Hertz": ["BE", "BB", "HH", "MV", "SN", "ST", "TH"], "TenneT": ["SH", "NI", "HB", "HE", "BY"],
         "Amprion": ["NW", "RP", "SL"], "TransnetBW": ["BW"]}
-OFFSHORE = {"TenneT": 7910, "50Hertz": 1831}          # Nordsee / Ostsee, MW Ende 2025
+OFFSHORE = {"TenneT": 8987, "50Hertz": 1831}          # Nordsee / Ostsee, MW am 30.06.2026
 WIND_2PCT_GW = 157                                    # UBA: 2 % der Landesflaeche reichen fuer 157 GW an Land
 _RG = {"t": 0, "res": None, "ttl": 3600}
 _RG_WEEK = {}                                         # abgeschlossene Wochendateien bleiben im Speicher
@@ -468,7 +468,7 @@ def _zone(ses, zone, states, t0):
 
 @router.get("/regions")
 def regions():
-    if _RG["res"] and time.time() - _RG["t"] < _RG["ttl"]:
+    if _RG["res"] and SRC.get("Wind je Netzgebiet (SMARD)", {}).get("ok") is not False and time.time() - _RG["t"] < _RG["ttl"]:
         return _RG["res"]
     if not _RG_LOCK.acquire(timeout=1):            # laeuft schon ein Abruf: alten Stand liefern, nicht warten
         return {**_RG["res"], "stale": True} if _RG["res"] else {"error": "wird geladen", "stale": True}

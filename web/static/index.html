@@ -267,7 +267,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="pi.js?v=3" defer></script>
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
-<script src="netz.js?v=35" defer></script>
+<script src="netz.js?v=37" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1510,18 +1510,20 @@ async function pagePrice(s,e){
     h+=`<div class="card">${chart("p1",[{label:"Dynamisch (Endpreis)",color:C("red"),data:data("dyn")},{label:"Börse netto",color:C("grid"),data:data("spot")},{label:"Festpreis",color:C("text"),dash:1,width:1.2,data:[[s/1000,fx],[e/1000,fx]]}],{unit:"ct",from:s/1000,to:e/1000,dec:1})}</div>`;
     if(st.best2h)h+=`<div class="card"><div class="row2"><span>Günstigste 2 Stunden</span><b>${hm(st.best2h.t)}–${hm(st.best2h.t+7200)} · ${fmt(st.best2h.ct,1)} ct</b></div><div class="row2"><span>Teuerste 2 Stunden</span><b>${hm(st.worst2h.t)}–${hm(st.worst2h.t+7200)} · ${fmt(st.worst2h.ct,1)} ct</b></div>${st.negative?`<div class="row2"><span>Negative Börsenpreise</span><b>${st.negative} Viertelstunden</b></div>`:""}</div>`;
     if(p.mine)h+=`<div class="card"><h2>Dein Netzbezug an diesem Tag</h2><div class="row2"><span>Bezogen</span><b>${fmt(p.mine.kwh,2)} kWh</b></div><div class="row2"><span>Kosten Festpreis (${fmt(fx,2)} ct)</span><b>${eur(p.mine.fixed_eur)}</b></div><div class="row2"><span>Kosten dynamisch (gleicher Verbrauch)</span><b>${eur(p.mine.dyn_eur)}</b></div><div class="row2"><span>Unterschied</span><b style="color:${p.mine.dyn_eur<p.mine.fixed_eur?"var(--green)":"var(--red)"}">${p.mine.dyn_eur<p.mine.fixed_eur?"dynamisch spart ":"Festpreis spart "}${eur(Math.abs(p.mine.fixed_eur-p.mine.dyn_eur))}</b></div></div>`;
-    return h+priceNote();
+    return h+priceNote(e/1000-1);
   }
   const r=await ser(["price"],s,e);
   const d=(r.series.price||[]);
-  const dyn=d.map(p=>[p[0],dynEnd(p[1]),p[2]!=null?dynEnd(p[2]):null,p[3]!=null?dynEnd(p[3]):null]);
+  const dyn=d.map(p=>[p[0],dynEnd(p[1],p[0]),p[2]!=null?dynEnd(p[2],p[0]):null,p[3]!=null?dynEnd(p[3],p[0]):null]);
   let h=`<div class="card">${chart("p2",[{label:"Dynamisch (Endpreis)",color:C("red"),band:true,data:dyn},{label:"Festpreis",color:C("text"),dash:1,width:1.2,data:[[s/1000,fx],[e/1000,fx]]}],{unit:"ct",from:s/1000,to:e/1000,dec:1})}</div>`;
   if(PG.per!="year"){const c=await api("compare?days_back=31");const rows=c.rows.filter(x=>x.day>=iso(s)&&x.day<iso(e));
     if(rows.length)h+=`<div class="card"><h2>Deine Kosten je Tag: fest gegen dynamisch</h2><table class="t"><tr><th>Tag</th><th>kWh</th><th>Fest</th><th>Dyn.</th></tr>${rows.map(x=>`<tr><td>${new Date(x.day+"T12:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})}</td><td>${fmt(x.kwh,1)}</td><td>${eur(x.fixed_eur)}</td><td style="color:${x.dyn_eur<x.fixed_eur?"var(--green)":"var(--red)"}">${eur(x.dyn_eur)}</td></tr>`).join("")}</table></div>`}
-  return h+priceNote();
+  return h+priceNote(e/1000-1);
 }
-function dynEnd(spot){const d=CFG.tariff.dynamic;return(spot+d.netzentgelt+d.umlagen+d.konzessionsabgabe+d.stromsteuer+(d.marge||0))*(1+d.mwst/100)}
-function priceNote(){const d=CFG.tariff.dynamic;return`<p class="note">Dynamischer Endpreis = (Börsenpreis + Netzentgelt ${fmt(d.netzentgelt,2)} + Umlagen ${fmt(d.umlagen,2)} + Konzessionsabgabe ${fmt(d.konzessionsabgabe,2)} + Stromsteuer ${fmt(d.stromsteuer,2)} + Marge ${fmt(d.marge||0,2)} ct) × ${fmt(1+d.mwst/100,2)} MwSt. Netzentgelt E.DIS ist noch eine Schätzung. Grundpreise nicht enthalten. Börsenpreis: Energy-Charts (Fraunhofer ISE), Rückfall SMARD (Bundesnetzagentur).</p>`}
+// Bestandteile des dynamischen Tarifs zum Zeitpunkt t (Unix-Sekunden, ohne t = jetzt); Stichtage aus config/app.yaml
+function dynAt(t){let d=CFG.tariff.dynamic;t=t??Date.now()/1000;for(const a of d.ab||[])if(t>=a.t)d={...d,...a};return d}
+function dynEnd(spot,t){const d=dynAt(t);return(spot+d.netzentgelt+d.umlagen+d.konzessionsabgabe+d.stromsteuer+(d.marge||0))*(1+d.mwst/100)}
+function priceNote(t){const d=dynAt(t);return`<p class="note">Dynamischer Endpreis = (Börsenpreis + Netzentgelt ${fmt(d.netzentgelt,2)} + Umlagen ${fmt(d.umlagen,2)} + Konzessionsabgabe ${fmt(d.konzessionsabgabe,2)} + Stromsteuer ${fmt(d.stromsteuer,2)} + Marge ${fmt(d.marge||0,2)} ct) × ${fmt(1+d.mwst/100,2)} MwSt. Netzentgelt laut E.DIS-Preisblatt. Grundpreise nicht enthalten. Börsenpreis: Energy-Charts (Fraunhofer ISE), Rückfall SMARD (Bundesnetzagentur).</p>`}
 async function pageMix(s,e){
   // Tag: Stundenmix; Woche/Monat/Jahr: Tageswerte. Die Dunkelflauten folgen dem gewählten Zeitraum (umschaltbar auf alle Jahre).
   // Ansicht „Tag“: Dunkelflauten des laufenden Jahres vorausgewählt (Nutzer 21.12.), „Alle Jahre“ als Reiter
@@ -1637,7 +1639,7 @@ async function lowsDetail(tr,r){
    <h2 style="margin-top:12px">Speicher statt Kohle und Gas?</h2><div class="lsto"><span class="muted">Lade…</span></div>
    <h2 style="margin-top:12px">Import in dieser Zeit</h2><div class="limp"><span class="muted">Lade…</span></div>
    <h2 style="margin-top:12px">CO₂ je kWh im Ländervergleich</h2><div class="leu"><span class="muted">Lade…</span></div>
-   <p class="note">Fossil: direkte Emissionen am Kraftwerk (UBA-Näherung: Braunkohle 1.090, Steinkohle 830, Gas 400, Sonstige 600 g/kWh). Kernkraft: 12 g/kWh über den ganzen Lebenszyklus (IPCC, mit Bau und Uranabbau), fossil nur direkt am Schornstein. Der Vergleich ist damit zugunsten der fossilen Kraftwerke gerechnet. Länder: gleiche Faktoren auf den Strommix je Land (Energy-Charts/ENTSO-E), ohne Import/Export.</p>
+   <p class="note">Fossil: direkte Emissionen am Kraftwerk (UBA-Näherung: Braunkohle 1.119, Steinkohle 860, Gas 394, Sonstige 600 g/kWh). Kernkraft: 12 g/kWh über den ganzen Lebenszyklus (IPCC, mit Bau und Uranabbau), fossil nur direkt am Schornstein. Der Vergleich ist damit zugunsten der fossilen Kraftwerke gerechnet. Länder: gleiche Faktoren auf den Strommix je Land (Energy-Charts/ENTSO-E), ohne Import/Export.</p>
    <button class="chip" data-lday="${r.from}">Ersten Tag im Strommix zeigen ›</button></div>`;
   tr.insertAdjacentHTML("afterend",`<tr class="ldet"><td colspan="5" style="text-align:left">${h}</td></tr>`);
   const d=tr.nextElementSibling;
@@ -1668,10 +1670,10 @@ async function pageMixDay(s,e){
   m.hours.forEach(hr=>{const i=Math.round((hr.t-s/1000)/3600);let a=0;for(const c of m.cats){const v=(hr.mw[c.name]||0)/1000;if(!v)continue;g+=`<rect x="${Lm+i*bw+1}" y="${Y(a+v)}" width="${bw-2}" height="${Y(a)-Y(a+v)}" fill="${c.color}"><title>${c.name} ${fmt(v,1)} GW</title></rect>`;a+=v}});
   for(const h of [0,6,12,18])g+=`<text class="axis" x="${Lm+h*bw}" y="${H-5}">${String(h).padStart(2,"0")}:00</text>`;
   const ren=m.hours.map(h=>[h.t+1800,h.ren]),co2=m.hours.map(h=>[h.t+1800,h.co2]);
-  const avg=a=>a.reduce((x,y)=>x+y[1],0)/a.length;
-  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar Ø</div><div class="v">${fmt(avg(ren))} %</div></div><div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(avg(co2))} g/kWh</div></div><div class="kpi"><div class="k">Erneuerbar min/max</div><div class="v">${fmt(Math.min(...ren.map(x=>x[1])))}–${fmt(Math.max(...ren.map(x=>x[1])))} %</div></div></div>
+  const avg=a=>a.reduce((x,y)=>x+y[1],0)/a.length,sh=k=>m.hours.map((h,i)=>[h.t+1800,tot[i]?100*(h.mw[k]||0)/tot[i]:0]);
+  return`<div class="kpis"><div class="kpi"><div class="k">Wind + Solar Ø</div><div class="v">${fmt(avg(ren))} %</div></div><div class="kpi"><div class="k">CO₂ Ø</div><div class="v">${fmt(avg(co2))} g/kWh</div></div><div class="kpi"><div class="k">Wind + Solar min/max</div><div class="v">${fmt(Math.min(...ren.map(x=>x[1])))}–${fmt(Math.max(...ren.map(x=>x[1])))} %</div></div></div>
    <div class="card"><h2>Erzeugung je Stunde (GW)</h2><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg><div class="legend">${m.cats.map(c=>`<span><i class="sw" style="background:${c.color}"></i>${c.name}</span>`).join("")}</div></div>
-   <div class="card">${chart("m2",[{label:"Anteil Wind + Solar %",color:C("green"),data:ren}],{h:150,unit:"%",from:s/1000,to:e/1000})}</div>
+   <div class="card">${chart("m2",[{label:"Anteil Wind %",color:"#3b82c4",data:sh("Wind")},{label:"Anteil Solar %",color:"#e0a21a",data:sh("Solar")}],{h:150,unit:"%",from:s/1000,to:e/1000})}</div>
    <div class="card">${chart("m3",[{label:"CO₂ g/kWh (geschätzt)",color:C("dim"),data:co2}],{h:150,unit:"g",from:s/1000,to:e/1000})}</div>
    <p class="note">Öffentliche Nettostromerzeugung Deutschland, Quelle: ${esc(m.source)}. CO₂ = direkte Emissionen je Energieträger (Näherungswerte nach UBA), ohne Import.</p>`;
 }
