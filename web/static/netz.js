@@ -363,7 +363,7 @@ function ausbauInfo(){const B=D.stor&&D.stor.build;if(!B)return staleNote(D.stor
     const pPrev=pp.find(x=>x[0]==z[0]-1);if(pl&&run&&pPrev)pl[2]=pPrev[2]+(pl[2]-pPrev[2])*frac;
     const left=2031-(yr+frac),need=left>0?Math.max(0,G-z[1])/left:null,full=run?act.slice(0,-1):act,f1=full[full.length-1],f0=full[full.length-2];
     const last=f1&&f0?f1[1]-f0[1]:null,cur=run&&prev?z[1]-prev[1]:null;
-    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):["",K.dim],tempo=need!=null&&last!=null?(last>=need?["Tempo reicht",K.green]:last>=.8*need?["Tempo knapp zu langsam",K.yellow]:["Tempo zu langsam",K.red]):null;
+    const st=pl?(z[1]>=pl[2]?["vor dem Plan",K.green]:["hinter dem Plan",K.red]):["",K.dim],tempo=need!=null&&last!=null?(last>=need?["Tempo reicht",K.green]:last>=.75*need?["knapp zu langsam",K.yellow]:["Tempo zu langsam",K.red]):null;
     return `<div class="ltbuild"><div class="ltbh"><span>${nm[k][0]}</span><b>${f(z[1],1)} GW</b><em style="color:${st[1]}">${st[0]}</em>${tempo?`<em style="color:${tempo[1]}">${tempo[0]}</em>`:""}</div>
       <div class="ltbt"><i style="width:${Math.min(100,100*z[1]/G)}%;background:${nm[k][1]}"></i>${pl?`<s style="left:${Math.min(100,100*pl[2]/G)}%" title="Plan ${z[0]}"></s>`:""}</div>
       <small>Ziel 2030: ${f(G)} GW${pl?` · Plan heute: ${f(pl[2])} GW`:""}${last!=null?` · Zubau ${f1[0]}: ${sgn(last)}${f(Math.abs(last),1)} GW`:""}${cur!=null?` · ${z[0]} bisher: ${sgn(cur)}${f(Math.abs(cur),1)} GW`:""}${need!=null?` · ab jetzt nötig ${f(need,1)} GW/Jahr`:""}</small></div>`});

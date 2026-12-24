@@ -115,7 +115,8 @@ def test_fester_gasverbrauch_steht_in_der_faktenliste():
 @braucht_node
 def test_solar_nicht_rot_wenn_das_tempo_fast_reicht():
     """Kachel „Solar wächst schnell“ und „Schaffen wir das Ziel 2030?“ dürfen sich nicht widersprechen."""
-    r = seite("""D.stor={build:{solar:[[2024,101.7,88],[2025,118.1,108],[2026,134.3,128],[2030,null,215]],won:[[2024,63.5,69],[2025,68.1,76],[2026,72.4,84],[2030,null,115]],woff:[]}};
-        try{T.ausbauInfo()}catch(e){D.stor.build.woff=[[2025,9,9],[2026,10,10],[2030,null,30]]}console.log(JSON.stringify(tx(T.ausbauInfo())))""")
-    solar, wind = r.split("Wind an Land")
-    assert "Tempo knapp zu langsam" in solar and "Tempo zu langsam" in wind
+    code = """D.stor={build:{solar:[[2024,101.7,88],[2025,118.1,108],[2026,134.3,128],[2030,null,215]],won:[[2024,63.5,69],[2025,68.1,76],[2026,72.4,84],[2030,null,115]],
+        woff:[[2025,9.7,12],[2026,11.7,14],[2030,null,30]]}};console.log(JSON.stringify(tx(T.ausbauInfo())))"""
+    for tag in ("2026-12-24", "2027-01-31"):                 # auch wenn der erste Wert des neuen Jahres noch fehlt
+        solar, wind = seite(code, tag + "T12:00:00+01:00").split("Wind an Land")
+        assert "knapp zu langsam" in solar and "Tempo zu langsam" in wind
