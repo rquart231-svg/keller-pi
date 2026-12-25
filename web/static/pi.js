@@ -29,7 +29,7 @@ function dayRows(d,label){if(!d)return"";
   return `<tr><th colspan="4" class="pid">${label}</th></tr>`+Object.keys(NAMES).filter(k=>d[k]).map(k=>{const s=d[k],n=NAMES[k];
     return `<tr><td>${n[0]} ${n[1]}${n[2]?` <small>${n[2]}</small>`:""}</td>
       <td class="${lvl(k,s.avg)}">${f(s.avg,n[3])}</td><td>${f(s.min,n[3])}<small class="pit2">${hm(s.min_ts)}</small></td><td class="${lvl(k,s.max)}">${f(s.max,n[3])}<small class="pit2">${hm(s.max_ts)}</small></td></tr>`}).join("")}
-const SVC={homeassistant:"Home Assistant",mariadb:"Datenbank",victoriametrics:"Langzeitspeicher",collector:"Sammler",web:"Dashboard",caddy:"Webserver",mosquitto:"MQTT",go2rtc:"Kamera"};
+const SVC={homeassistant:"Home Assistant",mariadb:"Datenbank",victoriametrics:"Langzeitspeicher",collector:"Sammler",web:"Dashboard",caddy:"Webserver",mosquitto:"MQTT",go2rtc:"Kamera",stimme:"Stimme"};
 const sname=n=>{const b=n.replace(/^keller-pi[-_]/,"").replace(/[-_]\d+$/,"");return SVC[b]||b}
 
 function warnings(d){const n=d.now,w=[];

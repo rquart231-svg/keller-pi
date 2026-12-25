@@ -1,0 +1,56 @@
+/* Tagesbericht „Volt“ (bericht.js): dunkles Studio, unabhängig vom hellen/dunklen Design. TV-tauglich: kein color-mix(). */
+.br{color:#e9eef4;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:12px;max-width:1500px;margin:0 auto}
+.br *{box-sizing:border-box}
+.br button{font:inherit;cursor:pointer}
+.brtop{display:flex;align-items:center;gap:8px;color:var(--text)}
+.brtop h2{flex:1;margin:0;font-size:20px;text-align:center;text-transform:none;letter-spacing:0;color:var(--text)}
+.brtop h2 small{display:block;font-size:13px;font-weight:600;color:var(--dim)}
+.brnav{all:unset;box-sizing:border-box;min-width:44px;height:44px;border-radius:12px;text-align:center;font-size:24px!important;line-height:40px;color:var(--text);border:1px solid var(--line);background:var(--card)}
+.brnav:disabled{opacity:.3;cursor:default}
+.brnav:focus-visible,.brplay:focus-visible,.brseg button:focus-visible{outline:3px solid #46c6ef;outline-offset:2px}
+.brst{position:relative;border-radius:20px;overflow:hidden;border:1px solid #1f2c3a;background:#0b1219;background:radial-gradient(120% 90% at 20% 0%,#1b3247 0%,#0d1722 55%,#080d13 100%);display:grid;grid-template-columns:1fr;padding:12px 12px 0;gap:0 14px}
+.brscr{background:#0e151d;border:1px solid #2a3b4e;border-radius:14px;padding:12px 12px 8px;box-shadow:0 0 40px rgba(70,198,239,.12);min-width:0}
+.brscr h3{margin:0 0 4px;font-size:18px;font-weight:750;text-transform:none;letter-spacing:0;color:#e9eef4;display:flex;justify-content:space-between;gap:8px}
+.brscr h3 span{font-size:13px;font-weight:650;color:#8b99a9;align-self:center}
+.brscr svg{display:block;width:100%;height:auto;font-family:inherit}
+.brscr .st{opacity:0;transition:opacity .6s ease}.brscr .st.on{opacity:1}
+.brfig{position:relative;display:flex;justify-content:center;align-items:flex-end;min-width:0}
+.brfig svg{overflow:visible;display:block;height:270px;width:auto;max-width:100%}
+.brcap{display:flex;align-items:center;justify-content:center;text-align:center;min-height:92px;padding:10px 6px;font-size:19px;line-height:1.35;font-weight:600;color:#fff}
+.brctl{display:flex;align-items:center;gap:14px}
+.brplay{all:unset;box-sizing:border-box;flex:none;height:56px;min-width:56px;padding:0 22px 0 18px;border-radius:28px;background:#46c6ef;color:#061018;font-weight:750;font-size:17px;display:inline-flex;align-items:center;gap:10px;justify-content:center}
+.brplay svg{width:22px;height:22px;fill:#061018}
+.brseg{flex:1;display:flex;gap:4px;min-width:0}
+.brseg button{all:unset;flex:1;min-width:0;padding:10px 0 4px;color:var(--dim);font-size:12px;line-height:1.2;overflow:hidden}
+.brseg i{display:block;height:6px;border-radius:3px;background:#8b99a955;overflow:hidden;margin-bottom:6px}
+.brseg i b{display:block;height:100%;width:0;background:#46c6ef}
+.brseg button.on{color:var(--text);font-weight:700}
+.brseg span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brnote{font-size:13px;line-height:1.5;color:var(--dim);margin:0}
+.brnote summary{cursor:pointer;color:var(--text);font-weight:650;padding:6px 0}
+@media (max-width:759px){
+  /* Handy: Volt links, daneben seine Sprechblase, damit alles ohne Scrollen passt */
+  .brst{grid-template-columns:128px 1fr;gap:0 10px;padding:10px 10px 0}.brscr{grid-column:1/3;padding:9px 10px 6px}
+  .brfig{grid-column:1;grid-row:2}.brfig svg{height:auto;width:128px;margin-top:14px}
+  .brcap{grid-column:2;grid-row:2;align-self:center;position:relative;min-height:112px;margin:12px 0 10px;padding:10px 12px;font-size:17px;line-height:1.32;background:#16293a;border:1px solid #2a3b4e;border-radius:16px;justify-content:flex-start;text-align:left}
+  .brcap::before{content:"";position:absolute;left:-8px;top:46%;width:14px;height:14px;background:#16293a;border:1px solid #2a3b4e;border-width:0 0 1px 1px;transform:rotate(45deg)}
+  .brtop h2{font-size:18px}.br{gap:9px}
+.brseg span{display:none}.brseg button{padding:18px 0 12px}}
+@media (min-width:760px){
+  .brst{grid-template-columns:minmax(0,34fr) minmax(0,66fr);grid-template-rows:1fr auto;padding:16px 16px 0}
+  .brfig{grid-column:1;grid-row:1/3}.brscr{grid-column:2;grid-row:1}.brcap{grid-column:2;grid-row:2}
+  .brfig svg{height:auto;width:100%;max-height:66vh}
+  .brcap{font-size:clamp(20px,1.7vw,30px);min-height:4.4em}
+  .brtop h2{font-size:24px}
+}
+/* Fernseher und flache Fenster: alles ohne Scrollen sichtbar */
+@media (min-width:760px) and (max-height:1100px){.brscr svg{max-height:calc(100vh - 430px);min-height:240px}}
+/* Kachel auf der Startseite */
+#box-bericht .bk{all:unset;display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;cursor:pointer}
+#box-bericht .bk:focus-visible{outline:3px solid #46c6ef;outline-offset:3px;border-radius:12px}
+#box-bericht .bkf{flex:none;width:104px;height:104px;border-radius:16px;overflow:hidden;background:#0d1722}
+#box-bericht .bkf svg{width:100%;height:100%;display:block}
+#box-bericht .bkt{flex:1;min-width:0}
+#box-bericht .bkt b{display:block;font-size:18px;line-height:1.25;color:var(--text)}
+#box-bericht .bku{display:block;font-size:13px;color:var(--dim);margin-top:3px;line-height:1.4}
+#box-bericht .bkp{display:inline-block;margin-top:8px;padding:9px 16px;border-radius:18px;background:#46c6ef;color:#061018;font-weight:700;font-size:15px}

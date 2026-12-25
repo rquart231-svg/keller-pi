@@ -18,7 +18,7 @@ def cfg(name):
     return yaml.safe_load((ROOT / "config" / name).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("f", files("collector/**/*.py", "web/*.py", "keller/*.py", "ops/*.py", "tools/*.py"), ids=str)
+@pytest.mark.parametrize("f", files("collector/**/*.py", "web/*.py", "keller/*.py", "ops/*.py", "stimme/*.py", "tools/*.py"), ids=str)
 def test_python_syntax(f):
     compile(f.read_text(encoding="utf-8-sig"), str(f), "exec")
 

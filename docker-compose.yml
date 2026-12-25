@@ -152,6 +152,7 @@ services:
     environment:
       DB_HOST: mariadb
       TSDB_URL: http://victoriametrics:8428
+      STIMME_URL: http://stimme:8000
     volumes:
       - ./config:/app/config:ro
       - ./data/web:/app/data          # Ergebnisse Schatten-Optimierer (Jahres-Rückblick)
@@ -167,6 +168,25 @@ services:
     depends_on:
       mariadb: {condition: service_healthy}
       victoriametrics: {condition: service_healthy}
+    logging: *logging
+    restart: unless-stopped
+
+  # Sprachausgabe für den Tagesbericht (web/bericht.py): spricht deutsche Texte, ganz lokal. Fällt sie aus, läuft der
+  # Bericht ohne Ton weiter. Kein Port nach außen, keine Zugangsdaten.
+  stimme:
+    build: ./stimme
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=8)"]
+      interval: 1m
+      timeout: 15s
+      retries: 3
+      start_period: 1m
     logging: *logging
     restart: unless-stopped
 

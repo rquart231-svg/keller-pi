@@ -2,3 +2,4 @@ pytest>=8
 httpx>=0.27
 -r ../web/requirements.txt
 -r ../collector/requirements.txt
+numpy>=2

@@ -9,6 +9,7 @@ Zentrale Steuerung im Keller auf einem Raspberry Pi 4 (Raspberry Pi OS Lite 64-b
 | `collector` | Eigenes Python-Tool: liest Quellen (Deye per Modbus RTU, später Shelly, Temperatur/Feuchte), schreibt in die DB und meldet per MQTT an Home Assistant. Einziger Prozess am RS485-Port. |
 | `mosquitto` | MQTT-Broker zwischen Sammler und Home Assistant |
 | `web` | Eigene responsive Web-App (FastAPI), für Safari auf dem iPhone („Zum Home-Bildschirm“) |
+| `stimme` | Spricht den Tagesbericht („Volt“, `web/bericht.py`) auf Deutsch, lokal mit Piper, ohne Internet und ohne KI-Dienst |
 | `caddy` | Webserver/Reverse-Proxy vor Web-App und Home Assistant |
 
 Zugriff von außen nur per VPN (WireGuard in der Fritzbox), kein offener Port.
