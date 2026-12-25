@@ -331,25 +331,30 @@ def test_szenen_folgen_dem_ton():
     assert r[2] == ["gestern", "vorgestern", "vor 5 Tagen"]                # Ortszeit: in Berlin ist schon der 25.
 
 
+def test_eigener_menuepunkt_statt_startseite():
+    """Nutzerwunsch 25.12.: Volt steht nicht auf der Startseite, sondern hat wie „Energie“ einen eigenen Menüpunkt."""
+    html = (ROOT / "web/static/index.html").read_text(encoding="utf-8")
+    for x in ('id="v-bericht"', "bericht.js?v=", "bericht.css?v=", 'bericht:"Tagesbericht"'):
+        assert x in html, x
+    menue = html[html.index("<nav>"):html.index("</nav>")]
+    assert menue.count('data-v="bericht"') == 1
+    assert html.count("Tagesbericht") == 1 and "box-bericht" not in html   # nur der Seitentitel, keine Kachel
+
+
 @braucht_node
-def test_kachel_holt_neuen_tag_auf_offener_startseite():
-    """Die Startseite bleibt am Fernseher tagelang offen, ohne dass sie neu gezeichnet wird."""
+@pytest.mark.parametrize("vor,abrufe", [("2026-12-24", ["bericht", "bericht"]), (None, ["bericht", "bericht/kurz"])])
+def test_wiederkommen_zeigt_den_neuesten_tag(vor, abrufe):
+    """Wer zuletzt einen älteren Tag aufgeblättert hatte, bekommt beim nächsten Öffnen wieder den neuesten."""
+    b = {**bericht.baue(tage(GUT), stundenmix(), preis(2.3), 57, None), "mp3": None, "dauer": 9, "zurueck": None, "vor": vor}
+    b["zeiten"] = [[i, i + 1] for i in range(sum(len(z["saetze"]) for z in b["szenen"]))]
     js = (ROOT / "web/static/bericht.js").read_text(encoding="utf-8")
-    kopf = """global.window=global;global.innerWidth=1200;let jetzt=1e12;Date.now=()=>jetzt;const takte=[],geholt=[];
-        global.setInterval=(f,ms)=>{takte.push([f,ms]);return 1};global.requestAnimationFrame=()=>0;
-        global.document={hidden:false,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{}};
-        global.view="home";global.api=async u=>{geholt.push(u);return {tag:"2026-12-24"}};\n"""
-    lauf = """\n(async()=>{const o=[geholt.length],alle=async()=>{takte.forEach(([f])=>f());await new Promise(r=>setImmediate(r));o.push(geholt.length)};
-        await alle();jetzt+=6*60e3;await alle();document.hidden=true;jetzt+=6*60e3;await alle();document.hidden=false;view="energie";await alle();
-        console.log(JSON.stringify(o))})()"""
+    kopf = """global.window=global;global.innerWidth=1200;global.setInterval=()=>1;global.requestAnimationFrame=()=>1;global.cancelAnimationFrame=()=>0;
+        const hoert={},geholt=[],el=()=>({dataset:{},style:{},hidden:false,classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){},
+          querySelector:el,querySelectorAll:()=>[]});
+        global.document={hidden:false,querySelector:el,querySelectorAll:()=>[],addEventListener:(n,f)=>{hoert[n]=f}};
+        const antwort=%s;global.api=async u=>{geholt.push(u);return antwort};\n""" % json.dumps(b)
+    lauf = """\n(async()=>{const ruhe=()=>new Promise(r=>setTimeout(r,5));renderBericht();await ruhe();hoert["kp:render"]({detail:{view:"home"}});
+        renderBericht();await ruhe();console.log(JSON.stringify(geholt))})()"""
     p = subprocess.run(["node", "-"], input=kopf + js + lauf, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
-    assert json.loads(p.stdout) == [1, 1, 2, 2, 2]                         # höchstens alle 5 Minuten, nur sichtbar und auf der Startseite
-
-
-def test_eigener_bereich_ist_eingebunden():
-    html = (ROOT / "web/static/index.html").read_text(encoding="utf-8")
-    for x in ('id="v-bericht"', 'id="box-bericht"', "bericht.js?v=", "bericht.css?v=", 'bericht:"Tagesbericht"'):
-        assert x in html, x
-    haus = html[html.index('id="col-main"'):html.index('id="col-right"')]
-    assert "bericht" not in haus                                           # nicht im Hausbild (Nutzerregel 24.12.)
+    assert json.loads(p.stdout) == abrufe

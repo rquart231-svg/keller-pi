@@ -22,8 +22,8 @@ function vorTagen(iso,jetzt){const h=new Intl.DateTimeFormat("en-CA",{timeZone:T
   const n=Math.round((Date.parse(h)-Date.parse(iso))/864e5);return n==1?"gestern":n==2?"vorgestern":n>2?"vor "+n+" Tagen":"heute"}
 
 /* ---------- Figur ---------- */
-function figur(p,kopfNur){
-  return `<svg viewBox="${kopfNur?"88 22 224 224":"0 10 400 500"}" role="img" aria-label="Volt, der Moderator">
+function figur(p){
+  return `<svg viewBox="0 10 400 500" role="img" aria-label="Volt, der Moderator">
   <defs>
     <linearGradient id="${p}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d5e0ea"/><stop offset="1" stop-color="#93a6b8"/></linearGradient>
     <linearGradient id="${p}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d5f86"/><stop offset="1" stop-color="#15344e"/></linearGradient>
@@ -33,7 +33,7 @@ function figur(p,kopfNur){
     <radialGradient id="${p}g"><stop offset="0" stop-color="#46c6ef" stop-opacity=".5"/><stop offset="1" stop-color="#46c6ef" stop-opacity="0"/></radialGradient>
     <radialGradient id="${p}y"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#f6c344" stop-opacity="0"/></radialGradient>
   </defs>
-  ${kopfNur?"":`<g data-r="korper">
+  <g data-r="korper">
     ${arm(p,"L",118)}
     <path d="M200 262 C150 262 116 274 108 304 L92 520 H308 L292 304 C284 274 250 262 200 262Z" fill="url(#${p}b)"/>
     <path d="M200 262 L160 268 L186 350 L200 330 L214 350 L240 268Z" fill="#f3f7fb"/>
@@ -42,7 +42,7 @@ function figur(p,kopfNur){
     <path d="M262 338 l-10 17 h8 l-4 15 13 -20 h-8 l4 -12z" fill="#ffd54a"/>
     <rect x="180" y="232" width="40" height="36" rx="10" fill="#7d90a2"/><path d="M180 244h40M180 254h40" stroke="#5e7183" stroke-width="3"/>
     ${arm(p,"R",282)}
-  </g>`}
+  </g>
   <g data-r="kopf">
     <path d="M200 92 V58" stroke="#93a6b8" stroke-width="6" stroke-linecap="round"/>
     <circle cx="200" cy="48" r="28" fill="url(#${p}y)" data-r="licht" opacity=".35"/><circle cx="200" cy="48" r="11" fill="#ffd54a"/>
@@ -60,8 +60,8 @@ function figur(p,kopfNur){
     </g>
     <path data-r="mund" d="${mundPfad(0,.6,.8)}" fill="#0f5f7c" stroke="#7fe3ff" stroke-width="4.5" stroke-linejoin="round"/>
   </g>
-  ${kopfNur?"":`<path d="M20 432 H380 L400 520 H0Z" fill="url(#${p}d)"/><path d="M20 432 H380" stroke="#46c6ef" stroke-width="3"/>
-    <text x="200" y="482" text-anchor="middle" font-size="25" font-weight="800" letter-spacing="5" fill="#e9eef4">VOLT</text>`}
+  <path d="M20 432 H380 L400 520 H0Z" fill="url(#${p}d)"/><path d="M20 432 H380" stroke="#46c6ef" stroke-width="3"/>
+    <text x="200" y="482" text-anchor="middle" font-size="25" font-weight="800" letter-spacing="5" fill="#e9eef4">VOLT</text>
   </svg>`}
 // Arm aus zwei Gliedern: Schulter und Ellbogen drehen sich einzeln (Pose in takt())
 function arm(p,s,x){const c=`url(#${p}a)`;
@@ -147,7 +147,7 @@ function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
 const G={start:gStart,wind:gWind,sonne:gSonne,mix:gMix,nachbarn:gNachbarn,preis:gPreis,fazit:gFazit};
 
 /* ---------- Ablauf ---------- */
-let B=null,P=[],au=null,uhr=0,uhrAb=0,laeuft=false,akt=-1,satz=-1,raf=0,R={},pose={},blinz=0,mount=null,fehler=null,laedt=null,angefangen=false,KZ=null;
+let B=null,P=[],au=null,uhr=0,uhrAb=0,laeuft=false,akt=-1,satz=-1,raf=0,R={},pose={},blinz=0,mount=null,fehler=null,laedt=null,angefangen=false;
 // Zeiten der Szenen aus den Zeiten der Sätze
 function plan(b){let i=0;return b.szenen.map((z,k)=>{const a=b.zeiten[i],j=i;i+=z.saetze.length;const naechste=b.zeiten[i];return{ab:a[0],bis:naechste?naechste[0]:b.dauer,erster:j}})}
 const satzBei=(b,t)=>{let i=0;while(i+1<b.zeiten.length&&t>=b.zeiten[i+1][0]-.12)i++;return i};
@@ -159,8 +159,7 @@ function ton(){if(!au){au=new Audio();au.preload="auto";
     au.onpause=()=>{if(mitTon()&&!au.ended){laeuft=false;knopf()}};au.onplay=()=>{laeuft=true;knopf()};
     au.onerror=()=>{if(!au.getAttribute("src"))return;au._kaputt=true;if(laeuft){uhrAb=performance.now()}hinweis()}}return au}
 const los=()=>{const p=au.play();if(p)p.catch(x=>{if(x&&x.name=="NotSupportedError"){au._kaputt=true;uhrAb=performance.now();hinweis()}else if(x&&x.name=="NotAllowedError"){laeuft=false;knopf()}})};
-// Neue Quelle: Läuft der Bericht schon (von der Kachel gestartet, inzwischen neu vertont), spielt der neue Ton gleich weiter
-function quelle(u){const a=ton();if(a.getAttribute("src")!=u){const an=laeuft;a._kaputt=false;a.src=u;if(an){laeuft=true;los()}}}
+function quelle(u){const a=ton();if(a.getAttribute("src")!=u){a._kaputt=false;a.src=u}}
 function spiele(an){if(!B)return;angefangen=an||angefangen;
   if(an){if(zeit()>=B.dauer-.2)springe(0);satz=-1;   // Satz neu setzen: vorher stand dort „Tippe auf Abspielen“
     if(mitTon()){laeuft=true;los()}
@@ -232,16 +231,15 @@ function aufbau(){const el=q("#v-bericht");mount=B.tag+B.kennung+B.ton;
   el.querySelectorAll(".brseg button").forEach(b=>b.onclick=()=>{angefangen=true;springe(P[+b.dataset.k].ab+.01);if(!laeuft)spiele(true)});
   hinweis();knopf();takt(performance.now());lauf()}
 
-async function hole(tag,weiter){
-  if(!weiter&&laeuft)spiele(false);laedt=tag||"neu";
+async function hole(tag){
+  if(laeuft)spiele(false);laedt=tag||"neu";
   try{const b=await api("bericht"+(tag?"?tag="+encodeURIComponent(tag):""));B=b;P=plan(b);fehler=null;uhr=0;
     if(b.mp3)quelle(b.mp3);
-    if(!weiter){angefangen=false;if(mitTon())try{au.currentTime=0}catch(x){}}
+    angefangen=false;if(mitTon())try{au.currentTime=0}catch(x){}
     aufbau()}
   catch(x){fehler=x;if(!B)q("#v-bericht").innerHTML=`<div class="card"><h2>Tagesbericht Energiewende</h2><p class="muted">${x.message=="404"?"Der erste Bericht entsteht gerade. Das dauert ein paar Minuten.":"Der Bericht lässt sich gerade nicht laden."}</p></div>`}
   laedt=null}
-// Von der Kachel gestartet: Der Ton läuft schon (B ist leer), der Bericht kommt dazu
-window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .br")){lauf();auffrischen();return}if(!B&&angefangen&&KZ)hole(KZ.tag,true);else hole()};
+window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .br")){lauf();auffrischen();return}hole()};
 
 // Seite bleibt offen (Fernseher, Web-App im Speicher): „gestern“ nachführen und neuen Bericht oder nachgereichten Ton holen
 async function auffrischen(){if(!B||!mount||q("#v-bericht").hidden||document.hidden||laeuft||laedt)return;
@@ -251,22 +249,9 @@ async function auffrischen(){if(!B||!mount||q("#v-bericht").hidden||document.hid
 const veraltet=(b,k,mitten)=>k.tag!=b.tag||(!mitten&&k.mp3!=b.mp3);
 setInterval(auffrischen,3*60e3);
 
-/* ---------- Kachel auf der Startseite ---------- */
-let kT=0;
-function kachel(){const el=q("#box-bericht");if(!el)return;
-  const h=KZ&&KZ.tag?`<h2>Tagesbericht Energiewende</h2><button class="bk"><span class="bkf">${figur("bk",1)}</span><span class="bkt"><b>${KZ.wort?`${e(datum(KZ.tag,{weekday:"long"}))} war ein ${e(KZ.wort)}er Tag`:`Bericht für ${e(datum(KZ.tag,{weekday:"long"}))}`}</b>
-      <span class="bku">${e(datum(KZ.tag,{day:"numeric",month:"long"}))}${KZ.platz?` · Platz ${KZ.platz} von ${KZ.von}`:""}<br>Wind ${n1(KZ.werte.wind)} GW · Sonne ${n1(KZ.werte.sonne)} GW · Kohle und Gas ${n1(KZ.werte.fossil)} GW</span><span class="bkp">▶ Volt erklärt warum</span></span></button>`
-    :`<h2>Tagesbericht Energiewende</h2><p class="muted">${KZ===false?"Der erste Bericht entsteht gerade.":"wird geladen…"}</p>`;
-  if(el.dataset.h===h)return;el.dataset.h=h;el.innerHTML=h;const b=el.querySelector(".bk");
-  // Ton direkt im Antippen starten, sonst verbietet ihn Safari
-  if(b)b.onclick=()=>{if(KZ.mp3){quelle(KZ.mp3);try{au.currentTime=0}catch(x){}const p=au.play();if(p)p.catch(()=>{});angefangen=true;laeuft=true}
-    B=null;mount=null;show("bericht",true)}}
-async function ladeKachel(){if(Date.now()-kT>5*60e3){kT=Date.now();try{KZ=await api("bericht/kurz")}catch(x){if(x.message=="404")KZ=false;else kT=0}}kachel()}
-// Startseite bleibt offen: Der 10-Sekunden-Takt dort löst kein kp:render aus, die Kachel braucht einen eigenen Takt
-const kachelTakt=()=>{if(!document.hidden&&typeof view!="undefined"&&view=="home")ladeKachel()};
-setInterval(kachelTakt,60e3);
-document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="home")ladeKachel();if(v!="bericht"&&laeuft){spiele(false);if(au)au.pause();laeuft=false}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}kachelTakt()});
+// Seite verlassen: anhalten, und beim nächsten Öffnen wieder mit dem neuesten Tag beginnen
+document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="bericht")return;if(laeuft){spiele(false);if(au)au.pause();laeuft=false}if(B&&B.vor){B=null;mount=null}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}});
 window.BERICHT={figur,mundPfad,plan,satzBei,szeneBei,vorTagen,veraltet,G};
-if(typeof view!="undefined"){if(view=="bericht")window.renderBericht();else if(view=="home")ladeKachel()}
+if(typeof view!="undefined"&&view=="bericht")window.renderBericht();
 })();

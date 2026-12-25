@@ -217,6 +217,8 @@ table.t td:first-child,table.t th:first-child{text-align:left}
 /* Navigation */
 nav{position:fixed;left:0;right:0;bottom:0;background:#121a23;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{all:unset;flex:1;max-width:170px;text-align:center;padding:9px 0 8px;font-size:11.5px;color:var(--dim);cursor:pointer}
+@media(max-width:430px){nav button{font-size:10.5px}}   /* sieben Punkte am Handy */
+@media(max-width:350px){nav button{font-size:9.5px}}
 nav button .i{display:block;font-size:21px;line-height:1.1;margin-bottom:2px;filter:grayscale(1);opacity:.7}
 nav button.act{color:var(--text);font-weight:650}
 nav button.act .i{filter:none;opacity:1}
@@ -236,7 +238,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 .greenhr{display:inline-block;margin:0 0 8px;padding:3px 10px;border-radius:11px;background:#4cd38a22;color:var(--green);font-weight:650;font-size:13px}
 </style>
 <link rel="stylesheet" href="netz.css?v=20">
-<link rel="stylesheet" href="bericht.css?v=1">
+<link rel="stylesheet" href="bericht.css?v=2">
 </head>
 <body>
 <main>
@@ -257,6 +259,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
   <button data-v="home" class="act"><span class="i">🏡</span>Zuhause</button>
   <button data-v="stats"><span class="i">📈</span>Auswertung</button>
   <button data-v="netz"><span class="i">⚡</span>Energie</button>
+  <button data-v="bericht"><span class="i">🤖</span>Volt</button>
   <button data-v="details"><span class="i">📋</span>Details</button>
   <button data-v="switch"><span class="i">💡</span>Schalten</button>
   <button data-v="pi"><span class="i">⚙️</span>Pi</button>
@@ -270,7 +273,7 @@ nav button:focus-visible{outline:2px solid var(--load);outline-offset:-4px;borde
 <script src="keller.js?v=4" defer></script>
 <script src="netz-geo.js?v=1" defer></script>
 <script src="netz.js?v=38" defer></script>
-<script src="bericht.js?v=1" defer></script>
+<script src="bericht.js?v=2" defer></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -1270,13 +1273,13 @@ function renderHome(){
   <div id="home-notes" style="order:1"><div id="home-warn">${warnBlock(s.warnings)}${statesRow(s.states)}</div><div id="box-hint" data-ext hidden></div><div id="home-fx">${fxRecord(t)}</div></div>
   <div id="box-reserve" data-ext style="order:1"></div>
   <div id="box-cam" class="card" data-ext style="order:2">${ph0("📷 Carport")}</div><div id="wxbox" style="order:3">${wxCard()||ph("Wetter")}</div><div id="flowbox" style="order:4">${flowCard(f)}</div><div id="wrbox" style="order:4">${wrCard(f)}</div><div id="wastebox" style="order:5">${wasteCard()||ph("Müllabfuhr",WASTE?"Keine Termine.":null)}</div></div>
-  <div class="col" id="col-b"><div id="box-bericht" class="card" data-ext style="order:5">${ph0("Tagesbericht Energiewende")}</div><div id="box-keller" class="card" data-ext style="order:6">${ph0("🌀 Keller")}</div><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div><div id="recbox" style="order:8">${recCard(t)}</div>
+  <div class="col" id="col-b"><div id="box-keller" class="card" data-ext style="order:6">${ph0("🌀 Keller")}</div><div id="box-heat" class="card wrcard" data-ext style="order:6">${ph0("Heizung")}</div><div id="box-plan" class="card" data-ext style="order:7">${ph0("Heute-Plan · dynamischer Tarif")}</div><div id="recbox" style="order:8">${recCard(t)}</div>
   <div class="duo" id="duo" style="order:10"><div id="moneybox">${moneyCard(s)}</div><div id="mixbox">${mixCard()}</div></div></div></div></div>`);
   bindGo($("#v-home"));$("#v-home").querySelectorAll("[data-view]").forEach(el=>el.onclick=e=>{e.stopPropagation();show(el.dataset.view)});bindScene();holdHeights();
 }
 // Ruhiges Laden: jede Kachel rechts und unter dem Bild bekommt in den ersten Sekunden nach dem Öffnen die Höhe,
 // die sie beim letzten Mal hatte. Was nachgeladen wird, füllt nur den reservierten Platz, statt alles darunter zu verschieben.
-const HOLD_IDS=["home-notes","box-reserve","box-cam","wxbox","flowbox","wrbox","wastebox","box-bericht","box-heat","box-plan","recbox","duo","pricebox","yearbox"];
+const HOLD_IDS=["home-notes","box-reserve","box-cam","wxbox","flowbox","wrbox","wastebox","box-heat","box-plan","recbox","duo","pricebox","yearbox"];
 const HOLD_KEY="kp_heights_v1",T_OPEN=Date.now(),HOLD_MS=30000;
 let HOLD={};try{HOLD=JSON.parse(localStorage.getItem(HOLD_KEY)||"{}")}catch(e){}
 let holdSaved=0;
@@ -1784,7 +1787,7 @@ async function renderSwitch(){
 /* ---------- Steuerung ---------- */
 const TITLES={home:"Zuhause",stats:"Auswertung",page:"",details:"Details",switch:"Schalten",pi:"Pi im Keller",netz:"Energie",bericht:"Tagesbericht"};
 function show(v,push=true){view=v;for(const k in TITLES)$("#v-"+k).hidden=k!=v;if(TITLES[v])$("#title").textContent=TITLES[v];
-  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("act",b.dataset.v==v||(v=="page"&&b.dataset.v=="stats")||(v=="bericht"&&b.dataset.v=="home")));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("act",b.dataset.v==v||(v=="page"&&b.dataset.v=="stats")));
   const h=v=="page"?"#p/"+PG.id:v=="home"?"#":"#"+v;if(push&&location.hash!=h)history.pushState(null,"",h);
   render();window.scrollTo(0,0)}
 window.onpopstate=()=>{const h=location.hash.slice(1);if(h.startsWith("p/")&&PAGES[h.slice(2)]){PG.id=h.slice(2);PG.anchor=PG.anchor||new Date();show("page",false)}else show(TITLES[h]!=null&&h?h:"home",false)};

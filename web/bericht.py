@@ -545,7 +545,7 @@ def bericht(tag: str | None = None):
 
 @router.get("/kurz")
 def kurz():
-    """Für die Kachel: nur Tag, Urteil und Kennzahlen."""
+    """Kurzfassung ohne Text: Tag, Urteil und Kennzahlen (die offene Seite erkennt daran einen neuen Bericht)."""
     b = bericht()
     return {k: b[k] for k in ("tag", "wort", "stufe", "platz", "von", "werte", "mp3", "dauer")}
 
