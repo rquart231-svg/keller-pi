@@ -331,6 +331,22 @@ def test_szenen_folgen_dem_ton():
     assert r[2] == ["gestern", "vorgestern", "vor 5 Tagen"]                # Ortszeit: in Berlin ist schon der 25.
 
 
+@braucht_node
+def test_kachel_holt_neuen_tag_auf_offener_startseite():
+    """Die Startseite bleibt am Fernseher tagelang offen, ohne dass sie neu gezeichnet wird."""
+    js = (ROOT / "web/static/bericht.js").read_text(encoding="utf-8")
+    kopf = """global.window=global;global.innerWidth=1200;let jetzt=1e12;Date.now=()=>jetzt;const takte=[],geholt=[];
+        global.setInterval=(f,ms)=>{takte.push([f,ms]);return 1};global.requestAnimationFrame=()=>0;
+        global.document={hidden:false,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{}};
+        global.view="home";global.api=async u=>{geholt.push(u);return {tag:"2026-12-24"}};\n"""
+    lauf = """\n(async()=>{const o=[geholt.length],alle=async()=>{takte.forEach(([f])=>f());await new Promise(r=>setImmediate(r));o.push(geholt.length)};
+        await alle();jetzt+=6*60e3;await alle();document.hidden=true;jetzt+=6*60e3;await alle();document.hidden=false;view="energie";await alle();
+        console.log(JSON.stringify(o))})()"""
+    p = subprocess.run(["node", "-"], input=kopf + js + lauf, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout) == [1, 1, 2, 2, 2]                         # höchstens alle 5 Minuten, nur sichtbar und auf der Startseite
+
+
 def test_eigener_bereich_ist_eingebunden():
     html = (ROOT / "web/static/index.html").read_text(encoding="utf-8")
     for x in ('id="v-bericht"', 'id="box-bericht"', "bericht.js?v=", "bericht.css?v=", 'bericht:"Tagesbericht"'):

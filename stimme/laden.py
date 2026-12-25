@@ -29,6 +29,8 @@ def laden():
             ziel = os.path.join(ordner, os.path.basename(m.name))
             with open(ziel + ".tmp", "wb") as f:
                 f.write(t.extractfile(m).read())
+                f.flush()
+                os.fsync(f.fileno())  # sonst bliebe nach einem Stromausfall womöglich eine leere Datei unter dem fertigen Namen
             os.replace(ziel + ".tmp", ziel)
 
 

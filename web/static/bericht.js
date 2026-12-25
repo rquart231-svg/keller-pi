@@ -82,7 +82,8 @@ const pol=(cx,cy,r,a)=>[(cx+r*Math.cos(a)).toFixed(1),(cy-r*Math.sin(a)).toFixed
 function gStart(z){const u=z.daten.urteil;if(!u)return svg(360,tx(320,180,"Noch kein Vergleich mit dem Jahr möglich",{a:"middle",s:22,c:K.t}),"Kein Urteil");
   const cx=320,cy=262,R=200,r=138;let s="";
   for(let i=0;i<5;i++){const a=Math.PI*(1-i/5)-.012,b=Math.PI*(1-(i+1)/5)+.012,[x1,y1]=pol(cx,cy,R,a),[x2,y2]=pol(cx,cy,R,b),[x3,y3]=pol(cx,cy,r,b),[x4,y4]=pol(cx,cy,r,a);
-    s+=`<path d="M${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 0 0 ${x4} ${y4}Z" fill="${STUFE[i]}" opacity="${i==u.stufe?1:.28}"/>`}
+    const p=o=>`<path d="M${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 0 0 ${x4} ${y4}Z" fill="${STUFE[i]}" opacity="${o}"/>`;
+    s+=p(.28)+(i==u.stufe?st(2,p(1)):"")}                 // leuchtet erst, wenn Volt das Urteil sagt
   const ant=1-(u.platz-.5)/u.von,g=180*ant;
   s+=st(2,`<g transform="rotate(${(g).toFixed(1)} ${cx} ${cy})"><path d="M${cx-172} ${cy} L${cx} ${cy-8} V${cy+8}Z" fill="${K.t}"/></g><circle cx="${cx}" cy="${cy}" r="15" fill="${K.t}"/>`);
   s+=tx(cx-R,cy+30,"schlecht",{s:18})+tx(cx+R,cy+30,"gut",{s:18,a:"end"});
@@ -261,8 +262,11 @@ function kachel(){const el=q("#box-bericht");if(!el)return;
   if(b)b.onclick=()=>{if(KZ.mp3){quelle(KZ.mp3);try{au.currentTime=0}catch(x){}const p=au.play();if(p)p.catch(()=>{});angefangen=true;laeuft=true}
     B=null;mount=null;show("bericht",true)}}
 async function ladeKachel(){if(Date.now()-kT>5*60e3){kT=Date.now();try{KZ=await api("bericht/kurz")}catch(x){if(x.message=="404")KZ=false;else kT=0}}kachel()}
+// Startseite bleibt offen: Der 10-Sekunden-Takt dort löst kein kp:render aus, die Kachel braucht einen eigenen Takt
+const kachelTakt=()=>{if(!document.hidden&&typeof view!="undefined"&&view=="home")ladeKachel()};
+setInterval(kachelTakt,60e3);
 document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="home")ladeKachel();if(v!="bericht"&&laeuft){spiele(false);if(au)au.pause();laeuft=false}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}kachelTakt()});
 window.BERICHT={figur,mundPfad,plan,satzBei,szeneBei,vorTagen,veraltet,G};
 if(typeof view!="undefined"){if(view=="bericht")window.renderBericht();else if(view=="home")ladeKachel()}
 })();
