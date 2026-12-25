@@ -175,6 +175,8 @@ def rd_je_tag(zeilen):
             d = n
     if falsch > .05 * len(zeilen):
         raise ValueError(f"Redispatch: {falsch} von {len(zeilen)} Zeilen unlesbar")
+    if falsch:
+        print(f"redispatch: {falsch} von {len(zeilen)} Zeilen unlesbar, weggelassen", flush=True)
     return je
 
 

@@ -134,11 +134,11 @@ function gPreis(z){const d=z.daten,R=d.stunden,n=R.length,v=R.map(r=>r[1]),hi=Ma
   if(d.mittel!=null)s+=st(0,`<path d="M${x0} ${Y(d.mittel).toFixed(1)}H624" stroke="${K.t}" stroke-width="1.5" stroke-dasharray="6 6"/>`+`<path d="M${(622-112*FS-46).toFixed(0)} 54h36" stroke="${K.t}" stroke-width="2" stroke-dasharray="6 6"/>`+tx(622,60,`üblich ${f(d.mittel,1)} ct`,{s:17,c:K.t,a:"end"}));
   s+=tx(20,60,`${f(d.wert,1)}<tspan font-size="26" font-weight="650" dx="10">ct/kWh</tspan>`,{s:58,w:800,c:K.t})+tx(22,88,"Börsenpreis im Schnitt, ohne Steuern und Netzentgelt",{s:16});return svg(364,s,"Börsenpreis je Stunde")}
 // Gedankenspiel: Wind einfach, doppelt, viermal so viel, dazu Sonne, Biomasse und Wasser; Linie = Verbrauch
-function gMehrwind(z){const d=z.daten,mx=Math.max(d.last,...d.balken.map(b=>b[1]))*1.05,x0=20,X=v=>x0+600*v/mx,N={1:"So war es",2:"Doppelt so viele Windräder",4:"Viermal so viele Windräder"};
+function gMehrwind(z){const d=z.daten,mx=Math.max(d.last,...d.balken.map(b=>b[1]))*1.05,x0=20,X=v=>x0+600*v/mx,N={1:"So war es",2:"Doppelt so viele Windräder",4:"Viermal so viele",10:"Zehnmal so viele"};
   let s=tx(20,30,"Wind, Sonne, Biomasse und Wasser im Schnitt",{s:17,c:K.t,w:650});
-  d.balken.forEach(([k,v],i)=>{const y=74+i*92,g=v>=d.last;s+=st(i?1:0,tx(x0,y,N[k]||k+"-mal so viele Windräder",{s:18,c:K.t})+
-    `<rect x="${x0}" y="${y+10}" width="${(X(v)-x0).toFixed(1)}" height="40" rx="6" fill="${K.acc}"${i?` opacity="${i==1?.75:.55}"`:""}/>`+
-    (X(v)-x0>130?tx(X(v)-12,y+38,n1(v)+" GW",{s:22,w:800,c:"#061018",a:"end"}):tx(X(v)+12,y+38,n1(v)+" GW",{s:22,w:800,c:K.t})))});
+  d.balken.forEach(([k,v],i)=>{const y=66+i*68;s+=st(i?1:0,tx(x0,y,N[k]||k+"-mal so viele Windräder",{s:18,c:K.t})+
+    `<rect x="${x0}" y="${y+8}" width="${(X(v)-x0).toFixed(1)}" height="34" rx="6" fill="${K.acc}"${i?` opacity="${[1,.88,.76,.66][i]||.66}"`:""}/>`+
+    (X(v)-x0>130?tx(X(v)-12,y+33,n1(v)+" GW",{s:22,w:800,c:"#061018",a:"end"}):tx(X(v)+12,y+33,n1(v)+" GW",{s:22,w:800,c:K.t})))});
   const x=X(d.last).toFixed(1);s+=`<path d="M${x} 50V330" stroke="${K.t}" stroke-width="3" stroke-dasharray="8 6"/>`+tx(X(d.last)-8,352,`Verbrauch ${n1(d.last)} GW`,{s:17,w:750,c:K.t,a:"end"});
   return svg(364,s,"Hätten mehr Windräder gereicht?")}
 function gNetz(z){const d=z.daten;return svg(364,`<g transform="translate(40 22)" fill="none" stroke="${K.bad}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M62 0L120 100H4Z"/><path d="M62 36V66M62 83V84"/></g>`+
@@ -148,8 +148,20 @@ function gFrequenz(z){const d=z.daten,R=d.stunden,v=R.map(r=>r[1]),a=Math.max(.1
   for(const g of [50.1,50,49.9])s+=`<path d="M${x0} ${Y(g).toFixed(1)}H624" stroke="${g==50?K.d:K.l}" stroke-width="${g==50?2:1.5}"/>`+tx(x0-8,Y(g)+5,f(g,1),{s:15,a:"end"});
   s+=`<path d="M${R.map(r=>X(r[0]).toFixed(1)+" "+Y(r[1]).toFixed(1)).join(" L")}" fill="none" stroke="${K.acc}" stroke-width="2.5" stroke-linejoin="round"/>`;
   for(let u=0;u<24;u+=6){const r=R.find(r=>std(r[0])==u);if(r)s+=tx(X(r[0]),y0+h+24,u+" Uhr",{s:15,a:u?"middle":"start"})}
-  const px=X(d.t),py=Y(d.wert),re=px>470;s+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="9" fill="${K.bad}" stroke="#0e151d" stroke-width="3"/>`+tx(px+(re?-16:16),py+6,std(d.t)+" Uhr",{s:18,w:750,c:K.t,r:1,a:re?"end":"start"});
+  const px=X(d.t),py=Y(d.wert),re=px>470;s+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="9" fill="${d.gut?K.good:K.bad}" stroke="#0e151d" stroke-width="3"/>`+tx(px+(re?-16:16),py+6,std(d.t)+" Uhr",{s:18,w:750,c:K.t,r:1,a:re?"end":"start"});
   return svg(364,s,"Netzfrequenz im Tagesverlauf")}
+// Balken im Vergleich: [Name, Wert, Farbe a = blau, b = orange, d = grau]; ab vier Balken steht der Name links daneben
+function gVergleich(z){const d=z.daten,F={a:K.acc,b:"#e8743b",d:"#76849a"},n=d.balken.length,mx=Math.max(...d.balken.map(b=>Math.abs(b[1])),.1);let s=tx(20,34,e(d.kopf),{s:19,c:K.t,w:650});
+  const eng=n>3,h=eng?Math.min(30,300/n-7):n>2?46:58,dy=eng?300/n:n>2?104:126,x0=eng?170:20,wm=eng?380:600;
+  d.balken.forEach(([k,v,c],i)=>{const y=(eng?54:n>2?88:114)+i*dy,w=Math.max(4,wm*Math.max(0,v)/mx),t=f(v,Math.abs(v)<100&&v%1?1:0)+" "+d.einheit,g=eng?18:n>2?26:30,innen=!eng&&w>120+t.length*13;
+    s+=(eng?tx(x0-10,y+h/2+6,e(k),{s:17,c:K.t,a:"end"}):tx(20,y-14,e(k),{s:19,c:K.t}))+`<rect x="${x0}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${eng?5:8}" fill="${F[c]}"/>`+
+      tx(innen?x0+w-16:x0+w+12,y+h/2+g*.36,t,{s:g,w:800,c:innen?"#061018":K.t,a:innen?"end":"start"})});
+  return svg(364,s,d.kopf)}
+// Wind und Sonne an den letzten drei Wochen, die Serie ist hell
+function gTage(z){const d=z.daten,n=d.werte.length,mx=Math.max(...d.werte.map(w=>w[1]),d.mittel)*1.08,bw=600/n,Y=v=>320-250*v/mx;let s=tx(20,34,"Wind und Sonne je Tag, Gigawatt im Schnitt",{s:19,c:K.t,w:650});
+  d.werte.forEach(([t,v],i)=>{const y=Y(v);s+=`<rect x="${(20+i*bw+2).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${Math.max(2,320-y).toFixed(1)}" rx="4" fill="${i>=n-d.n?K.acc:"#3a4b5e"}"/>`;
+    if((n-1-i)%5==0)s+=tx(20+(i+.5)*bw,346,datum(t,{day:"numeric",month:"numeric"}),{s:15,a:i==n-1?"end":"middle"})});
+  s+=`<path d="M20 ${Y(d.mittel).toFixed(1)}H620" stroke="${K.t}" stroke-width="2" stroke-dasharray="7 6"/>`+tx(24,Y(d.mittel)-8,`üblich ${n1(d.mittel)} GW`,{s:16,c:K.t,r:1});return svg(364,s,"Wind und Sonne an den letzten Tagen")}
 const wieGut=p=>p==null?["–",K.d]:p>=60?["gut",K.good]:p<=40?["schlecht",K.bad]:["mittel",K.mid];
 function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
   [["ws","Wind und Sonne"],["fossil","Kohle und Gas"],["preis","Preis"]].forEach(([k,t],i)=>{const [w,c]=wieGut(N[k]),x=20+i*205;
@@ -161,7 +173,7 @@ function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
     const kx=30+62*FS;s+=tx(20,344,"schlecht",{s:15});KAL.forEach((c,i)=>s+=`<rect x="${(kx+i*24).toFixed(0)}" y="332" width="20" height="14" rx="3" fill="${c}"/>`);s+=tx(kx+126,344,"gut",{s:15})+`<rect x="${(kx+178).toFixed(0)}" y="331" width="14" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.5"/>`+tx(kx+200,344,"dieser Tag",{s:15});}
   else s+=tx(320,200,`${f(d.ws_pct)} % aus Wind und Sonne`,{a:"middle",s:30,w:800,c:K.t});
   return svg(358,s,"Fazit und Jahresübersicht")}
-const G={start:gStart,wind:gWind,sonne:gSonne,mix:gMix,nachbarn:gNachbarn,preis:gPreis,mehrwind:gMehrwind,netz:gNetz,frequenz:gFrequenz,fazit:gFazit};
+const G={start:gStart,wind:gWind,sonne:gSonne,mix:gMix,nachbarn:gNachbarn,preis:gPreis,mehrwind:gMehrwind,netz:gNetz,frequenz:gFrequenz,vergleich:gVergleich,tage:gTage,fazit:gFazit};
 
 /* ---------- Ablauf ---------- */
 let B=null,P=[],au=null,uhr=0,uhrAb=0,laeuft=false,akt=-1,satz=-1,raf=0,R={},pose={},blinz=0,mount=null,fehler=null,laedt=null,angefangen=false;
@@ -239,10 +251,10 @@ function aufbau(){const el=q("#v-bericht");mount=B.tag+B.kennung+B.ton;
    <div class="brst"><div class="brscr"></div><div class="brcap"></div><div class="brfig">${figur("br")}</div></div>
    <div class="brctl"><button class="brplay"></button><div class="brseg">${B.szenen.map((z,i)=>`<button data-k="${i}" aria-label="${e(z.titel)}"><i><b></b></i><span>${e(z.titel)}</span></button>`).join("")}</div></div>
    <div class="brnote"><span class="brton"></span>${B.fehlt.length?`Für diesen Tag fehlen: ${e(B.fehlt.join(", "))}. `:""}<details><summary>So entsteht der Bericht</summary>
-    Volt nennt nur, was an dem Tag auffiel, höchstens vier Dinge. Alles andere war unauffällig oder die Daten fehlen.<br>
+    Volt nennt höchstens vier Dinge, die an dem Tag am meisten auffielen, möglichst von beiden Seiten und nicht jeden Tag dieselben. Das Übrige war weniger auffällig, oder die Daten fehlen.<br>
     Drei Fragen zählen gleich viel: Wie viel Strom kam aus Wind und Sonne? Wie viel Kohle und Gas war nötig? Was kostete der Strom an der Börse? Für jede Frage zählt, wie viele der letzten ${f(B.vergleichstage)} Tage schlechter waren.
     Alle Tage werden danach sortiert und in fünf gleich große Gruppen geteilt, von „sehr gut“ bis „sehr schlecht“. Fehlt der Preis, zählen nur die beiden anderen Fragen. Das Urteil vergleicht also mit dem letzten Jahr, nicht mit einem Ziel. Alles andere zählt nicht mit.<br>
-    Mehr Windräder heißt hier: gleiches Wetter, entsprechend mehr Strom. Geldbeträge sind mit dem Börsenpreis gerechnet, nicht mit dem Preis für Haushalte.<br>
+    Mehr Windräder heißt hier: gleiches Wetter, entsprechend mehr Strom. Der Speicher- und der Kernkraft-Vergleich rechnen mit vollen Speichern und voller Leistung. Import heißt nicht automatisch Mangel, oft ist Strom von nebenan nur billiger. Geldbeträge sind mit dem Börsenpreis gerechnet, nicht mit dem Preis für Haushalte.<br>
     Solarstrom, der direkt in den Häusern verbraucht wird, fehlt in den Zahlen. Quellen: SMARD (Bundesnetzagentur), Energy-Charts (Fraunhofer ISE), netztransparenz.de (Netzeingriffe), eigene Messung (Frequenz). Text aus festen Regeln, Stimme „Thorsten“ (Piper) auf dem Pi.</details></div></div>`;
   R={};el.querySelectorAll(".brfig [data-r]").forEach(x=>R[x.dataset.r]=x);pose={};akt=satz=-1;
   el.querySelector(".brplay").onclick=()=>spiele(!laeuft);

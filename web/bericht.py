@@ -48,6 +48,7 @@ SMARD_PREIS = 4169
 PREIS_GRENZEN = (-50, 100)  # ct/kWh im Tagesmittel, sonst Quelle oder Einheit falsch
 KEEP = 14               # so viele Berichte bleiben zum Zurückblättern
 VERSION = 2             # erhöhen, wenn sich Text oder Aufbau ändern: der jüngste Bericht wird neu gebaut
+UNFERTIG = "vollständige Meldung der Netzeingriffe"
 NACH_BESSERN = 3 * 3600  # geänderte Zahlen frühestens nach dieser Zeit neu sprechen lassen
 
 TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -213,7 +214,7 @@ def nachbarn(d):
 
 
 def _geld(d):
-    """Euro, je Viertelstunde mit dem Börsenpreis gerechnet: Wert des Imports (abzüglich Export) und was beim Export unter null draufgezahlt wurde.
+    """Import je Stunde (GW) und Euro, je Viertelstunde mit dem Börsenpreis gerechnet: Wert des Imports (abzüglich Export) und was beim Export unter null draufgezahlt wurde.
     Leer, wenn eine Viertelstunde fehlt."""
     slots = energy.prices(d.isoformat())["slots"]
     _, s, _ = energy.local_day(d.isoformat())
@@ -222,7 +223,26 @@ def _geld(d):
     if not slots or any(x["spot"] is None or int(x["t"]) not in mw for x in slots):
         return {}
     euro = [(mw[int(x["t"])], mw[int(x["t"])] * 250 * x["spot"] / 100) for x in slots]          # MW -> kWh je Viertelstunde, ct -> €
-    return {"importwert": sum(e for _, e in euro), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
+    je = {}
+    for x in slots:
+        je.setdefault(x["t"] - x["t"] % 3600, []).append(mw[int(x["t"])] / 1000)
+    return {"stunden": {t: sum(v) / len(v) for t, v in je.items()}, "importwert": sum(e for _, e in euro), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
+
+
+def wind_nebenan(d):
+    """Windstrom des Tages je Nachbarland in Prozent des eigenen Jahresmittels, [(Name, Prozent)]. Länder ohne nennenswerten Wind
+    (unter 0,2 GW im Schnitt) oder ohne Vergleichstage fehlen. None, wenn für den Tag weniger als vier Länder da sind."""
+    je = {}
+    for (cc, t), cats in energy.eu_days(d - timedelta(days=365), d).items():
+        if cc in grid.NEIGH and sum(cats.values()) > 0:
+            je.setdefault(cc, {})[t] = cats.get("Wind", 0)
+    out = []
+    for cc, w in je.items():
+        heute = w.pop(d.isoformat(), None)
+        m = sum(w.values()) / len(w) if len(w) >= MIN_TAGE else 0
+        if heute is not None and m >= 200 * 24:
+            out.append((energy.EU_NAMES[cc], 100 * heute / m))
+    return sorted(out, key=lambda z: z[1]) if len(out) >= 4 else None
 
 
 # --------------------------------------------------------------------------- Vergleich und Urteil
@@ -273,7 +293,7 @@ def _wahl(tag, *s):
     return s[int(hashlib.sha256(tag.encode()).hexdigest(), 16) % len(s)]
 
 
-def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None, hz=None):
+def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None, hz=None, euwind=None, zuletzt=()):
     """Alle Szenen mit Text und Zahlen. Reine Rechnung ohne Abrufe, damit sie sich testen lässt."""
     x, vorher, d = tage[-1], tage[:-1], tage[-1]["d"]
     tag, u = d.isoformat(), urteil(tage)
@@ -293,25 +313,31 @@ def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None,
                    "daten": {"urteil": u and {k: u[k] for k in ("punkte", "platz", "von", "stufe", "wort")}}})
 
     # Was auffiel
-    for h in highlights.waehle(highlights.alle(tage, stunden_mix, preis, last, nachbar, netz, hz), None if not laune else laune > 0):
+    hl = highlights.waehle(highlights.alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind), None if not laune else laune > 0, zuletzt)
+    for h in hl:
         szenen.append({"art": h["art"], "titel": h["titel"], "laune": h["richtung"], "saetze": h["saetze"], "daten": h["daten"]})
 
     # Schluss
     w = [y["ws_pct"] for y in vorher]
     m = sum(w) / len(w) if len(w) >= MIN_TAGE else None
+    mehr, weniger = sum(y > x["ws_pct"] for y in w), sum(y < x["ws_pct"] for y in w)
+    selten = None
+    if m and 3 <= min(mehr, weniger) <= 40:                  # wie oft es das im Jahr gibt, damit ein Tag nicht für alles steht
+        selten = f"{'Weniger' if weniger < mehr else 'Mehr'} war es nur an {min(mehr, weniger)} von {len(w)} Tagen."
     szenen.append({"art": "fazit", "titel": "Unterm Strich", "laune": laune, "saetze": [
         f"Unterm Strich kamen {highlights.zahl(x['ws_pct'])} Prozent des Stroms aus Wind und Sonne" + (f", üblich sind {highlights.zahl(m)}." if m else "."),
+        *([selten] if selten else []),
         _wahl(tag, "Bis morgen!", "Das war's. Bis morgen!")],
         "daten": {"noten": u and u["noten"], "jahr": u and u["jahr"], "wort": u and u["wort"], "ws_pct": round(x["ws_pct"]), "ws_mittel": m and round(m)}})
 
     fehlt = [n for n, da in (("Strommix je Stunde", stunden_mix), ("Verbrauch", last), ("Börsenpreis", preis), ("Nachbarländer", nachbar),
-                             ("Netzeingriffe", netz), ("Netzfrequenz", hz)) if not da]
+                             ("Netzeingriffe", netz), ("Netzfrequenz", hz), ("Wind der Nachbarländer", euwind)) if not da]
     if netz and netz.get("vorlaeufig") and not any(z["art"] == "netz" for z in szenen):
-        fehlt.append("vollständige Meldung der Netzeingriffe")          # kommt später, der Bericht wird dann ergänzt
+        fehlt.append(UNFERTIG)          # kommt später, der Bericht wird dann ergänzt
     if u and preis and "preis" not in u["noten"]:
         fehlt.append("Preisvergleich mit dem Jahr")
     return {"tag": tag, "version": VERSION, "wort": u and u["wort"], "stufe": u and u["stufe"], "platz": u and u["platz"],
-            "von": u and u["von"], "szenen": szenen, "fehlt": fehlt, "vergleichstage": len(vorher),
+            "von": u and u["von"], "szenen": szenen, "themen": [h["thema"] for h in hl], "fehlt": fehlt, "vergleichstage": len(vorher),
             "werte": {k: x[k] and round(x[k], 1) for k in ("wind", "sonne", "fossil")} | {"preis": preis and round(preis["mittel"], 1)}}
 
 
@@ -328,10 +354,11 @@ def rechne(tag=None):
         except Exception as e:
             print("bericht:", fn.__name__, e, flush=True)
             return None
-    preis, last, nachbar, netz, hz = (hole(fn) for fn in (preis_tag, last_tag, nachbarn, netz_tag, frequenz_tag))
+    preis, last, nachbar, netz, hz, euwind = (hole(fn) for fn in (preis_tag, last_tag, nachbarn, netz_tag, frequenz_tag, wind_nebenan))
     std = hole(lambda t: energy.mix(t.isoformat())["hours"]) or []
     tage[-1]["preis"] = preis and preis["mittel"]           # Berichtstag immer aus denselben Viertelstunden wie die Grafik
-    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar, netz, hz)
+    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar, netz, hz, euwind,
+                [(lade((d - timedelta(days=i)).isoformat()) or {}).get("themen", []) for i in (1, 2)])
 
 
 # --------------------------------------------------------------------------- Ton und Ablage
@@ -411,8 +438,12 @@ def _bauen(b):
     """Neu ablegen und sprechen lassen, wenn es den Tag noch nicht gibt, die Zahlen nachgebessert wurden oder der Ton noch fehlt."""
     alt = lade(b["tag"])
     k = kennung(b)
-    if alt and alt["version"] == VERSION and alt["ton"]:
-        if alt["kennung"] == k or time.time() - alt["t"] < NACH_BESSERN:
+    if alt and alt["version"] == VERSION:
+        if [x for x in b["fehlt"] if x not in alt["fehlt"] and x != UNFERTIG]:
+            b, k = alt, alt["kennung"]                           # eine Quelle fällt gerade aus: der vollständigere Bericht bleibt
+        if alt["kennung"] == k and any(alt[x] != b[x] for x in ("fehlt", "szenen")):
+            _schreibe(_datei(b["tag"], "json"), {**alt, **json.loads(json.dumps(b))})     # gleicher Text: Ton behalten, Zahlen und Hinweise erneuern
+        if alt["ton"] and (alt["kennung"] == k or time.time() - alt["t"] < NACH_BESSERN):
             return
     if not alt or (alt["kennung"] != k and not alt["ton"]):     # sofort stumm zeigen; ein vertonter Bericht bleibt, bis der neue Ton da ist
         _ablegen(b, k, None, stumm(saetze(b)))
