@@ -130,7 +130,7 @@ function gPreis(z){const d=z.daten,R=d.stunden,n=R.length,v=R.map(r=>r[1]),hi=Ma
   R.forEach((r,i)=>{const a=Y(Math.max(0,r[1])),b=Y(Math.min(0,r[1]));s+=`<rect x="${(X(i)-bw/2+1).toFixed(1)}" y="${a.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(1.5,b-a).toFixed(1)}" rx="3" fill="${r[1]<0?"#46c6ef":"#a497ea"}"/>`});
   s+=`<path d="M${x0} ${Y(0).toFixed(1)}H624" stroke="${K.d}" stroke-width="1.5"/>`+ZEIT(R,X,y0+h+24);
   s+=st(2,`<rect x="${(X(im)-bw/2+1).toFixed(1)}" y="${Y(v[im]).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${(Y(0)-Y(v[im])).toFixed(1)}" rx="3" fill="${K.t}"/>`+tx(Math.min(590,Math.max(70,X(im))),Y(v[im])-8,f(v[im],1)+" ct",{s:17,w:750,c:K.t,a:"middle"}));
-  if(d.mittel!=null)s+=st(1,`<path d="M${x0} ${Y(d.mittel).toFixed(1)}H624" stroke="${K.t}" stroke-width="1.5" stroke-dasharray="6 6"/>`+`<path d="M${450-60*(FS-1)*4} 54h34" stroke="${K.t}" stroke-width="2" stroke-dasharray="6 6"/>`+tx(622,60,`üblich ${f(d.mittel,1)} ct`,{s:17,c:K.t,a:"end"}));
+  if(d.mittel!=null)s+=st(1,`<path d="M${x0} ${Y(d.mittel).toFixed(1)}H624" stroke="${K.t}" stroke-width="1.5" stroke-dasharray="6 6"/>`+`<path d="M${(622-112*FS-46).toFixed(0)} 54h36" stroke="${K.t}" stroke-width="2" stroke-dasharray="6 6"/>`+tx(622,60,`üblich ${f(d.mittel,1)} ct`,{s:17,c:K.t,a:"end"}));
   s+=tx(20,60,`${f(d.wert,1)}<tspan font-size="26" font-weight="650" dx="10">ct/kWh</tspan>`,{s:58,w:800,c:K.t})+tx(22,88,"Börsenpreis im Schnitt, ohne Steuern und Netzentgelt",{s:16});return svg(364,s,"Börsenpreis je Stunde")}
 const wieGut=p=>p==null?["–",K.d]:p>=60?["gut",K.good]:p<=40?["schlecht",K.bad]:["mittel",K.mid];
 function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
@@ -141,7 +141,7 @@ function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
     J.forEach(([t,p],i)=>{const nr=Math.round((Date.parse(t)-d0)/864e5)+wt,x=20+Math.floor(nr/7)*cell,y=158+nr%7*(cell*1.9),l=i==J.length-1,dt=new Date(t+"T12:00Z");
       if(dt.getUTCDate()<=7&&nr%7==0&&dt.getUTCMonth()!=mon){mon=dt.getUTCMonth();if(x<590)s+=tx(x,150,dt.toLocaleDateString("de-DE",{month:"short",timeZone:"UTC"}).replace(".",""),{s:13})}
       s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(cell-2).toFixed(1)}" height="${(cell*1.9-2).toFixed(1)}" rx="2.5" fill="${p==null?"#1a2531":KAL[q5(p)]}"${l?` stroke="#fff" stroke-width="3"`:""}><title>${e(datum(t,{day:"numeric",month:"long",year:"numeric"}))}: ${p==null?"keine Daten":p+" von 100 Punkten"}</title></rect>`});
-    let lx=20;s+=tx(lx,344,"schlecht",{s:15});KAL.forEach((c,i)=>s+=`<rect x="${88+i*24}" y="332" width="20" height="14" rx="3" fill="${c}"/>`);s+=tx(214,344,"gut",{s:15})+`<rect x="262" y="331" width="14" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.5"/>`+tx(284,344,"dieser Tag",{s:15});}
+    const kx=30+62*FS;s+=tx(20,344,"schlecht",{s:15});KAL.forEach((c,i)=>s+=`<rect x="${(kx+i*24).toFixed(0)}" y="332" width="20" height="14" rx="3" fill="${c}"/>`);s+=tx(kx+126,344,"gut",{s:15})+`<rect x="${(kx+178).toFixed(0)}" y="331" width="14" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.5"/>`+tx(kx+200,344,"dieser Tag",{s:15});}
   else s+=tx(320,200,`${f(d.ws_pct)} % aus Wind und Sonne`,{a:"middle",s:30,w:800,c:K.t});
   return svg(358,s,"Fazit und Jahresübersicht")}
 const G={start:gStart,wind:gWind,sonne:gSonne,mix:gMix,nachbarn:gNachbarn,preis:gPreis,fazit:gFazit};
