@@ -4,7 +4,7 @@ Wenige Abrufe: Gas alle 6 h, Netzeingriffe je abgeschlossenem Monat einmal (Date
 import json
 import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from fastapi import APIRouter
@@ -137,6 +137,77 @@ def _month(y, m):
     for x in _csv("AusgewieseneABSM", a.isoformat(), b.isoformat()):
         out["curtail"] += sum(_f(x.get(k)) for k in ("H1", "H2", "T1", "T2", "T3", "T4", "T5", "T6")) * 0.25
     return {k: round(v / 1000, 1) for k, v in out.items()}       # GWh
+
+
+RD_TAGE = os.environ.get("RD_TAGE", "/app/data/redispatch_tage.json")
+RD_GRENZE = 40      # GW im Tagesmittel, mehr gedrosselte Leistung ist unmoeglich
+
+
+def _rd_zeit(x, art):
+    z = datetime.strptime(f"{x[f'{art}_DATUM']} {x[f'{art}_UHRZEIT'][:5]}", "%d.%m.%Y %H:%M")
+    return z.replace(tzinfo=timezone.utc if x["ZEITZONE_VON" if art == "BEGINN" else "ZEITZONE_BIS"].strip().upper() == "UTC" else TZ).timestamp()
+
+
+def rd_je_tag(zeilen):
+    """Gedrosselte Leistung je Kalendertag: {tag: [GW gesamt, GW Erneuerbare]}. Eine Massnahme ueber Mitternacht zaehlt anteilig."""
+    je = {}
+    for x in zeilen:
+        if "Probefahrt" in x.get("GRUND_DER_MASSNAHME", "") or "reduzieren" not in x.get("RICHTUNG", ""):
+            continue
+        a, b, mwh = _rd_zeit(x, "BEGINN"), _rd_zeit(x, "ENDE"), _f(x.get("GESAMTE_ARBEIT_MWH"))
+        d = datetime.fromtimestamp(a, TZ).date()
+        while True:
+            n = d + timedelta(days=1)
+            s, e = (datetime(z.year, z.month, z.day, tzinfo=TZ).timestamp() for z in (d, n))
+            teil = (min(b, e) - max(a, s)) / (b - a) if b > a else 1
+            v = je.setdefault(d.isoformat(), [0.0, 0.0])
+            gw = mwh * teil / ((e - s) / 3600) / 1000
+            v[0] += gw
+            v[1] += gw if x.get("PRIMAERENERGIEART", "").startswith("Erneuer") else 0
+            if b <= e:
+                break
+            d = n
+    return je
+
+
+def rd_datei():
+    try:
+        with open(RD_TAGE) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def redispatch_tage(d):
+    """{tag: [GW gedrosselt, davon Erneuerbare]} fuer die letzten zwoelf Monate bis Tag d, aus einer Datei. Je Aufruf hoechstens drei
+    Monate neu: der Monat von d alle 6 h, der davor einmal am Tag (Nachmeldungen), aeltere nur einmal. Fehlende Monate folgen spaeter."""
+    alt = rd_datei()
+    monate = [(d.year - (d.month - i <= 0), (d.month - i - 1) % 12 + 1) for i in range(13)]
+    geladen, fehler = 0, None
+    for i, (y, m) in enumerate(monate):
+        k, a = f"{y}-{m:02d}", date(y, m, 1)
+        frist = 6 * 3600 if i == 0 else 24 * 3600 if i == 1 else None
+        if k in alt and (frist is None or time.time() - alt[k]["t"] < frist):
+            continue
+        if geladen == 3:
+            break
+        geladen += 1
+        try:
+            ende = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+            tage = {t: [round(z, 3) for z in v] for t, v in rd_je_tag(_csv("redispatch", a.isoformat(), ende.isoformat())).items() if t.startswith(k)}
+            if any(v[0] > RD_GRENZE for v in tage.values()):
+                raise ValueError("unmoegliche Redispatch-Menge")
+            alt[k] = {"t": time.time(), "tage": tage}
+        except Exception as e:
+            fehler = e
+            break
+    if geladen:
+        mark("Netzeingriffe je Tag (netztransparenz)", not fehler, fehler)
+        alt = {k: v for k, v in alt.items() if k >= f"{d.year - 2}-{d.month:02d}"}
+        with open(RD_TAGE + ".tmp", "w") as fh:
+            json.dump(alt, fh)
+        os.replace(RD_TAGE + ".tmp", RD_TAGE)
+    return {t: v for x in alt.values() for t, v in x["tage"].items()}
 
 
 @router.get("/eingriffe")

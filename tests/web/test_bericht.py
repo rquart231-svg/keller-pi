@@ -14,6 +14,8 @@ from fastapi import HTTPException
 
 import bericht
 import energy
+import factsx
+import highlights
 
 ROOT = Path(__file__).resolve().parents[2]
 braucht_node = pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
@@ -36,14 +38,19 @@ GUT = {"wind": 39.5, "sonne": 18.9, "fossil": 6.0, "co2": 110.0, "preis": 2.3}
 SCHLECHT = {"wind": 2.2, "sonne": 1.1, "fossil": 44.5, "co2": 590.0, "preis": 19.8}
 
 
-def stundenmix(tag=TAG):
+def stundenmix(tag=TAG, wind=20000, sonne=5000):
     t = energy.local_day(tag.isoformat())[1]
-    return [{"t": t + h * 3600, "mw": {"Wind": 20000, "Solar": 5000, "Gas": 9000 + (3000 if h == 1 else 0), "Braunkohle": 8000, "Biomasse": 4000}} for h in range(24)]
+    return [{"t": t + h * 3600, "mw": {"Wind": wind, "Solar": sonne, "Gas": 9000 + (3000 if h == 1 else 0), "Braunkohle": 8000, "Biomasse": 4000}} for h in range(24)]
 
 
 def preis(w, tag=TAG, negativ=0):
     t = energy.local_day(tag.isoformat())[1]
     return {"mittel": w, "stunden": [(t + h * 3600, w + (5 if h == 17 else 0)) for h in range(24)], "negativ": negativ}
+
+
+def last(w=57.0, tag=TAG):
+    t = energy.local_day(tag.isoformat())[1]
+    return {"mittel": w, "stunden": {t + h * 3600: w for h in range(24)}}
 
 
 def text(b):
@@ -61,7 +68,7 @@ def test_urteil_ist_offen(werte, wort, stufe):
 def test_bester_und_schlechtester_tag():
     alle = {"wind": 99, "sonne": 50, "fossil": 0, "co2": 0, "preis": -5}
     assert bericht.urteil(tage(alle))["platz"] == 1 and bericht.urteil(tage(alle))["punkte"] == 100
-    assert "der beste von 366 Tagen" in text(bericht.baue(tage(alle), [], None, None, None))
+    assert "der beste seit einem Jahr" in text(bericht.baue(tage(alle)))
     keiner = {"wind": 0, "sonne": 0, "fossil": 80, "co2": 900, "preis": 90}
     u = bericht.urteil(tage(keiner))
     assert (u["platz"], u["punkte"], u["stufe"]) == (366, 0, 0)
@@ -74,59 +81,141 @@ def test_fuenf_gleich_grosse_gruppen():
 
 
 def test_zu_wenige_tage_oder_fehlender_preis():
-    b = bericht.baue(tage(GUT, n=100), [], None, None, None)
-    assert b["wort"] is None and "fehlen mir noch Vergleichstage" in text(b) and "von 100 Tagen" not in text(b)
+    b = bericht.baue(tage(GUT, n=100))
+    assert b["wort"] is None and "fehlen mir noch Vergleichstage" in text(b) and "üblich" not in text(b) and len(b["szenen"]) == 4
     ohne = tage({**GUT, "preis": None})
     u = bericht.urteil(ohne)
     assert set(u["noten"]) == {"ws", "fossil"} and u["wort"] == "sehr gut"
-    b = bericht.baue(ohne, [], None, None, None)
-    assert "Der Strompreis fehlt in diesem Urteil" in text(b)
-    b = bericht.baue([{**x, "preis": None} for x in ohne[:-1]] + [{**ohne[-1], "preis": 8.2}], stundenmix(), preis(8.2), 50, None)
-    assert "Der Strompreis fehlt in diesem Urteil" in text(b) and "Preisvergleich mit dem Jahr" in b["fehlt"]
-    b = bericht.baue(ohne, [], None, None, None)
-    assert "Börse" not in text(b) and {"Börsenpreis", "Nachbarländer", "Stundenwerte"} == set(b["fehlt"])
+    b = bericht.baue([{**x, "preis": None} for x in ohne[:-1]] + [{**ohne[-1], "preis": 8.2}], stundenmix(), preis(8.2), last())
+    assert "Preisvergleich mit dem Jahr" in b["fehlt"]
+    b = bericht.baue(ohne)
+    assert "Börse" not in text(b)
+    assert set(b["fehlt"]) == {"Börsenpreis", "Nachbarländer", "Strommix je Stunde", "Verbrauch", "Netzeingriffe", "Netzfrequenz"}
 
 
-def test_text_nennt_gruende_und_zahlen():
-    b = bericht.baue(tage(SCHLECHT), stundenmix(), preis(19.8), 57.0, {"saldo": 6.2, "land": [("ch", 4.0), ("fr", 2.5), ("pl", -.3)]})
+def szene(b, art):
+    return next((z for z in b["szenen"] if z["art"] == art), None)
+
+
+def test_schlechter_tag_kurz_und_mit_gruenden():
+    b = bericht.baue(tage(SCHLECHT), stundenmix(wind=2200, sonne=1100), preis(19.8), last())
     t = text(b)
-    assert "ein sehr schlechter Tag" in t and "2,2 Gigawatt" in t and "Es war also Flaute" in t
-    assert "Schlecht war: wenig Strom aus Wind und Sonne, viel Kohle und Gas und ein hoher Preis." in t
-    assert "um 1 Uhr, mit 20 Gigawatt" in t and "um 17 Uhr mit 24,8 Cent" in t
-    assert "am meisten aus der Schweiz" in t and "6,2 Gigawatt dazu" in t
-    assert [z["art"] for z in b["szenen"]] == ["start", "wind", "sonne", "mix", "nachbarn", "preis", "fazit"]
-    assert "GWh" not in t and "nan" not in t.lower() and "None" not in t and "gestern" not in t
+    assert "war ein sehr schlechter Tag" in t and "Flaute: Der Wind brachte im Schnitt nur 2,2 Gigawatt, üblich sind 21." in t
+    assert "Selbst viermal so viele Windräder hätten nicht gereicht." in t
+    assert "74 Prozent des Stroms" in t and "im Schnitt 19,8 Cent, um 17 Uhr sogar 24,8." in t
+    assert "rund 120 Millionen Euro mehr als üblich" in t      # 57 GW x 24 h x (20,008 - 11,02) ct = 122,9 Mio. €
+    assert bericht.stumm(bericht.saetze(b))["dauer"] < 50 and "GWh" not in t and "gestern" not in t
     json.dumps(b, allow_nan=False)
 
 
-def test_export_ausgleich_und_negative_preise():
-    n = lambda s, l: text(bericht.baue(tage(GUT), [], preis(2.3, negativ=3), 50, {"saldo": s, "land": l}))
-    assert "gingen 8,0 Gigawatt ins Ausland, am meisten in die Niederlande" in n(-8, [("fr", -1), ("nl", -7)])
-    assert "fast ausgeglichen" in n(.2, [("fr", .2)])
-    assert "Rund 3 Stunden lang lag der Preis unter null" in n(0, [("fr", 0)])
+@pytest.mark.parametrize("wind,erwartet", [(5000, "Selbst viermal so viele"), (14000, "Selbst doppelt so viele"), (27000, None)])
+def test_haetten_mehr_windraeder_gereicht(wind, erwartet):
+    """Verbrauch 57 GW, dazu 1 GW Sonne und 4 GW Biomasse: viermal 5 sind 25, viermal 14 sind 61, doppelt 27 sind 59 GW."""
+    w = {**SCHLECHT, "wind": 7}
+    z = szene(bericht.baue(tage(w), stundenmix(wind=wind, sonne=1000), None, last()), "mehrwind")
+    assert (z is None) == (erwartet is None)
+    if z:
+        assert erwartet in z["saetze"][1] and [round(b[1]) for b in z["daten"]["balken"]] == [round((k * wind + 5000) / 1000) for k in (1, 2, 4)]
 
 
-def test_viel_wind_und_trotzdem_viel_kohle():
-    t = text(bericht.baue(tage({**GUT, "fossil": 40}), [], None, None, None))
-    assert "Trotzdem liefen viele Kohle- und Gaskraftwerke" in t and "Lücke" not in t
+def test_doppelter_wind_reicht_nur_im_schnitt():
+    mix = stundenmix(wind=27000, sonne=1000)
+    for h in mix[:3]:
+        h["mw"]["Wind"] = 5000
+    for h in mix[3:]:
+        h["mw"]["Wind"] = 31000
+    t = text(bericht.baue(tage({**SCHLECHT, "wind": 7}), mix, None, last()))
+    assert "mit doppelt so vielen Windrädern hätte drei Stunden lang Strom gefehlt" in t
+    assert szene(bericht.baue(tage(SCHLECHT), mix[:20] + [{**mix[20], "t": 5}], None, last()), "mehrwind") is None    # Stunde ohne Verbrauch
+
+
+def test_erneuerbare_allein():
+    mix = stundenmix(wind=40000, sonne=20000)
+    for h in mix[:11]:
+        h["mw"]["Solar"] = 0
+    assert "13 Stunden lang hätten Wind, Sonne, Biomasse und Wasser allein den ganzen Verbrauch gedeckt." in text(bericht.baue(tage(GUT), mix, None, last()))
+    assert "Rund um die Uhr" in text(bericht.baue(tage(GUT), mix, None, last(40)))
+
+
+def test_import_export_und_was_es_kostete():
+    n = lambda s, l, **k: text(bericht.baue(tage(SCHLECHT), [], None, last(), {"saldo": s, "land": l, **k}))
+    t = n(11.4, [("ch", 8.0), ("fr", 3.4)], importwert=47.2e6)
+    assert "20 Prozent des Stroms kamen aus dem Ausland, am meisten aus der Schweiz. Zum Börsenpreis gerechnet kostete das rund 45 Millionen Euro." in t
+    assert "Ausland" not in n(3, [("fr", 3)]) and "Ausland" not in n(-3, [("fr", -3)])         # unauffällig
+    assert "im Schnitt 8,0 Gigawatt, am meisten in die Niederlande" in n(-8, [("fr", -1), ("nl", -7)])
+
+
+def test_negative_preise():
+    n = {"saldo": -2, "land": [("fr", -2)], "draufgezahlt": 1.2e6}
+    t = text(bericht.baue(tage(GUT), [], preis(2.3, negativ=3), last(), n))
+    assert "Aber es gab auch ein Problem. Drei Stunden lang gab es zu viel Strom" in t and "rund eine Million Euro" in t
+    assert "Millionen" not in text(bericht.baue(tage(GUT), [], preis(2.3, negativ=3), last(), {**n, "draufgezahlt": 2e5}))
+    assert "zu viel Strom" not in text(bericht.baue(tage(GUT), [], preis(2.3, negativ=.5), last(), n))
+
+
+def test_netzeingriffe():
+    n = lambda w, oeko=.8, tage_=200: szene(bericht.baue(tage(GUT), [], None, last(), None, {"runter": w, "oeko": w * oeko, "reihe": [i / 50 for i in range(tage_)] + [w]}), "netz")
+    z = n(3.9)
+    assert z["saetze"][1:] == ["Die Leitungen waren überlastet: Im Schnitt mussten 3,9 Gigawatt gedrosselt werden, vor allem Ökostrom.",
+                               "So viele Eingriffe gibt es nur an 2 von 100 Tagen."] and z["laune"] == -1
+    assert "vor allem Kraftwerke" in n(9, .2)["saetze"][1] and "nur an einem von 100" in n(9)["saetze"][2]
+    assert n(2) is None and n(9, tage_=40) is None                           # nicht auffällig, zu wenige Vergleichstage
+
+
+@pytest.mark.parametrize("tief,hoch,erwartet", [(49.93, 50.06, None), (49.87, 50.06, "fiel die Frequenz auf 49,87 Hertz"), (49.95, 50.16, "stieg die Frequenz auf 50,16"),
+                                                (49.75, 50.1, "Alarmzeichen")])
+def test_frequenz(tief, hoch, erwartet):
+    t = energy.local_day("2026-12-24")[1]
+    z = szene(bericht.baue(tage(GUT), hz={"min": (t + 6 * 3600, tief), "max": (t + 22 * 3600, hoch), "verlauf": [[t, 50.0], [t + 6 * 3600, tief]]}), "frequenz")
+    assert (z is None) if erwartet is None else erwartet in " ".join(z["saetze"])
+
+
+def test_rekorde():
+    alle = tage({**GUT, "wind": 45})
+    assert highlights.seit(alle, "wind", 1) == "So viel gab es ein ganzes Jahr lang nicht."
+    alle[-41]["wind"] = 50                                                   # vor 40 Tagen
+    assert highlights.seit(alle, "wind", 1) == "So viel gab es zuletzt vor sechs Wochen."
+    alle[-100]["wind"], alle[-41]["wind"] = 50, 1
+    assert highlights.seit(alle, "wind", 1) == "So viel gab es zuletzt vor drei Monaten."
+    alle[-10]["wind"] = 50
+    assert highlights.seit(alle, "wind", 1) is None
+
+
+def test_auswahl_ist_kurz_und_geordnet():
+    h = lambda t, g, r, n=100: {"art": t, "gewicht": g, "richtung": r, "saetze": ["x" * n]}
+    w = highlights.waehle([h("a", 50, 1), h("b", 90, -1), h("c", 80, 1), h("d", 70, 1), h("e", 60, 1)], True)
+    assert [x["art"] for x in w] == ["c", "d", "e", "b"] and w[-1]["saetze"][0] == "Aber es gab auch ein Problem."
+    assert [x["art"] for x in highlights.waehle([h("a", 50, 1, 300), h("b", 90, 1, 300), h("c", 40, 1, 300)], True)] == ["b", "a"]
+    assert "Etwas" not in str(highlights.waehle([h("a", 50, 1), h("b", 90, -1)], None))
+
+
+def test_ruhiger_tag_hat_trotzdem_zwei_punkte():
+    b = bericht.baue(tage({"wind": 21, "sonne": 10, "fossil": 25, "co2": 350, "preis": 11}), stundenmix(), preis(11), last())
+    assert [z["art"] for z in b["szenen"]] == ["start", "wind", "mix", "fazit"] and "mittelmäßig" in text(b)
 
 
 def test_alle_formulierungen_ohne_ausreisser():
-    """Ein Jahr lang jeden Tag bauen: keine leeren oder kaputten Sätze, höchstens rund zwei Minuten."""
-    for k in range(0, 365, 9):
+    """Ein Jahr lang verschiedene Tage bauen: keine leeren oder kaputten Sätze, höchstens rund eine Minute."""
+    for k in range(0, 365, 5):
         d = TAG + timedelta(days=k)
-        w = GUT if k % 2 else SCHLECHT
-        b = bericht.baue(tage(w, tag=d), stundenmix(d), preis(w["preis"], d), 50, {"saldo": 3, "land": [("dk", 3)]})
+        q = (k * 7 % 100) / 100
+        w = {"wind": 1 + 45 * q, "sonne": 25 * ((k * 3) % 100) / 100, "fossil": 50 * (1 - q), "co2": 300, "preis": 30 - 32 * q}
+        t = energy.local_day(d.isoformat())[1]
+        b = bericht.baue(tage(w, tag=d), stundenmix(d, wind=w["wind"] * 1000), preis(w["preis"], d, negativ=k % 9), last(50, d),
+                         {"saldo": k % 40 - 20, "land": [("dk", 9), ("nl", -9)], "importwert": 3e7, "draufgezahlt": 2.4e6},
+                         {"runter": k % 11, "oeko": 1, "reihe": [i % 9 for i in range(365)] + [k % 11]},
+                         {"min": (t, 49.99 - (k % 13) / 50), "max": (t, 50.01), "verlauf": [[t, 50.0], [t + 600, 49.9]]})
         for s in bericht.saetze(b):
             assert s["text"].strip() == s["text"] and s["text"][-1] in ".!?:" and "  " not in s["text"], s
-            assert not re.search(r"\bden \d|CO₂|−|„|\b1 Uhr", s["text"]), s
-        assert bericht.stumm(bericht.saetze(b))["dauer"] < 150
+            assert not re.search(r"\bde[nr] \d+\.|CO₂|−|„|\b1 Uhr|None|nan|\bein[e]? Stunden", s["text"]), s
+        assert bericht.stumm(bericht.saetze(b))["dauer"] < 70 and 4 <= len(b["szenen"]) <= 6
 
 
 def test_aussprache():
     g = bericht.gesprochen
     assert g("Wir schauen auf Donnerstag, den 24. Dezember.") == "Wir schauen auf Donnerstag, den vierundzwanzigsten Dezember."
-    assert g("Freitag, den 1. Mai") == "Freitag, den ersten Mai" and g("den 31. Januar") == "den einunddreißigsten Januar"
+    assert g("Freitag, der 1. Mai, war") == "Freitag, der erste Mai, war" and g("Freitag, den 1. Mai") == "Freitag, den ersten Mai"
+    assert g("den 31. Januar") == "den einunddreißigsten Januar"
     assert g("um 1 Uhr, um 21 Uhr") == "um ein Uhr, um 21 Uhr" and "C O zwei" in g("168 Gramm CO₂")
     for x in ("im Schnitt 18,1 Cent je", "im Schnitt 5,1 Gigawatt", "mit 21,1 Gigawatt", "mit 11 Gigawatt"):
         assert g(x) == x
@@ -193,7 +282,7 @@ def test_smard_einheiten_und_ausfall(ablage, monkeypatch):
 
 
 def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
-    b = bericht.baue(tage(GUT), stundenmix(), preis(2.3), 50, None)
+    b = bericht.baue(tage(GUT), stundenmix(), preis(2.3), last(50))
     monkeypatch.setattr(bericht, "rechne", lambda: json.loads(json.dumps(b)))
     aufrufe = []
 
@@ -209,7 +298,7 @@ def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
         bericht.bericht()
     bericht.schritt()                                                       # Stimme aus: stumm, aber vollständig
     r = bericht.bericht()
-    assert r["mp3"] is None and len(r["zeiten"]) == len(bericht.saetze(b)) and r["dauer"] > 30
+    assert r["mp3"] is None and len(r["zeiten"]) == len(bericht.saetze(b)) and r["dauer"] > 20
     bericht.schritt()                                                       # nächster Versuch klappt
     r = bericht.bericht()
     assert r["mp3"] and Path(bericht.ton(r["mp3"].rsplit("/", 1)[1]).path).read_bytes() == b"ID3ton"
@@ -233,7 +322,7 @@ def test_alte_berichte_werden_geloescht_und_blaettern(ablage, monkeypatch):
     monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
     for i in range(bericht.KEEP + 3):
         d = TAG + timedelta(days=i)
-        monkeypatch.setattr(bericht, "rechne", lambda d=d: bericht.baue(tage(GUT, tag=d), [], None, None, None))
+        monkeypatch.setattr(bericht, "rechne", lambda d=d: bericht.baue(tage(GUT, tag=d)))
         bericht.schritt()
     alle = bericht.vorhanden()
     assert len(alle) == bericht.KEEP and alle[-1] == (TAG + timedelta(days=bericht.KEEP + 2)).isoformat()
@@ -258,6 +347,7 @@ def test_luecken_im_preis(monkeypatch):
 
 
 def test_nachbarn_nur_wenn_kein_land_fehlt(monkeypatch):
+    monkeypatch.setattr(bericht, "_geld", lambda d: {})
     monkeypatch.setattr(bericht.grid, "day_flows", lambda a, b: {("fr", "2026-12-24"): [48000, 0], ("pl", "2026-12-24"): [0, 24000]})
 
     def werte(tag, davor):
@@ -270,6 +360,89 @@ def test_nachbarn_nur_wenn_kein_land_fehlt(monkeypatch):
     assert werte({**voll, "pl": 40}, davor) is None                         # Lücke bei einem Land
     assert werte(voll, {**davor, "ch": 288}) is None                        # Land fehlt ganz
     assert werte({}, {})["saldo"] == 1.0                                    # nur im Archiv: geprüfte Tagessummen
+
+
+def test_geld_je_viertelstunde(monkeypatch):
+    """8 Viertelstunden 10 GW Import zu 20 ct = 4 Mio. €, 8 Viertelstunden 5 GW Export zu -10 ct = 1 Mio. € draufgezahlt."""
+    s = int(energy.local_day("2026-12-24")[1])
+    mw = [10000] * 8 + [-5000] * 8 + [0] * 80
+    slots = [{"t": s + i * 900, "spot": 20.0 if i < 8 else -10.0 if i < 16 else 5.0} for i in range(96)]
+    monkeypatch.setattr(energy, "prices", lambda d: {"slots": slots})
+    monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(v)] for i, v in enumerate(mw)]}])
+    assert bericht._geld(TAG) == {"importwert": pytest.approx(4e6), "draufgezahlt": pytest.approx(1e6)}
+    monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(v)] for i, v in enumerate(mw[:90])]}])
+    assert bericht._geld(TAG) == {}
+
+
+def test_frequenz_aus_minutenmitteln(monkeypatch):
+    s = int(energy.local_day("2026-12-24")[1])
+
+    def werte(v):
+        monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(x)] for i, x in enumerate(v)]}])
+        return bericht.frequenz_tag(TAG)
+    v = [50.0] * 1440
+    v[363], v[700] = 49.85, 0.0                                             # 6:03 Uhr tief; 0 Hz = Messlücke
+    r = werte(v)
+    assert r["min"] == (s + 363 * 60, 49.85) and len(r["verlauf"]) == 144 and [s + 360 * 60, 49.85] in r["verlauf"]
+    assert werte([50.0] * 1000) is None
+
+
+def test_verbrauch_je_stunde_passt_zum_strommix(monkeypatch):
+    s = energy.local_day("2026-12-24")[1]
+    monkeypatch.setattr(energy, "one", lambda q, t: 96 if "count" in q else 57000)
+    monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, "57000"] for i in range(int((b - a) // st) + 1)]}])
+    w = bericht.last_tag(TAG)
+    assert w["mittel"] == 57 and sorted(w["stunden"]) == [s + h * 3600 for h in range(24)]
+    monkeypatch.setattr(energy, "one", lambda q, t: 80)
+    assert bericht.last_tag(TAG) is None
+
+
+def rd(von, bis, mwh, art="Erneuerbar", richtung="Wirkleistungseinspeisung reduzieren", grund="Strombedingter Redispatch", zone="UTC"):
+    (a, b), (c, d) = von.split(), bis.split()
+    return {"BEGINN_DATUM": a, "BEGINN_UHRZEIT": b, "ZEITZONE_VON": zone, "ENDE_DATUM": c, "ENDE_UHRZEIT": d, "ZEITZONE_BIS": zone,
+            "GRUND_DER_MASSNAHME": grund, "RICHTUNG": richtung, "GESAMTE_ARBEIT_MWH": mwh, "PRIMAERENERGIEART": art}
+
+
+def test_redispatch_je_tag():
+    w = factsx.rd_je_tag([rd("23.12.2026 21:00", "24.12.2026 01:00", "48000"),                      # 22 bis 2 Uhr Ortszeit: je zur Hälfte
+                          rd("24.12.2026 10:00", "24.12.2026 12:00", "24000,0", "Konventionell", zone="CET"),
+                          rd("24.12.2026 10:00", "24.12.2026 12:00", "99999", richtung="Wirkleistungseinspeisung erhöhen"),
+                          rd("24.12.2026 10:00", "24.12.2026 12:00", "99999", grund="Probefahrt (NetzRes)")])
+    assert w == {"2026-12-23": [1.0, 1.0], "2026-12-24": [2.0, 1.0]}
+
+
+def test_redispatch_laedt_wenig_und_ueberlebt_ausfall(tmp_path, monkeypatch):
+    monkeypatch.setattr(factsx, "RD_TAGE", str(tmp_path / "rd.json"))
+    abrufe = []
+
+    def csv(name, a, b):
+        abrufe.append(a[:7])
+        return [rd(f"15.{a[5:7]}.{a[:4]} 10:00", f"15.{a[5:7]}.{a[:4]} 11:00", "24000")]
+    monkeypatch.setattr(factsx, "_csv", csv)
+    assert factsx.redispatch_tage(date(2026, 2, 20)) and abrufe == ["2026-02", "2026-01", "2025-12"]
+    for _ in range(4):
+        w = factsx.redispatch_tage(date(2026, 2, 20))
+    assert len(abrufe) == 13 and abrufe[-1] == "2025-02" and len(w) == 13 and w["2026-02-15"] == [1.0, 1.0]
+    monkeypatch.setattr(bericht, "stunden", lambda d: 24)
+    assert bericht.netz_tag(date(2026, 2, 15))["reihe"] == [1.0] * 13 and bericht.netz_tag(date(2026, 2, 16)) is None
+
+    def weg(*a):
+        raise requests.ConnectionError("weg")
+    monkeypatch.setattr(factsx, "_csv", weg)
+    monkeypatch.setattr(time, "time", lambda t=time.time(): t + 7 * 3600)
+    assert factsx.redispatch_tage(date(2026, 2, 20)) == w and factsx.SRC["Netzeingriffe je Tag (netztransparenz)"]["ok"] is False
+
+
+def test_datencheck_prueft_die_netzeingriffe(monkeypatch):
+    import datencheck
+
+    def befunde(tage_):
+        monkeypatch.setattr(factsx, "rd_datei", lambda: {"2026-12": {"t": 1, "tage": tage_}} if tage_ else {})
+        c = datencheck.Check(date(2026, 12, 24))
+        c.redispatch()
+        return [(f["id"].split(":")[0], f["level"]) for f in c.findings]
+    assert befunde({}) == [] and befunde({"2026-12-22": [2, 1]}) == []
+    assert befunde({"2026-12-10": [2, 1]}) == [("luecke", "gelb")] and befunde({"2026-12-22": [2, 3]}) == [("grenze", "rot")]
 
 
 def test_datencheck_prueft_die_tagespreise(monkeypatch):
@@ -309,11 +482,15 @@ def seite(code):
 @braucht_node
 @pytest.mark.parametrize("werte", [GUT, SCHLECHT, {"wind": 0.0, "sonne": 0.0, "fossil": 80, "co2": 900, "preis": -3}])
 def test_jede_grafik_zeichnet_sauber(werte):
-    b = bericht.baue(tage(werte), stundenmix(), preis(werte["preis"], negativ=2), 57, {"saldo": -2, "land": [("fr", 1), ("ch", -3)]})
-    leer = bericht.baue(tage(werte, n=50), [], None, None, None)
+    t = energy.local_day("2026-12-24")[1]
+    voll = highlights.alle(tage(werte), stundenmix(wind=werte["wind"] * 1000), preis(werte["preis"], negativ=2), last(), {"saldo": 12, "land": [("fr", 15), ("ch", -3)]},
+                           {"runter": 9, "oeko": 5, "reihe": [i / 50 for i in range(200)] + [9]},
+                           {"min": (t + 6 * 3600, 49.8), "max": (t, 50.02), "verlauf": [[t, 50.0], [t + 6 * 3600, 49.8], [t + 23 * 3600, 50.01]]})
+    b, leer = bericht.baue(tage(werte)), bericht.baue(tage(werte, n=50))
+    b["szenen"] = [b["szenen"][0], b["szenen"][-1], *voll]
     out = seite("const o=[];for(const b of %s)for(const z of b.szenen)o.push([z.art,T.G[z.art](z)]);o.push(['figur',T.figur('x')]);console.log(JSON.stringify(o))"
                 % json.dumps([b, leer]))
-    assert len(out) == 7 + 5 + 1
+    assert {"nachbarn", "preis", "netz", "frequenz", "start", "fazit"} <= {a for a, _ in out} and ({"mehrwind"} if werte["wind"] < 5 else {"wind"}) <= {a for a, _ in out}
     for art, s in out:
         assert s.startswith("<svg") and not re.search(r"NaN|undefined|Infinity|var\(|color-mix|null", s), art
 
@@ -341,20 +518,41 @@ def test_eigener_menuepunkt_statt_startseite():
     assert html.count("Tagesbericht") == 1 and "box-bericht" not in html   # nur der Seitentitel, keine Kachel
 
 
+def ablauf_js(lauf, antwort):
+    """bericht.js mit einer Attrappe der Seite laufen lassen; api(u) antwortet mit antwort (JS-Ausdruck, u = Adresse)."""
+    js = (ROOT / "web/static/bericht.js").read_text(encoding="utf-8")
+    b = {**bericht.baue(tage(GUT), stundenmix(), preis(2.3), last()), "dauer": 99, "zurueck": None}
+    b["zeiten"] = [[i, i + 1] for i in range(sum(len(z["saetze"]) for z in b["szenen"]))]
+    kopf = """global.window=global;global.innerWidth=1200;const takte=[];global.setInterval=f=>takte.push(f);global.requestAnimationFrame=()=>1;
+        const hoert={},geholt=[],knopf={},stumm={dataset:{},style:{},clientWidth:900,hidden:false,classList:{toggle(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[]};
+        const el=s=>s==".brplay"?knopf:stumm;stumm.querySelector=el;
+        stumm.querySelectorAll=s=>s==".brfig [data-r]"?["kopf","korper","mund","licht","blick","augL","augR","braL","braR","armL","armR","unterL","unterR"].map(r=>({...stumm,dataset:{r}})):[];
+        global.Audio=class{constructor(){this.currentTime=0;this.an=false;global.ton=this}getAttribute(){return this.src}play(){this.an=true;return Promise.resolve()}pause(){this.an=false}};
+        global.document={hidden:false,querySelector:el,querySelectorAll:()=>[],addEventListener:(n,f)=>{hoert[n]=f}};
+        const ruhe=(ms=5)=>new Promise(r=>setTimeout(r,ms)),seite=v=>hoert["kp:render"]({detail:{view:v}});
+        const B0=%s;global.api=async u=>{geholt.push(u);return (%s)};\n""" % (json.dumps(b), antwort)
+    p = subprocess.run(["node", "-"], input=kopf + js + "\n(async()=>{" + lauf + "})()", capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
+
+
 @braucht_node
-@pytest.mark.parametrize("vor,abrufe", [("2026-12-24", ["bericht", "bericht"]), (None, ["bericht", "bericht/kurz"])])
+@pytest.mark.parametrize("vor,abrufe", [('"2026-12-25"', ["bericht", "bericht"]), ("null", ["bericht", "bericht/kurz"])])
 def test_wiederkommen_zeigt_den_neuesten_tag(vor, abrufe):
     """Wer zuletzt einen älteren Tag aufgeblättert hatte, bekommt beim nächsten Öffnen wieder den neuesten."""
-    b = {**bericht.baue(tage(GUT), stundenmix(), preis(2.3), 57, None), "mp3": None, "dauer": 9, "zurueck": None, "vor": vor}
-    b["zeiten"] = [[i, i + 1] for i in range(sum(len(z["saetze"]) for z in b["szenen"]))]
-    js = (ROOT / "web/static/bericht.js").read_text(encoding="utf-8")
-    kopf = """global.window=global;global.innerWidth=1200;global.setInterval=()=>1;global.requestAnimationFrame=()=>1;global.cancelAnimationFrame=()=>0;
-        const hoert={},geholt=[],el=()=>({dataset:{},style:{},hidden:false,classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){},
-          querySelector:el,querySelectorAll:()=>[]});
-        global.document={hidden:false,querySelector:el,querySelectorAll:()=>[],addEventListener:(n,f)=>{hoert[n]=f}};
-        const antwort=%s;global.api=async u=>{geholt.push(u);return antwort};\n""" % json.dumps(b)
-    lauf = """\n(async()=>{const ruhe=()=>new Promise(r=>setTimeout(r,5));renderBericht();await ruhe();hoert["kp:render"]({detail:{view:"home"}});
-        renderBericht();await ruhe();console.log(JSON.stringify(geholt))})()"""
-    p = subprocess.run(["node", "-"], input=kopf + js + lauf, capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    assert json.loads(p.stdout) == abrufe
+    assert ablauf_js('renderBericht();await ruhe();seite("home");renderBericht();await ruhe();console.log(JSON.stringify(geholt))',
+                     "{...B0,mp3:null,vor:%s}" % vor) == abrufe
+
+
+@braucht_node
+def test_verlassen_haelt_den_ton_an_und_verwirft_spaete_antworten():
+    assert ablauf_js('renderBericht();await ruhe();knopf.onclick();const an=ton.an;seite("home");console.log(JSON.stringify([an,ton.an]))',
+                     '{...B0,mp3:"x.mp3",vor:null}') == [True, False]
+    assert ablauf_js('renderBericht();seite("home");await ruhe(60);renderBericht();await ruhe(60);console.log(JSON.stringify(geholt))',
+                     '(await ruhe(30),{...B0,mp3:null,vor:null})') == ["bericht", "bericht"]
+
+
+@braucht_node
+def test_seite_ohne_bericht_versucht_es_wieder():
+    assert ablauf_js('renderBericht();await ruhe();takte.forEach(f=>f());await ruhe();takte.forEach(f=>f());await ruhe();console.log(JSON.stringify(geholt))',
+                     '(()=>{if(geholt.length==1)throw new Error("404");return {...B0,mp3:null,vor:null}})()') == ["bericht", "bericht", "bericht/kurz"]

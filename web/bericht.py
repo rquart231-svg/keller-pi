@@ -7,11 +7,14 @@ So entsteht das Urteil:
   Strom an der Börse? Jeder Tag bekommt je Frage 0 bis 100 Punkte: der Anteil der 365 Tage davor, die schlechter waren.
   Der Mittelwert ist die Punktzahl. Danach werden alle Tage sortiert; das Fünftel, in dem der Tag liegt, ist das Urteil
   (sehr gut, gut, mittelmäßig, schlecht, sehr schlecht).
-  Import, CO2 und Verbrauch werden genannt, zählen aber nicht mit.
+  Alles andere zählt nicht mit.
 
-Daten: Strommix je Tag wie bei den Dunkelflauten (energy.mix_daily), Grenzflüsse (grid.day_flows), Börsenpreis der
-letzten zwölf Monate als Tageswerte von SMARD (einmal am Tag geladen, liegen in DATA). Fehlt etwas, fällt die
-Szene oder der Vergleich weg und der Bericht sagt es; es wird nie geschätzt.
+Der Text ist kurz (Nutzerwunsch 25.12.): Urteil, dann nur die zwei bis vier Dinge, die an dem Tag wirklich auffielen
+(web/highlights.py), dann ein Schlusssatz.
+
+Daten: Strommix je Tag wie bei den Dunkelflauten (energy.mix_daily), Verbrauch, Grenzflüsse und Netzfrequenz aus dem Speicher,
+Netzeingriffe von netztransparenz.de (factsx.redispatch_tage), Börsenpreis der letzten zwölf Monate als Tageswerte von SMARD
+(einmal am Tag geladen, liegen in DATA). Fehlt etwas, fällt das Highlight weg und der Bericht sagt es; es wird nie geschätzt.
 
 Ton: Dienst „stimme“ (Piper). Text, Ton und Mundbewegung liegen zusammen je Tag in DATA (KEEP Tage). Ohne Stimme läuft der
 Bericht stumm mit Untertiteln."""
@@ -30,9 +33,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 import energy
+import factsx
 import grid
+import highlights
 from energy import TZ
 from factsx import mark
+from highlights import MIN_TAGE, rang
 
 router = APIRouter(prefix="/api/bericht")
 DATA = os.environ.get("BERICHT_DIR", "/app/data/bericht")
@@ -41,8 +47,7 @@ SMARD = "https://www.smard.de/app/chart_data"
 SMARD_PREIS = 4169
 PREIS_GRENZEN = (-50, 100)  # ct/kWh im Tagesmittel, sonst Quelle oder Einheit falsch
 KEEP = 14               # so viele Berichte bleiben zum Zurückblättern
-MIN_TAGE = 300          # weniger Vergleichstage: kein Vergleich mit dem Jahr
-VERSION = 1             # erhöhen, wenn sich Text oder Aufbau ändern: der jüngste Bericht wird neu gebaut
+VERSION = 2             # erhöhen, wenn sich Text oder Aufbau ändern: der jüngste Bericht wird neu gebaut
 NACH_BESSERN = 3 * 3600  # geänderte Zahlen frühestens nach dieser Zeit neu sprechen lassen
 
 TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -52,22 +57,9 @@ ORD = ["", "erste", "zweite", "dritte", "vierte", "fünfte", "sechste", "siebte"
        "einundzwanzigste", "zweiundzwanzigste", "dreiundzwanzigste", "vierundzwanzigste", "fünfundzwanzigste", "sechsundzwanzigste",
        "siebenundzwanzigste", "achtundzwanzigste", "neunundzwanzigste", "dreißigste", "einunddreißigste"]
 STUFEN = ["sehr schlecht", "schlecht", "mittelmäßig", "gut", "sehr gut"]
-# Länder mit Artikel: „aus der Schweiz“, „nach Frankreich“
-AUS = {"ch": "der Schweiz", "nl": "den Niederlanden"}
-NACH = {"ch": "in die Schweiz", "nl": "in die Niederlande"}
 
 
 # --------------------------------------------------------------------------- Zahlen
-def zahl(v, d=0):
-    """Deutsche Schreibweise, ohne „-0“."""
-    s = f"{v:,.{d}f}".replace(",", "x").replace(".", ",").replace("x", ".")
-    return s[1:] if s.startswith("-") and not re.search("[1-9]", s) else s
-
-
-def gw(v):
-    return zahl(v, 0 if abs(v) >= 9.95 else 1)
-
-
 def stunden(d):
     """Länge des Kalendertags in Stunden (23, 24 oder 25)."""
     _, a, b = energy.local_day(d.isoformat())
@@ -162,13 +154,43 @@ def preis_tag(d):
 
 
 def last_tag(d):
-    """Ø Verbrauch Deutschlands in GW aus den gespeicherten Viertelstunden, None bei Lücken über zwei Stunden."""
+    """Verbrauch Deutschlands in GW: Mittel und je Stunde (Schlüssel wie im Strommix). None bei Lücken über zwei Stunden."""
     _, s, e = energy.local_day(d.isoformat())
     n = int(stunden(d) * 3600)
     for m in ("smard_load_total", "energy_charts_power_load"):
         if (energy.one(f"count_over_time({m}[{n}s])", s + n - 1) or 0) >= n / 900 - 8:
-            return energy.one(f"avg_over_time({m}[{n}s])", s + n - 1) / 1000
+            je = energy.vm_range(f"avg_over_time({m}[1h])", s + 3599, s + n, 3600)
+            return {"mittel": energy.one(f"avg_over_time({m}[{n}s])", s + n - 1) / 1000,
+                    "stunden": {float(t) - 3599: float(v) / 1000 for t, v in (je[0]["values"] if je else [])}}
     return None
+
+
+def netz_tag(d):
+    """Eingriffe der Netzbetreiber: gedrosselte Leistung im Tagesmittel (GW), Anteil Ökostrom und die Tage davor. Gemeldet wird oft
+    verspätet; solange für den Tag nichts da ist, kommt None. Nachmeldungen können den Bericht später ergänzen."""
+    w = factsx.redispatch_tage(d)
+    x = w.get(d.isoformat())
+    if not x:
+        return None
+    davor = [w[k][0] for k in sorted(w) if (d - timedelta(days=365)).isoformat() <= k < d.isoformat()]
+    return {"runter": x[0], "oeko": x[1], "reihe": davor + [x[0]]}
+
+
+def frequenz_tag(d):
+    """Netzfrequenz am Haus in Minutenmitteln: tiefster und höchster Wert, Verlauf je 10 Minuten (der auffälligste Wert).
+    None, wenn mehr als ein Fünftel des Tages fehlt. Werte außerhalb 49 bis 51 Hz sind Messlücken oder Inselbetrieb."""
+    _, s, _ = energy.local_day(d.isoformat())
+    n = int(stunden(d) * 3600)
+    res = energy.vm_range("avg_over_time(deye_grid_frequency[1m])", s + 60, s + n, 60)
+    v = [(float(t) - 60, float(x)) for t, x in (res[0]["values"] if res else []) if 49 < float(x) < 51]
+    if len(v) < .8 * n / 60:
+        return None
+    je = {}
+    for t, x in v:
+        k = t - (t - s) % 600
+        if k not in je or abs(x - 50) > abs(je[k] - 50):
+            je[k] = x
+    return {"min": min(v, key=lambda z: z[1]), "max": max(v, key=lambda z: z[1]), "verlauf": [[t, round(x, 3)] for t, x in sorted(je.items())]}
 
 
 def nachbarn(d):
@@ -184,18 +206,23 @@ def nachbarn(d):
     if not fl or (tag and any(tag.get(cc, 0) < n / 900 - 4 for cc in zuletzt if cc in grid.NEIGH)):
         return None
     per = {cc: (i - x) / h / 1000 for (cc, _), (i, x) in fl.items()}
-    return {"saldo": sum(per.values()), "land": sorted(per.items(), key=lambda z: -z[1])}
+    return {"saldo": sum(per.values()), "land": sorted(per.items(), key=lambda z: -z[1]), **_geld(d)}
+
+
+def _geld(d):
+    """Euro, je Viertelstunde mit dem Börsenpreis gerechnet: Wert des Imports und was beim Export unter null draufgezahlt wurde.
+    Leer, wenn eine Viertelstunde fehlt."""
+    slots = energy.prices(d.isoformat())["slots"]
+    _, s, _ = energy.local_day(d.isoformat())
+    fl = energy.vm_range("cbpf_flow_sum", s, s + int(stunden(d) * 3600) - 900, 900)
+    mw = {int(float(t)): float(v) for t, v in (fl[0]["values"] if fl else [])}
+    if not slots or any(x["spot"] is None or int(x["t"]) not in mw for x in slots):
+        return {}
+    euro = [(mw[int(x["t"])], mw[int(x["t"])] * 250 * x["spot"] / 100) for x in slots]          # MW -> kWh je Viertelstunde, ct -> €
+    return {"importwert": sum(e for m, e in euro if m > 0), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
 
 
 # --------------------------------------------------------------------------- Vergleich und Urteil
-def rang(werte, v):
-    """Von 100 Vergleichstagen lagen so viele unter v. None bei zu wenigen Tagen."""
-    werte = sorted(x for x in werte if x is not None)
-    if v is None or len(werte) < MIN_TAGE:
-        return None
-    return 100 * bisect_left(werte, v) / len(werte)
-
-
 def urteil(tage):
     """Punkte und Platz des letzten Tages unter allen Tagen (siehe Kopf der Datei). None, wenn der Vergleich fehlt."""
     fragen = [("ws", 1), ("fossil", -1), ("preis", -1)]
@@ -228,184 +255,58 @@ def urteil(tage):
             "jahr": [[x["d"].isoformat(), None if p is None else round(p), None if p is None else stufe(p)] for x, p in zip(tage, punkte)]}
 
 
-def saison(tage, k):
-    """Rang des letzten Tages unter den Tagen derselben Jahreszeit (± 3 Wochen). None bei unter 20 Tagen."""
-    d = tage[-1]["d"]
-    w = [x[k] for x in tage[:-1] if min((d - x["d"]).days, abs(365 - (d - x["d"]).days)) <= 21]
-    return 100 * sum(v < tage[-1][k] for v in w) / len(w) if len(w) >= 20 else None
-
-
 # --------------------------------------------------------------------------- Text
 def gesprochen(t):
     """Geschriebenes für die Stimme ausschreiben (sie macht sonst nach „24.“ eine Satzpause und liest „CO₂“ falsch)."""
-    t = re.sub(r"\bden (\d{1,2})\. (?=" + "|".join(MONATE) + ")", lambda m: f"den {ORD[int(m[1])]}n ", t)
+    t = re.sub(r"\b(den|der) (\d{1,2})\. (?=" + "|".join(MONATE) + ")", lambda m: f"{m[1]} {ORD[int(m[2])]}{'n' if m[1] == 'den' else ''} ", t)
     t = re.sub(r"(?<![\d,.:])1 Uhr", "ein Uhr", t)
     t = re.sub(r"(?<![\d,.])1 (?=Gigawatt|Cent|Gramm)", "ein ", t)
     return (t.replace("CO₂", "C O zwei").replace("Börse", "Böhrse").replace("−", "minus ").replace("Ø", "im Schnitt")
             .replace("„", "").replace("“", ""))
 
 
-class Text:
-    """Sammelt Szenen und Sätze. wahl(): Formulierung je Tag verschieden, aber für denselben Tag immer gleich."""
-
-    def __init__(self, tag):
-        self.tag, self.n, self.szenen = tag, 0, []
-
-    def wahl(self, *s):
-        self.n += 1
-        return s[int(hashlib.sha256(f"{self.tag}/{self.n}".encode()).hexdigest(), 16) % len(s)]
-
-    def szene(self, art, titel, laune, saetze, **daten):
-        self.szenen.append({"art": art, "titel": titel, "laune": laune, "saetze": [s for s in saetze if s], "daten": daten})
+def _wahl(tag, *s):
+    """Formulierung je Tag verschieden, aber für denselben Tag immer gleich."""
+    return s[int(hashlib.sha256(tag.encode()).hexdigest(), 16) % len(s)]
 
 
-def _von100(p, unten, oben):
-    """„An 82 von 100 Tagen war es mehr.“ p = Anteil der Tage darunter. unten/oben: Satz, wenn der Tag am Rand liegt."""
-    if p is None:
-        return None
-    if p < 1:
-        return unten
-    if p > 99:
-        return oben
-    if p < 50:
-        return f"An {zahl(100 - p)} von 100 Tagen war es mehr."
-    return f"An {zahl(p)} von 100 Tagen war es weniger."
-
-
-def _laune(p):
-    """-1 schlecht, 0 mittel, 1 gut (p: 0 schlecht … 100 gut)."""
-    return 0 if p is None else 1 if p >= 60 else -1 if p <= 40 else 0
-
-
-def _uhr(t):
-    return f"{datetime.fromtimestamp(t, TZ).hour} Uhr"
-
-
-def _reihe(tage, k):
-    return [None if x[k] is None else round(x[k], 2) for x in tage]
-
-
-def baue(tage, stunden_mix, preis, last, nachbar):
+def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None, hz=None):
     """Alle Szenen mit Text und Zahlen. Reine Rechnung ohne Abrufe, damit sie sich testen lässt."""
     x, vorher, d = tage[-1], tage[:-1], tage[-1]["d"]
-    T = Text(d.isoformat())
-    u = urteil(tage)
-    R = {k: rang([y[k] for y in vorher], x[k]) for k in ("wind", "sonne", "ws", "fossil", "co2", "preis")}
-    mittel = lambda k: (lambda w: sum(w) / len(w) if len(w) >= MIN_TAGE else None)([y[k] for y in vorher if y[k] is not None])
-    m = {k: mittel(k) for k in ("wind", "sonne", "fossil", "co2", "preis", "ws_pct")}
+    tag, u = d.isoformat(), urteil(tage)
+    laune = 0 if not u else 1 if u["stufe"] > 2 else -1 if u["stufe"] < 2 else 0
+    szenen = []
 
-    # 1 Begrüßung mit Urteil
-    s = [T.wahl("Hallo, ich bin Volt.", "Guten Tag, hier ist Volt.", "Volt hier, mit dem Tagesbericht."),
-         f"Wir schauen auf {TAGE[d.weekday()]}, den {d.day}. {MONATE[d.month - 1]}."]
+    # Urteil
+    name = f"{TAGE[d.weekday()]}, der {d.day}. {MONATE[d.month - 1]}"
+    s = [_wahl(tag, "Hallo, ich bin Volt.", "Guten Tag, hier ist Volt.", "Volt hier.")]
     if u:
-        s.append(f"Für die Energiewende war das ein {u['wort']}er Tag.")
-        s.append(f"Von {u['von']} Tagen liegt er auf Platz {u['platz']}. Platz 1 ist der beste." if u["platz"] > 1
-                 else f"Es war sogar der beste von {u['von']} Tagen.")
-        if "preis" not in u["noten"]:
-            s.append("Der Strompreis fehlt in diesem Urteil, dafür habe ich keine Vergleichswerte.")
+        s += [f"{name}, war ein {u['wort']}er Tag für die Energiewende.",
+              "Es war sogar der beste seit einem Jahr." if u["platz"] == 1 else "Kein Tag war schlechter, ein ganzes Jahr lang." if u["platz"] == u["von"]
+              else f"Platz {u['platz']} von {u['von']} Tagen."]
     else:
-        s.append("Für ein Urteil fehlen mir noch Vergleichstage. Ich nenne dir nur die Zahlen.")
-    T.szene("start", "Das Urteil", _laune(None if not u else u["stufe"] * 25), s, urteil=u and {k: u[k] for k in ("punkte", "platz", "von", "stufe", "wort")})
+        s += [f"Es geht um {TAGE[d.weekday()]}, den {d.day}. {MONATE[d.month - 1]}.", "Für ein Urteil fehlen mir noch Vergleichstage."]
+    szenen.append({"art": "start", "titel": "Das Urteil", "laune": laune, "saetze": s,
+                   "daten": {"urteil": u and {k: u[k] for k in ("punkte", "platz", "von", "stufe", "wort")}}})
 
-    # 2 Wind
-    p = R["wind"]
-    s = [T.wahl(f"Zuerst der Wind: Er lieferte im Schnitt {gw(x['wind'])} Gigawatt.",
-                f"Schauen wir auf den Wind. Im Schnitt kamen {gw(x['wind'])} Gigawatt.")]
-    s.append(_von100(p, "So wenig war es ein ganzes Jahr lang fast nie.", "Mehr war es ein ganzes Jahr lang fast nie."))
-    if m["wind"]:
-        q = x["wind"] / m["wind"]
-        s.append(f"Üblich sind {gw(m['wind'])} Gigawatt." + (" Es war also Flaute." if q < .4 else " Da fehlte viel." if q < .7 else
-                                                            " Da war ordentlich was los." if q > 1.5 else ""))
-    T.szene("wind", "Wind", _laune(p), s, wert=round(x["wind"], 1), mittel=m["wind"] and round(m["wind"], 1), reihe=_reihe(tage, "wind"))
+    # Was auffiel
+    for h in highlights.waehle(highlights.alle(tage, stunden_mix, preis, last, nachbar, netz, hz), None if not laune else laune > 0):
+        szenen.append({"art": h["art"], "titel": h["titel"], "laune": h["richtung"], "saetze": h["saetze"], "daten": h["daten"]})
 
-    # 3 Sonne
-    p, ps = R["sonne"], saison(tage, "sonne")
-    s = [T.wahl(f"Die Sonne schaffte im Schnitt {gw(x['sonne'])} Gigawatt, über Tag und Nacht gerechnet.",
-                f"Von der Sonne kamen im Schnitt {gw(x['sonne'])} Gigawatt, Tag und Nacht zusammengerechnet.")]
-    s.append(_von100(p, "Kaum ein Tag im Jahr war schwächer.", "Kaum ein Tag im Jahr war stärker."))
-    if p is not None and ps is not None:
-        mon = MONATE[d.month - 1]
-        s.append(f"Für {mon} ist das sogar viel." if p <= 40 and ps >= 65 else f"Für {mon} ist das normal." if p <= 40 and ps > 35 else
-                 f"Selbst für {mon} ist das wenig." if p <= 40 else
-                 f"Für {mon} ist das aber wenig." if ps < 35 else "")
-    T.szene("sonne", "Sonne", _laune(p), s, wert=round(x["sonne"], 1), mittel=m["sonne"] and round(m["sonne"], 1), reihe=_reihe(tage, "sonne"))
+    # Schluss
+    w = [y["ws_pct"] for y in vorher]
+    m = sum(w) / len(w) if len(w) >= MIN_TAGE else None
+    szenen.append({"art": "fazit", "titel": "Unterm Strich", "laune": laune, "saetze": [
+        f"Unterm Strich kamen {highlights.zahl(x['ws_pct'])} Prozent des Stroms aus Wind und Sonne" + (f", üblich sind {highlights.zahl(m)}." if m else "."),
+        _wahl(tag, "Bis morgen!", "Das war's. Bis morgen!")],
+        "daten": {"noten": u and u["noten"], "jahr": u and u["jahr"], "wort": u and u["wort"], "ws_pct": round(x["ws_pct"]), "ws_mittel": m and round(m)}})
 
-    # 4 Kohle und Gas
-    p = R["fossil"]
-    anteil = 100 * x["fossil"] / x["erz"]
-    viel = p is not None and p >= 60
-    s = [("Trotzdem liefen viele Kohle- und Gaskraftwerke." if viel and R["ws"] is not None and R["ws"] >= 60 else
-          T.wahl("Die Lücke mussten Kohle und Gas füllen.", "Also mussten Kohle und Gas ran.") if viel else
-          "Kohle und Gas hatten wenig zu tun." if p is not None and p <= 40 else "Dann zu Kohle und Gas."),
-         f"Sie lieferten im Schnitt {gw(x['fossil'])} Gigawatt, das waren {zahl(anteil)} Prozent der Stromerzeugung."]
-    s.append(_von100(p, "So wenig war es fast nie in diesem Jahr.", "Mehr war es ein ganzes Jahr lang fast nie."))
-    if x["co2"] is not None:
-        s.append(f"Je Kilowattstunde entstanden {zahl(x['co2'])} Gramm CO₂" +
-                 (f", im Jahresschnitt sind es {zahl(m['co2'])}." if m["co2"] else "."))
-    if stunden_mix:
-        fos = lambda h: sum(h["mw"].get(k, 0) for k in ("Braunkohle", "Steinkohle", "Gas"))
-        top = max(stunden_mix, key=fos)
-        s.append(f"Am meisten gebraucht wurden sie um {_uhr(top['t'])}, mit {gw(fos(top) / 1000)} Gigawatt.")
-    gruppen = [("Kohle", ("Braunkohle", "Steinkohle")), ("Gas", ("Gas",)), ("Wind", ("Wind",)),
-               ("Bio, Wasser", ("Biomasse", "Wasser")), ("Sonne", ("Solar",)), ("Übrige", ("Sonstige", "Pumpspeicher", "Kernkraft"))]
-    T.szene("mix", "Kohle und Gas", _laune(None if p is None else 100 - p), s, wert=round(x["fossil"], 1), anteil=round(anteil),
-            last=last and round(last, 1), namen=[g[0] for g in gruppen],
-            stunden=[[h["t"]] + [round(sum(h["mw"].get(k, 0) for k in ks) / 1000, 2) for _, ks in gruppen] for h in stunden_mix or []])
-
-    # 5 Nachbarn (zählt nicht zum Urteil)
-    if nachbar:
-        sal, land = nachbar["saldo"], nachbar["land"]
-        if abs(sal) < .5:
-            s = ["Mit den Nachbarländern war es fast ausgeglichen: Was hereinkam, ging auch wieder hinaus."]
-        elif sal > 0:
-            s = [f"Aus dem Ausland kamen unterm Strich {gw(sal)} Gigawatt dazu, am meisten aus {AUS.get(land[0][0], energy.EU_NAMES[land[0][0]])}."]
-        else:
-            s = [f"Unterm Strich gingen {gw(-sal)} Gigawatt ins Ausland, am meisten "
-                 f"{NACH.get(land[-1][0], 'nach ' + energy.EU_NAMES[land[-1][0]])}."]
-        s.append("Das zählt nicht zum Urteil, denn gekauft wird oft, weil es woanders billiger ist." if sal >= .5 else
-                 "Das zählt nicht zum Urteil.")
-        T.szene("nachbarn", "Nachbarländer", 0, s, saldo=round(sal, 1), land=[[energy.EU_NAMES[c], round(v, 2)] for c, v in land])
-
-    # 6 Preis
-    if preis:
-        p = R["preis"]
-        s = [f"Und der Preis? An der Börse kostete Strom im Schnitt {zahl(preis['mittel'], 1)} Cent je Kilowattstunde."]
-        s.append(None if p is None else "So billig war er ein ganzes Jahr lang fast nie." if p < 1 else
-                 "So teuer war er ein ganzes Jahr lang fast nie." if p > 99 else
-                 f"An {zahl(100 - p)} von 100 Tagen war er teurer." if p < 50 else f"An {zahl(p)} von 100 Tagen war er billiger.")
-        hoch = max(preis["stunden"], key=lambda z: z[1])
-        s.append(f"Am teuersten war es um {_uhr(hoch[0])} mit {zahl(hoch[1], 1)} Cent.")
-        if preis["negativ"] >= .5:
-            n = preis["negativ"]
-            s.append(("Rund eine Stunde" if n < 1.5 else f"Rund {zahl(n)} Stunden") + " lang lag der Preis unter null."
-                     " Dann gibt es mehr Strom, als gebraucht wird. Billig, aber auch ein Problem.")
-        T.szene("preis", "Börsenpreis", _laune(None if p is None else 100 - p), s, wert=round(preis["mittel"], 1),
-                mittel=m["preis"] and round(m["preis"], 1), stunden=[[t, round(v, 2)] for t, v in preis["stunden"]])
-
-    # 7 Fazit
-    s = []
-    if u:
-        gut = [w for k, w in (("ws", "viel Strom aus Wind und Sonne"), ("fossil", "wenig Kohle und Gas"), ("preis", "ein niedriger Preis"))
-               if u["noten"].get(k, 50) >= 60]
-        schlecht = [w for k, w in (("ws", "wenig Strom aus Wind und Sonne"), ("fossil", "viel Kohle und Gas"), ("preis", "ein hoher Preis"))
-                    if u["noten"].get(k, 50) <= 40]
-        liste = lambda a: " und ".join([", ".join(a[:-1]), a[-1]] if len(a) > 1 else a)
-        s.append(f"Mein Fazit: ein {u['wort']}er Tag.")
-        s.append(f"Gut war: {liste(gut)}." if gut else None)
-        s.append((f"Schlecht war: {liste(schlecht)}." if not gut else f"Nicht gut war: {liste(schlecht)}.") if schlecht else None)
-        s.append("Kein Punkt stach heraus." if not gut and not schlecht else None)
-    if m["ws_pct"]:
-        s.append(f"Wind und Sonne lieferten an diesem Tag {zahl(x['ws_pct'])} Prozent des Stroms, im Schnitt des Jahres sind es {zahl(m['ws_pct'])} Prozent.")
-        s.append("Ein einzelner Tag entscheidet nicht, ob die Energiewende klappt. Er zeigt aber, " +
-                 ("was passiert, wenn Wind und Sonne fehlen." if R["ws"] is not None and R["ws"] <= 40 else
-                  "was geht, wenn das Wetter mitspielt." if R["ws"] is not None and R["ws"] >= 60 else "wie sehr es auf das Wetter ankommt."))
-    s.append(T.wahl("Bis morgen!", "Das war's. Bis morgen!", "Danke fürs Zuhören, bis morgen!"))
-    T.szene("fazit", "Fazit", _laune(None if not u else u["stufe"] * 25), s, noten=u and u["noten"], jahr=u and u["jahr"],
-            wort=u and u["wort"], ws_pct=round(x["ws_pct"]), ws_mittel=m["ws_pct"] and round(m["ws_pct"]))
-
-    fehlt = (["Börsenpreis"] if not preis else ["Preisvergleich mit dem Jahr"] if u and "preis" not in u["noten"] else []) + ([] if nachbar else ["Nachbarländer"]) + ([] if stunden_mix else ["Stundenwerte"])
-    return {"tag": d.isoformat(), "version": VERSION, "wort": u and u["wort"], "stufe": u and u["stufe"], "platz": u and u["platz"],
-            "von": u and u["von"], "szenen": T.szenen, "fehlt": fehlt, "vergleichstage": len(vorher),
+    fehlt = [n for n, da in (("Strommix je Stunde", stunden_mix), ("Verbrauch", last), ("Börsenpreis", preis), ("Nachbarländer", nachbar),
+                             ("Netzeingriffe", netz), ("Netzfrequenz", hz)) if not da]
+    if u and preis and "preis" not in u["noten"]:
+        fehlt.append("Preisvergleich mit dem Jahr")
+    return {"tag": tag, "version": VERSION, "wort": u and u["wort"], "stufe": u and u["stufe"], "platz": u and u["platz"],
+            "von": u and u["von"], "szenen": szenen, "fehlt": fehlt, "vergleichstage": len(vorher),
             "werte": {k: x[k] and round(x[k], 1) for k in ("wind", "sonne", "fossil")} | {"preis": preis and round(preis["mittel"], 1)}}
 
 
@@ -422,10 +323,10 @@ def rechne(tag=None):
         except Exception as e:
             print("bericht:", fn.__name__, e, flush=True)
             return None
-    preis, last, nachbar = hole(preis_tag), hole(last_tag), hole(nachbarn)
+    preis, last, nachbar, netz, hz = (hole(fn) for fn in (preis_tag, last_tag, nachbarn, netz_tag, frequenz_tag))
     std = hole(lambda t: energy.mix(t.isoformat())["hours"]) or []
     tage[-1]["preis"] = preis and preis["mittel"]           # Berichtstag immer aus denselben Viertelstunden wie die Grafik
-    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar)
+    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar, netz, hz)
 
 
 # --------------------------------------------------------------------------- Ton und Ablage
