@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 rc=0
-for d in statisch collector web keller ops; do
+for d in statisch collector web keller ops stimme; do
   echo "== $d"
   python3 -m pytest -q -rs -p no:cacheprovider "tests/$d" "$@" || rc=1
 done

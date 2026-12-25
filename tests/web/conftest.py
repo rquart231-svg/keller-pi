@@ -21,6 +21,6 @@ def wie_im_container(tmp_path_factory):
     (d / "config").symlink_to(ROOT / "config")
     os.chdir(d)
     start = threading.Thread.start
-    threading.Thread.start = lambda self: None if self.name in ("control", "datencheck") else start(self)
+    threading.Thread.start = lambda self: None if self.name in ("control", "datencheck", "bericht") else start(self)
     yield
     threading.Thread.start = start
