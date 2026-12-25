@@ -173,18 +173,21 @@ def netz_tag(d):
     if not x:
         return None
     davor = [w[k][0] for k in sorted(w) if (d - timedelta(days=365)).isoformat() <= k < d.isoformat()]
-    return {"runter": x[0], "oeko": x[1], "reihe": davor + [x[0]]}
+    _, _, ende = energy.local_day(d.isoformat())
+    return {"runter": x[0], "oeko": x[1], "reihe": davor + [x[0]], "vorlaeufig": time.time() < ende + 48 * 3600}
 
 
 def frequenz_tag(d):
-    """Netzfrequenz am Haus in Minutenmitteln: tiefster und höchster Wert, Verlauf je 10 Minuten (der auffälligste Wert).
+    """Netzfrequenz am Haus: tiefster und höchster Wert, Verlauf je 10 Minuten (der auffälligste Wert). Gerechnet wird mit dem Median
+    je Minute und davon dem Median aus drei Minuten, damit einzelne Messfehler nie als Störung gelten.
     None, wenn mehr als ein Fünftel des Tages fehlt. Werte außerhalb 49 bis 51 Hz sind Messlücken oder Inselbetrieb."""
     _, s, _ = energy.local_day(d.isoformat())
     n = int(stunden(d) * 3600)
-    res = energy.vm_range("avg_over_time(deye_grid_frequency[1m])", s + 60, s + n, 60)
+    res = energy.vm_range("quantile_over_time(0.5, deye_grid_frequency[1m])", s + 60, s + n, 60)
     v = [(float(t) - 60, float(x)) for t, x in (res[0]["values"] if res else []) if 49 < float(x) < 51]
     if len(v) < .8 * n / 60:
         return None
+    v = [(t, sorted((a, x, b))[1]) for (_, a), (t, x), (_, b) in zip(v, v[1:], v[2:])]
     je = {}
     for t, x in v:
         k = t - (t - s) % 600
@@ -210,7 +213,7 @@ def nachbarn(d):
 
 
 def _geld(d):
-    """Euro, je Viertelstunde mit dem Börsenpreis gerechnet: Wert des Imports und was beim Export unter null draufgezahlt wurde.
+    """Euro, je Viertelstunde mit dem Börsenpreis gerechnet: Wert des Imports (abzüglich Export) und was beim Export unter null draufgezahlt wurde.
     Leer, wenn eine Viertelstunde fehlt."""
     slots = energy.prices(d.isoformat())["slots"]
     _, s, _ = energy.local_day(d.isoformat())
@@ -219,7 +222,7 @@ def _geld(d):
     if not slots or any(x["spot"] is None or int(x["t"]) not in mw for x in slots):
         return {}
     euro = [(mw[int(x["t"])], mw[int(x["t"])] * 250 * x["spot"] / 100) for x in slots]          # MW -> kWh je Viertelstunde, ct -> €
-    return {"importwert": sum(e for m, e in euro if m > 0), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
+    return {"importwert": sum(e for _, e in euro), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
 
 
 # --------------------------------------------------------------------------- Vergleich und Urteil
@@ -303,6 +306,8 @@ def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None,
 
     fehlt = [n for n, da in (("Strommix je Stunde", stunden_mix), ("Verbrauch", last), ("Börsenpreis", preis), ("Nachbarländer", nachbar),
                              ("Netzeingriffe", netz), ("Netzfrequenz", hz)) if not da]
+    if netz and netz.get("vorlaeufig") and not any(z["art"] == "netz" for z in szenen):
+        fehlt.append("vollständige Meldung der Netzeingriffe")          # kommt später, der Bericht wird dann ergänzt
     if u and preis and "preis" not in u["noten"]:
         fehlt.append("Preisvergleich mit dem Jahr")
     return {"tag": tag, "version": VERSION, "wort": u and u["wort"], "stufe": u and u["stufe"], "platz": u and u["platz"],
@@ -386,10 +391,24 @@ def vertone(b):
 
 
 def schritt():
-    """Neuen Bericht bauen, wenn es einen neuen Tag gibt, die Zahlen nachgebessert wurden oder der Ton noch fehlt."""
+    """Jüngsten Tag bauen, danach den Tag davor noch einmal prüfen: Netzeingriffe und andere Zahlen werden oft später gemeldet."""
     b = rechne()
     if not b:
         return
+    _bauen(b)
+    davor = date.fromisoformat(b["tag"]) - timedelta(days=1)
+    if lade(davor.isoformat()):
+        b = rechne(davor)
+        if b:
+            _bauen(b)
+    for tag in vorhanden()[:-KEEP]:
+        for n in os.listdir(DATA):
+            if n.startswith(tag):
+                os.remove(os.path.join(DATA, n))
+
+
+def _bauen(b):
+    """Neu ablegen und sprechen lassen, wenn es den Tag noch nicht gibt, die Zahlen nachgebessert wurden oder der Ton noch fehlt."""
     alt = lade(b["tag"])
     k = kennung(b)
     if alt and alt["version"] == VERSION and alt["ton"]:
@@ -402,10 +421,6 @@ def schritt():
         _ablegen(b, k, mp3, zeiten)
         for n in os.listdir(DATA):                  # Ton der vorigen Fassung
             if n.startswith(b["tag"] + "-") and n != f"{b['tag']}-{k}.mp3":
-                os.remove(os.path.join(DATA, n))
-    for tag in vorhanden()[:-KEEP]:
-        for n in os.listdir(DATA):
-            if n.startswith(tag):
                 os.remove(os.path.join(DATA, n))
 
 

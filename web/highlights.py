@@ -108,7 +108,7 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz):
     """Alle Highlights des Tages und, falls zu wenig auffiel, die Grundwerte (gewicht unter 0)."""
     x, vorher, d = tage[-1], tage[:-1], tage[-1]["d"]
     out = []
-    R = {k: rang([y[k] for y in vorher], x[k]) for k in ("wind", "sonne", "ws", "fossil", "preis")}
+    R = {k: rang([y[k] for y in vorher], x[k]) for k in ("wind", "sonne", "fossil", "preis")}
 
     def mittel(k):
         w = [y[k] for y in vorher if y[k] is not None]
@@ -155,9 +155,8 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz):
     # Kohle und Gas
     p, anteil = R["fossil"], zahl(100 * x["fossil"] / x["erz"])
     if p is not None and p >= 70:
-        trotz = R["ws"] is not None and R["ws"] >= 60
         out.append(_hl("mix", "Viel Kohle und Gas", 1.8 * (p - 50), -1, [
-            f"{'Trotzdem liefen' if trotz else 'Dafür liefen'} viele Kohle- und Gaskraftwerke, sie lieferten {anteil} Prozent des Stroms."], **mix_daten))
+            f"Viele Kohle- und Gaskraftwerke mussten laufen, sie lieferten {anteil} Prozent des Stroms."], **mix_daten))
     elif p is not None and p <= 30:
         out.append(_hl("mix", "Wenig Kohle und Gas", 1.8 * (50 - p), 1, [
             f"Kohle und Gas lieferten nur {gw(x['fossil'])} Gigawatt, üblich sind {gw(m['fossil'])}."], **mix_daten))

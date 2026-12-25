@@ -144,17 +144,23 @@ RD_GRENZE = 40      # GW im Tagesmittel, mehr gedrosselte Leistung ist unmoeglic
 
 
 def _rd_zeit(x, art):
-    z = datetime.strptime(f"{x[f'{art}_DATUM']} {x[f'{art}_UHRZEIT'][:5]}", "%d.%m.%Y %H:%M")
+    uhr = x[f"{art}_UHRZEIT"][:5]
+    z = datetime.strptime(f"{x[f'{art}_DATUM']} {'00:00' if uhr == '24:00' else uhr}", "%d.%m.%Y %H:%M") + timedelta(days=uhr == "24:00")
     return z.replace(tzinfo=timezone.utc if x["ZEITZONE_VON" if art == "BEGINN" else "ZEITZONE_BIS"].strip().upper() == "UTC" else TZ).timestamp()
 
 
 def rd_je_tag(zeilen):
-    """Gedrosselte Leistung je Kalendertag: {tag: [GW gesamt, GW Erneuerbare]}. Eine Massnahme ueber Mitternacht zaehlt anteilig."""
-    je = {}
+    """Gedrosselte Leistung je Kalendertag: {tag: [GW gesamt, GW Erneuerbare]}. Eine Massnahme ueber Mitternacht zaehlt anteilig.
+    Einzelne unlesbare Zeilen fallen weg; sind es mehr als 5 %, stimmt das Format nicht mehr (ValueError)."""
+    je, falsch, zeilen = {}, 0, list(zeilen)
     for x in zeilen:
         if "Probefahrt" in x.get("GRUND_DER_MASSNAHME", "") or "reduzieren" not in x.get("RICHTUNG", ""):
             continue
-        a, b, mwh = _rd_zeit(x, "BEGINN"), _rd_zeit(x, "ENDE"), _f(x.get("GESAMTE_ARBEIT_MWH"))
+        try:
+            a, b, mwh = _rd_zeit(x, "BEGINN"), _rd_zeit(x, "ENDE"), _f(x.get("GESAMTE_ARBEIT_MWH"))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            falsch += 1
+            continue
         d = datetime.fromtimestamp(a, TZ).date()
         while True:
             n = d + timedelta(days=1)
@@ -167,6 +173,8 @@ def rd_je_tag(zeilen):
             if b <= e:
                 break
             d = n
+    if falsch > .05 * len(zeilen):
+        raise ValueError(f"Redispatch: {falsch} von {len(zeilen)} Zeilen unlesbar")
     return je
 
 
@@ -180,34 +188,42 @@ def rd_datei():
 
 def redispatch_tage(d):
     """{tag: [GW gedrosselt, davon Erneuerbare]} fuer die letzten zwoelf Monate bis Tag d, aus einer Datei. Je Aufruf hoechstens drei
-    Monate neu: der Monat von d alle 6 h, der davor einmal am Tag (Nachmeldungen), aeltere nur einmal. Fehlende Monate folgen spaeter."""
+    Monate neu: der Monat von d alle 6 h, aeltere einmal am Tag, bis sie 30 Tage nach ihrem Ende geladen wurden (Nachmeldungen).
+    Fehlende Monate folgen spaeter, nach einem Fehler ist eine Stunde Pause."""
     alt = rd_datei()
+    if time.time() - redispatch_tage.fehler < 3600:
+        return {t: v for x in alt.values() for t, v in x["tage"].items()}
     monate = [(d.year - (d.month - i <= 0), (d.month - i - 1) % 12 + 1) for i in range(13)]
     geladen, fehler = 0, None
     for i, (y, m) in enumerate(monate):
-        k, a = f"{y}-{m:02d}", date(y, m, 1)
-        frist = 6 * 3600 if i == 0 else 24 * 3600 if i == 1 else None
-        if k in alt and (frist is None or time.time() - alt[k]["t"] < frist):
+        k, a, ende = f"{y}-{m:02d}", date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+        fertig = datetime(ende.year, ende.month, ende.day, tzinfo=TZ).timestamp() + 31 * 86400
+        if k in alt and (alt[k]["t"] > fertig or time.time() - alt[k]["t"] < (6 if i == 0 else 24) * 3600):
             continue
         if geladen == 3:
             break
         geladen += 1
         try:
-            ende = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
             tage = {t: [round(z, 3) for z in v] for t, v in rd_je_tag(_csv("redispatch", a.isoformat(), ende.isoformat())).items() if t.startswith(k)}
-            if any(v[0] > RD_GRENZE for v in tage.values()):
-                raise ValueError("unmoegliche Redispatch-Menge")
-            alt[k] = {"t": time.time(), "tage": tage}
+            alt[k] = {"t": time.time(), "tage": {t: v for t, v in tage.items() if v[0] <= RD_GRENZE}}
+            if len(alt[k]["tage"]) < len(tage):
+                fehler = ValueError("unmoegliche Redispatch-Menge")
+        except ValueError as e:         # dieser Monat ist unlesbar, die anderen gehen vielleicht
+            fehler = e
         except Exception as e:
             fehler = e
             break
     if geladen:
         mark("Netzeingriffe je Tag (netztransparenz)", not fehler, fehler)
+        redispatch_tage.fehler = time.time() if fehler else 0
         alt = {k: v for k, v in alt.items() if k >= f"{d.year - 2}-{d.month:02d}"}
         with open(RD_TAGE + ".tmp", "w") as fh:
             json.dump(alt, fh)
         os.replace(RD_TAGE + ".tmp", RD_TAGE)
     return {t: v for x in alt.values() for t, v in x["tage"].items()}
+
+
+redispatch_tage.fehler = 0
 
 
 @router.get("/eingriffe")

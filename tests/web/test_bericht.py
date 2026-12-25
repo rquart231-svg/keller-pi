@@ -283,7 +283,7 @@ def test_smard_einheiten_und_ausfall(ablage, monkeypatch):
 
 def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
     b = bericht.baue(tage(GUT), stundenmix(), preis(2.3), last(50))
-    monkeypatch.setattr(bericht, "rechne", lambda: json.loads(json.dumps(b)))
+    monkeypatch.setattr(bericht, "rechne", lambda tag=None: json.loads(json.dumps(b)))
     aufrufe = []
 
     def stimme(url, json=None, timeout=None):
@@ -322,7 +322,7 @@ def test_alte_berichte_werden_geloescht_und_blaettern(ablage, monkeypatch):
     monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
     for i in range(bericht.KEEP + 3):
         d = TAG + timedelta(days=i)
-        monkeypatch.setattr(bericht, "rechne", lambda d=d: bericht.baue(tage(GUT, tag=d)))
+        monkeypatch.setattr(bericht, "rechne", lambda tag=None, d=d: bericht.baue(tage(GUT, tag=tag or d)))
         bericht.schritt()
     alle = bericht.vorhanden()
     assert len(alle) == bericht.KEEP and alle[-1] == (TAG + timedelta(days=bericht.KEEP + 2)).isoformat()
@@ -363,13 +363,13 @@ def test_nachbarn_nur_wenn_kein_land_fehlt(monkeypatch):
 
 
 def test_geld_je_viertelstunde(monkeypatch):
-    """8 Viertelstunden 10 GW Import zu 20 ct = 4 Mio. €, 8 Viertelstunden 5 GW Export zu -10 ct = 1 Mio. € draufgezahlt."""
+    """8 Viertelstunden 10 GW Import zu 20 ct = 4 Mio. €, 8 Viertelstunden 5 GW Export zu -10 ct = 1 Mio. € draufgezahlt, zusammen 5."""
     s = int(energy.local_day("2026-12-24")[1])
     mw = [10000] * 8 + [-5000] * 8 + [0] * 80
     slots = [{"t": s + i * 900, "spot": 20.0 if i < 8 else -10.0 if i < 16 else 5.0} for i in range(96)]
     monkeypatch.setattr(energy, "prices", lambda d: {"slots": slots})
     monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(v)] for i, v in enumerate(mw)]}])
-    assert bericht._geld(TAG) == {"importwert": pytest.approx(4e6), "draufgezahlt": pytest.approx(1e6)}
+    assert bericht._geld(TAG) == {"importwert": pytest.approx(5e6), "draufgezahlt": pytest.approx(1e6)}
     monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(v)] for i, v in enumerate(mw[:90])]}])
     assert bericht._geld(TAG) == {}
 
@@ -381,9 +381,9 @@ def test_frequenz_aus_minutenmitteln(monkeypatch):
         monkeypatch.setattr(energy, "vm_range", lambda q, a, b, st: [{"values": [[a + i * st, str(x)] for i, x in enumerate(v)]}])
         return bericht.frequenz_tag(TAG)
     v = [50.0] * 1440
-    v[363], v[700] = 49.85, 0.0                                             # 6:03 Uhr tief; 0 Hz = Messlücke
+    v[362], v[363], v[364], v[700], v[900] = 49.88, 49.85, 49.86, 0.0, 50.4  # 6:03 Uhr tief; 0 Hz = Messlücke, 50,4 = einzelner Messfehler
     r = werte(v)
-    assert r["min"] == (s + 363 * 60, 49.85) and len(r["verlauf"]) == 144 and [s + 360 * 60, 49.85] in r["verlauf"]
+    assert r["min"] == (s + 363 * 60, 49.86) and r["max"][1] == 50 and len(r["verlauf"]) == 144 and [s + 360 * 60, 49.86] in r["verlauf"]
     assert werte([50.0] * 1000) is None
 
 
@@ -409,10 +409,16 @@ def test_redispatch_je_tag():
                           rd("24.12.2026 10:00", "24.12.2026 12:00", "99999", richtung="Wirkleistungseinspeisung erhöhen"),
                           rd("24.12.2026 10:00", "24.12.2026 12:00", "99999", grund="Probefahrt (NetzRes)")])
     assert w == {"2026-12-23": [1.0, 1.0], "2026-12-24": [2.0, 1.0]}
+    gut = [rd("24.12.2026 22:00", "24.12.2026 24:00", "24000", zone="CET")] * 30
+    assert factsx.rd_je_tag(gut + [rd("24.12.2026 10:00", "- -", "9")]) == {"2026-12-24": [pytest.approx(30), pytest.approx(30)]}
+    with pytest.raises(ValueError):
+        factsx.rd_je_tag(gut + [rd("- -", "- -", "9")] * 3)
 
 
 def test_redispatch_laedt_wenig_und_ueberlebt_ausfall(tmp_path, monkeypatch):
     monkeypatch.setattr(factsx, "RD_TAGE", str(tmp_path / "rd.json"))
+    monkeypatch.setattr(factsx.redispatch_tage, "fehler", 0)
+    monkeypatch.setattr(time, "time", lambda: datetime(2026, 2, 21, 5, tzinfo=energy.TZ).timestamp())
     abrufe = []
 
     def csv(name, a, b):
@@ -424,13 +430,32 @@ def test_redispatch_laedt_wenig_und_ueberlebt_ausfall(tmp_path, monkeypatch):
         w = factsx.redispatch_tage(date(2026, 2, 20))
     assert len(abrufe) == 13 and abrufe[-1] == "2025-02" and len(w) == 13 and w["2026-02-15"] == [1.0, 1.0]
     monkeypatch.setattr(bericht, "stunden", lambda d: 24)
-    assert bericht.netz_tag(date(2026, 2, 15))["reihe"] == [1.0] * 13 and bericht.netz_tag(date(2026, 2, 16)) is None
+    assert bericht.netz_tag(date(2026, 2, 15))["vorlaeufig"] is False and bericht.netz_tag(date(2026, 2, 15))["reihe"] == [1.0] * 13 and bericht.netz_tag(date(2026, 2, 16)) is None
 
     def weg(*a):
+        abrufe.append("weg")
         raise requests.ConnectionError("weg")
     monkeypatch.setattr(factsx, "_csv", weg)
     monkeypatch.setattr(time, "time", lambda t=time.time(): t + 7 * 3600)
+    assert factsx.redispatch_tage(date(2026, 2, 20)) == w and factsx.redispatch_tage(date(2026, 2, 20)) == w
+    assert abrufe.count("weg") == 1                                        # nach einem Fehler eine Stunde Pause
     assert factsx.redispatch_tage(date(2026, 2, 20)) == w and factsx.SRC["Netzeingriffe je Tag (netztransparenz)"]["ok"] is False
+
+
+def test_unfertige_netzeingriffe_werden_genannt_und_nachgeholt(ablage, monkeypatch):
+    netz = {"runter": 1.0, "oeko": 1.0, "reihe": [i / 50 for i in range(200)] + [1.0], "vorlaeufig": True}
+    assert "vollständige Meldung der Netzeingriffe" in bericht.baue(tage(GUT), netz=netz)["fehlt"]
+    assert not any("Netzeingriffe" in x for x in bericht.baue(tage(GUT), netz={**netz, "vorlaeufig": False})["fehlt"])
+    # Der Tag davor wird noch einmal geprüft und ergänzt
+    menge = {}
+    monkeypatch.setattr(bericht, "rechne", lambda tag=None: bericht.baue(tage(GUT, tag=tag or heute), netz={**netz, "runter": menge.get(tag, 1.0)}))
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
+    heute = TAG
+    bericht.schritt()
+    heute = TAG + timedelta(days=1)
+    menge[TAG] = 6.0
+    bericht.schritt()
+    assert "Leitungen waren überlastet" in text(bericht.lade("2026-12-24")) and bericht.vorhanden() == ["2026-12-24", "2026-12-25"]
 
 
 def test_datencheck_prueft_die_netzeingriffe(monkeypatch):
