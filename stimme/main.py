@@ -1,4 +1,5 @@
-"""Dienst „stimme“: macht aus Sätzen gesprochenes Deutsch (Piper, Stimme „Thorsten“, CC0). Läuft ganz auf dem Pi, ohne Internet.
+"""Dienst „stimme“: macht aus Sätzen gesprochenes Deutsch (Piper, Stimme „Thorsten“, CC0). Läuft ganz auf dem Pi;
+nur beim allerersten Start wird die Stimme geladen.
 
 POST /sprich  {"saetze": [{"text": "...", "pause": 0.3}, ...]}  ->  siehe sprich.py
 GET  /health
@@ -10,6 +11,8 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import laden
 
 MAX_SAETZE, MAX_ZEICHEN, MAX_BYTES, TIMEOUT = 80, 6000, 100_000, 900
 SPRICH = str(Path(__file__).with_name("sprich.py"))
@@ -62,6 +65,8 @@ class Handler(BaseHTTPRequestHandler):
             auftrag = pruefe(self.rfile.read(n))
         except (ValueError, KeyError, TypeError) as e:
             return self.antwort(400, json.dumps({"fehler": str(e)}).encode())
+        if not laden.da():
+            return self.antwort(503, b'{"fehler": "Stimme wird noch geladen"}')
         if not _lock.acquire(blocking=False):
             return self.antwort(503, b'{"fehler": "spricht gerade"}')
         try:
@@ -77,4 +82,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=laden.sicherstellen, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()

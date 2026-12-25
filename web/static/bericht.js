@@ -14,7 +14,7 @@ const std=t=>parseInt(HF.format(new Date(t*1000)),10)%24;
 const datum=(iso,o)=>new Date(iso+"T12:00:00Z").toLocaleDateString("de-DE",Object.assign({timeZone:"UTC"},o));
 const K={t:"#e9eef4",d:"#9aa8b8",l:"#2a3b4e",acc:"#46c6ef",good:"#3ecf8e",mid:"#f6c344",bad:"#ff6159"};
 const STUFE=[K.bad,"#ff9a5c",K.mid,"#9bd67a",K.good];
-const MIX=["#76849a","#e8743b","#46c6ef","#1f8a57","#f6c344"];             // Kohle, Gas, Wind, Biomasse/Wasser, Sonne (mix.namen)
+const MIX=["#76849a","#e8743b","#46c6ef","#1f8a57","#f6c344","#c9d3dd"];             // Kohle, Gas, Wind, Biomasse/Wasser, Sonne, Übrige (mix.namen)
 const KAL=["#e8743b","#9a5f45","#4a5666","#3b83a1","#46c6ef"];             // schlecht … gut, auch bei Farbschwäche unterscheidbar
 
 /* wie lange her? Der Ton nennt nur das Datum, „gestern“ steht auf dem Schirm und stimmt immer */
@@ -115,7 +115,7 @@ function gMix(z){const d=z.daten,R=d.stunden;if(!R.length)return svg(364,tx(320,
   const X=i=>x0+(624-x0)*i/(n-1),Y=v=>y0+h-h*v/mx;let s="",u=R.map(()=>0);
   const schritt=mx>60?20:mx>25?10:5;for(let v=0;v<mx;v+=schritt)s+=`<path d="M${x0} ${Y(v).toFixed(1)}H624" stroke="${K.l}"/>`+tx(x0-8,Y(v)+5,v,{s:15,a:"end"});
   for(let j=0;j<k;j++){const o=u.map((v,i)=>v+R[i][j+1]);
-    s+=`<path d="M${o.map((v,i)=>X(i).toFixed(1)+" "+Y(v).toFixed(1)).join(" L")} L${u.map((v,i)=>X(i).toFixed(1)+" "+Y(v).toFixed(1)).reverse().join(" L")}Z" fill="${MIX[j]}" stroke="#0e151d" stroke-width="2" ${j>1?`class="mixandere"`:""}/>`;u=o}
+    s+=`<path d="M${o.map((v,i)=>X(i).toFixed(1)+" "+Y(v).toFixed(1)).join(" L")} L${u.map((v,i)=>X(i).toFixed(1)+" "+Y(v).toFixed(1)).reverse().join(" L")}Z" fill="${MIX[j]}" stroke="#0e151d" stroke-width="2"/>`;u=o}
   let lx=x0;d.namen.forEach((m,j)=>{s+=`<rect x="${lx}" y="33" width="14" height="14" rx="4" fill="${MIX[j]}"/>`+tx(lx+20,46,e(m),{s:16,c:K.t});lx+=30+m.length*8.6*FS});
   s+=tx(x0-40,17,"Gigawatt je Stunde",{s:15})+ZEIT(R,X,y0+h+22);
   if(d.last)s+=st(1,`<path d="M${x0} ${Y(d.last).toFixed(1)}H624" stroke="${K.t}" stroke-width="2" stroke-dasharray="7 6"/>`+tx(620,Y(d.last)-8,`Verbrauch im Schnitt ${n1(d.last)} GW`,{s:16,w:700,c:K.t,r:1,a:"end"}));
@@ -136,11 +136,10 @@ const wieGut=p=>p==null?["–",K.d]:p>=60?["gut",K.good]:p<=40?["schlecht",K.bad
 function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
   [["ws","Wind und Sonne"],["fossil","Kohle und Gas"],["preis","Preis"]].forEach(([k,t],i)=>{const [w,c]=wieGut(N[k]),x=20+i*205;
     s+=st(Math.min(i,1),`<rect x="${x}" y="8" width="192" height="84" rx="14" fill="#131f2b" stroke="${K.l}"/><circle cx="${x+24}" cy="64" r="9" fill="${c}"/>`+tx(x+16,37,t,{s:16})+tx(x+42,71,w,{s:22,w:800,c:K.t}))});
-  if(d.jahr){const J=d.jahr,pk=J.map(x=>x[1]).filter(x=>x!=null).sort((a,b)=>a-b),q5=v=>Math.min(4,Math.floor(5*pk.filter(p=>p<v).length/pk.length));
-    const d0=Date.parse(J[0][0]),wt=(new Date(d0).getUTCDay()+6)%7,cell=600/54;let mon=-1;s+=tx(20,124,"Jeder Tag seit einem Jahr",{s:17,c:K.t,w:650});
-    J.forEach(([t,p],i)=>{const nr=Math.round((Date.parse(t)-d0)/864e5)+wt,x=20+Math.floor(nr/7)*cell,y=158+nr%7*(cell*1.9),l=i==J.length-1,dt=new Date(t+"T12:00Z");
+  if(d.jahr){const J=d.jahr,d0=Date.parse(J[0][0]),wt=(new Date(d0).getUTCDay()+6)%7,cell=600/54;let mon=-1;s+=tx(20,124,"Jeder Tag seit einem Jahr",{s:17,c:K.t,w:650});
+    J.forEach(([t,p,stufe],i)=>{const nr=Math.round((Date.parse(t)-d0)/864e5)+wt,x=20+Math.floor(nr/7)*cell,y=158+nr%7*(cell*1.9),l=i==J.length-1,dt=new Date(t+"T12:00Z");
       if(dt.getUTCDate()<=7&&nr%7==0&&dt.getUTCMonth()!=mon){mon=dt.getUTCMonth();if(x<590)s+=tx(x,150,dt.toLocaleDateString("de-DE",{month:"short",timeZone:"UTC"}).replace(".",""),{s:13})}
-      s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(cell-2).toFixed(1)}" height="${(cell*1.9-2).toFixed(1)}" rx="2.5" fill="${p==null?"#1a2531":KAL[q5(p)]}"${l?` stroke="#fff" stroke-width="3"`:""}><title>${e(datum(t,{day:"numeric",month:"long",year:"numeric"}))}: ${p==null?"keine Daten":p+" von 100 Punkten"}</title></rect>`});
+      s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(cell-2).toFixed(1)}" height="${(cell*1.9-2).toFixed(1)}" rx="2.5" fill="${p==null?"#1a2531":KAL[stufe]}"${l?` stroke="#fff" stroke-width="3"`:""}><title>${e(datum(t,{day:"numeric",month:"long",year:"numeric"}))}: ${p==null?"keine Daten":p+" von 100 Punkten"}</title></rect>`});
     const kx=30+62*FS;s+=tx(20,344,"schlecht",{s:15});KAL.forEach((c,i)=>s+=`<rect x="${(kx+i*24).toFixed(0)}" y="332" width="20" height="14" rx="3" fill="${c}"/>`);s+=tx(kx+126,344,"gut",{s:15})+`<rect x="${(kx+178).toFixed(0)}" y="331" width="14" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.5"/>`+tx(kx+200,344,"dieser Tag",{s:15});}
   else s+=tx(320,200,`${f(d.ws_pct)} % aus Wind und Sonne`,{a:"middle",s:30,w:800,c:K.t});
   return svg(358,s,"Fazit und Jahresübersicht")}
@@ -158,10 +157,12 @@ function ton(){if(!au){au=new Audio();au.preload="auto";
     au.onended=()=>{laeuft=false;angefangen=false;knopf()};
     au.onpause=()=>{if(mitTon()&&!au.ended){laeuft=false;knopf()}};au.onplay=()=>{laeuft=true;knopf()};
     au.onerror=()=>{if(!au.getAttribute("src"))return;au._kaputt=true;if(laeuft){uhrAb=performance.now()}hinweis()}}return au}
-function quelle(u){const a=ton();if(a.getAttribute("src")!=u){a._kaputt=false;a.src=u}}
+const los=()=>{const p=au.play();if(p)p.catch(x=>{if(x&&x.name=="NotSupportedError"){au._kaputt=true;uhrAb=performance.now();hinweis()}else if(x&&x.name=="NotAllowedError"){laeuft=false;knopf()}})};
+// Neue Quelle: Läuft der Bericht schon (von der Kachel gestartet, inzwischen neu vertont), spielt der neue Ton gleich weiter
+function quelle(u){const a=ton();if(a.getAttribute("src")!=u){const an=laeuft;a._kaputt=false;a.src=u;if(an){laeuft=true;los()}}}
 function spiele(an){if(!B)return;angefangen=an||angefangen;
-  if(an){if(zeit()>=B.dauer-.2)springe(0);
-    if(mitTon()){const p=au.play();laeuft=true;if(p)p.catch(x=>{if(x&&x.name=="NotSupportedError"){au._kaputt=true;uhrAb=performance.now();hinweis()}else if(x&&x.name=="NotAllowedError"){laeuft=false;knopf()}})}
+  if(an){if(zeit()>=B.dauer-.2)springe(0);satz=-1;   // Satz neu setzen: vorher stand dort „Tippe auf Abspielen“
+    if(mitTon()){laeuft=true;los()}
     else{uhrAb=performance.now();laeuft=true}}
   else{if(mitTon())au.pause();else uhr=zeit();laeuft=false}
   knopf();lauf()}
@@ -222,7 +223,7 @@ function aufbau(){const el=q("#v-bericht");mount=B.tag+B.kennung+B.ton;
    <div class="brctl"><button class="brplay"></button><div class="brseg">${B.szenen.map((z,i)=>`<button data-k="${i}" aria-label="${e(z.titel)}"><i><b></b></i><span>${e(z.titel)}</span></button>`).join("")}</div></div>
    <div class="brnote"><span class="brton"></span>${B.fehlt.length?`Für diesen Tag fehlen: ${e(B.fehlt.join(", "))}. `:""}<details><summary>So entsteht das Urteil</summary>
     Drei Fragen zählen gleich viel: Wie viel Strom kam aus Wind und Sonne? Wie viel Kohle und Gas war nötig? Was kostete der Strom an der Börse? Für jede Frage zählt, wie viele der letzten ${f(B.vergleichstage)} Tage schlechter waren.
-    Alle Tage werden danach sortiert und in fünf gleich große Gruppen geteilt, von „sehr gut“ bis „sehr schlecht“. Das Urteil vergleicht also mit dem letzten Jahr, nicht mit einem Ziel. Austausch mit den Nachbarn, CO₂ und Verbrauch zählen nicht mit.<br>
+    Alle Tage werden danach sortiert und in fünf gleich große Gruppen geteilt, von „sehr gut“ bis „sehr schlecht“. Fehlt der Preis, zählen nur die beiden anderen Fragen. Das Urteil vergleicht also mit dem letzten Jahr, nicht mit einem Ziel. Austausch mit den Nachbarn, CO₂ und Verbrauch zählen nicht mit.<br>
     Solarstrom, der direkt in den Häusern verbraucht wird, fehlt in den Zahlen. Quellen: SMARD (Bundesnetzagentur), Energy-Charts (Fraunhofer ISE), Umweltbundesamt (CO₂). Text aus festen Regeln, Stimme „Thorsten“ (Piper) auf dem Pi.</details></div></div>`;
   R={};el.querySelectorAll(".brfig [data-r]").forEach(x=>R[x.dataset.r]=x);pose={};akt=satz=-1;
   el.querySelector(".brplay").onclick=()=>spiele(!laeuft);
@@ -239,7 +240,15 @@ async function hole(tag,weiter){
   catch(x){fehler=x;if(!B)q("#v-bericht").innerHTML=`<div class="card"><h2>Tagesbericht Energiewende</h2><p class="muted">${x.message=="404"?"Der erste Bericht entsteht gerade. Das dauert ein paar Minuten.":"Der Bericht lässt sich gerade nicht laden."}</p></div>`}
   laedt=null}
 // Von der Kachel gestartet: Der Ton läuft schon (B ist leer), der Bericht kommt dazu
-window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .br")){lauf();return}if(!B&&angefangen&&KZ)hole(KZ.tag,true);else hole()};
+window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .br")){lauf();auffrischen();return}if(!B&&angefangen&&KZ)hole(KZ.tag,true);else hole()};
+
+// Seite bleibt offen (Fernseher, Web-App im Speicher): „gestern“ nachführen und neuen Bericht oder nachgereichten Ton holen
+async function auffrischen(){if(!B||!mount||q("#v-bericht").hidden||document.hidden||laeuft||laedt)return;
+  const w=q("#v-bericht .brtop small");if(w)w.textContent=vorTagen(B.tag);
+  if(B.vor)return;                                        // ein älterer Tag wurde bewusst aufgeblättert
+  try{const k=await api("bericht/kurz");if(!laeuft&&!laedt&&veraltet(B,k,angefangen))hole()}catch(x){}}
+const veraltet=(b,k,mitten)=>k.tag!=b.tag||(!mitten&&k.mp3!=b.mp3);
+setInterval(auffrischen,3*60e3);
 
 /* ---------- Kachel auf der Startseite ---------- */
 let kT=0;
@@ -253,7 +262,7 @@ function kachel(){const el=q("#box-bericht");if(!el)return;
     B=null;mount=null;show("bericht",true)}}
 async function ladeKachel(){if(Date.now()-kT>5*60e3){kT=Date.now();try{KZ=await api("bericht/kurz")}catch(x){if(x.message=="404")KZ=false;else kT=0}}kachel()}
 document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="home")ladeKachel();if(v!="bericht"&&laeuft){spiele(false);if(au)au.pause();laeuft=false}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden)lauf()});
-window.BERICHT={figur,mundPfad,plan,satzBei,szeneBei,vorTagen,G};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}});
+window.BERICHT={figur,mundPfad,plan,satzBei,szeneBei,vorTagen,veraltet,G};
 if(typeof view!="undefined"){if(view=="bericht")window.renderBericht();else if(view=="home")ladeKachel()}
 })();

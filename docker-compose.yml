@@ -177,6 +177,8 @@ services:
     build: ./stimme
     read_only: true
     tmpfs: [/tmp]
+    volumes:
+      - stimme-modell:/modell      # Sprachmodell, beim ersten Start geladen; ohne Modell bleibt der Dienst gesund
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
@@ -227,3 +229,6 @@ services:
     depends_on: [web, go2rtc]
     logging: *logging
     restart: unless-stopped
+
+volumes:
+  stimme-modell:

@@ -27,8 +27,8 @@ def tage(letzter, n=365, tag=TAG):
         q = ((i * 137) % n) / n                    # gut gemischt, 0 = schlechtester Tag
         wind, sonne, fossil = 2 + 38 * q, 1 + 18 * q, 45 - 40 * q
         out.append({"d": tag - timedelta(days=n - i), "wind": wind, "sonne": sonne, "ws": wind + sonne, "fossil": fossil, "erz": 60.0,
-                    "ws_pct": 100 * (wind + sonne) / 60, "co2": 600 - 500 * q, "preis": 20 - 18 * q, "last": 55.0})
-    return out + [{"d": tag, "erz": 60.0, "last": 55.0, "ws": letzter["wind"] + letzter["sonne"],
+                    "ws_pct": 100 * (wind + sonne) / 60, "co2": 600 - 500 * q, "preis": 20 - 18 * q})
+    return out + [{"d": tag, "erz": 60.0, "ws": letzter["wind"] + letzter["sonne"],
                    "ws_pct": 100 * (letzter["wind"] + letzter["sonne"]) / 60, **letzter}]
 
 
@@ -80,6 +80,10 @@ def test_zu_wenige_tage_oder_fehlender_preis():
     u = bericht.urteil(ohne)
     assert set(u["noten"]) == {"ws", "fossil"} and u["wort"] == "sehr gut"
     b = bericht.baue(ohne, [], None, None, None)
+    assert "Der Strompreis fehlt in diesem Urteil" in text(b)
+    b = bericht.baue([{**x, "preis": None} for x in ohne[:-1]] + [{**ohne[-1], "preis": 8.2}], stundenmix(), preis(8.2), 50, None)
+    assert "Der Strompreis fehlt in diesem Urteil" in text(b) and "Preisvergleich mit dem Jahr" in b["fehlt"]
+    b = bericht.baue(ohne, [], None, None, None)
     assert "Börse" not in text(b) and {"Börsenpreis", "Nachbarländer", "Stundenwerte"} == set(b["fehlt"])
 
 
@@ -124,13 +128,15 @@ def test_aussprache():
     assert g("Wir schauen auf Donnerstag, den 24. Dezember.") == "Wir schauen auf Donnerstag, den vierundzwanzigsten Dezember."
     assert g("Freitag, den 1. Mai") == "Freitag, den ersten Mai" and g("den 31. Januar") == "den einunddreißigsten Januar"
     assert g("um 1 Uhr, um 21 Uhr") == "um ein Uhr, um 21 Uhr" and "C O zwei" in g("168 Gramm CO₂")
-    assert len(bericht.ORD) == 32
+    for x in ("im Schnitt 18,1 Cent je", "im Schnitt 5,1 Gigawatt", "mit 21,1 Gigawatt", "mit 11 Gigawatt"):
+        assert g(x) == x
+    assert g("im Schnitt 1 Gigawatt") == "im Schnitt ein Gigawatt" and len(bericht.ORD) == 32
 
 
 def test_tageslaenge_bei_zeitumstellung(monkeypatch):
     assert (bericht.stunden(date(2026, 3, 29)), bericht.stunden(date(2026, 10, 25)), bericht.stunden(TAG)) == (23, 25, 24)
     x = lambda q: [(date(2026, 3, 29), 50, 60, q, {"Wind": 230000, "Gas": 230000}, None)]
-    monkeypatch.setattr(bericht, "smard_tage", lambda: {"preis": {}, "last": {}})
+    monkeypatch.setattr(bericht, "smard_preise", dict)
     monkeypatch.setattr(energy, "mix_daily", lambda: x("SMARD Tageswerte"))
     assert bericht.tageswerte()[0]["wind"] == pytest.approx(10)            # 230 GWh in 23 h
     monkeypatch.setattr(energy, "mix_daily", lambda: x("Energy-Charts"))
@@ -138,7 +144,7 @@ def test_tageslaenge_bei_zeitumstellung(monkeypatch):
 
 
 def test_vergleich_nur_mit_den_365_tagen_davor(monkeypatch):
-    monkeypatch.setattr(bericht, "smard_tage", lambda: {"preis": {"2026-12-24": 8.2}, "last": {}})
+    monkeypatch.setattr(bericht, "smard_preise", lambda: {"2026-12-24": 8.2})
     monkeypatch.setattr(energy, "mix_daily", lambda: [(TAG - timedelta(days=i), 50, 60, "SMARD", {"Wind": 24000 * (i + 1)}, None) for i in range(800, -1, -1)])
     t = bericht.tageswerte()
     assert len(t) == 366 and t[-1]["d"] == TAG and t[-1]["wind"] == pytest.approx(1) and t[-1]["preis"] == 8.2
@@ -159,7 +165,7 @@ class Antwort:
 @pytest.fixture
 def ablage(tmp_path, monkeypatch):
     monkeypatch.setattr(bericht, "DATA", str(tmp_path / "b"))
-    monkeypatch.setattr(bericht.smard_tage, "fehler", 0)
+    monkeypatch.setattr(bericht.smard_preise, "fehler", 0)
     return tmp_path / "b"
 
 
@@ -169,18 +175,21 @@ def test_smard_einheiten_und_ausfall(ablage, monkeypatch):
     def get(url, **k):
         if "index" in url:
             return Antwort({"timestamps": [1, 2]})
-        return Antwort({"series": [[ms, 82.0 if "/4169/" in url else 1145475.0], [ms + 864e5, None]]})
+        return Antwort({"series": [[ms, 82.0 if "/4169/" in url else 999.0], [ms + 864e5, None]]})
     monkeypatch.setattr(requests, "get", get)
-    r = bericht.smard_tage()
-    assert r["preis"] == {"2026-12-24": 8.2} and r["last"]["2026-12-24"] == pytest.approx(47.7, abs=.05)   # ct/kWh und GW
+    r = bericht.smard_preise()
+    assert r == {"2026-12-24": 8.2}                                         # €/MWh -> ct/kWh
 
     def kaputt(*a, **k):
         raise requests.ConnectionError("weg")
     monkeypatch.setattr(requests, "get", kaputt)
-    assert bericht.smard_tage() == r                                        # frisch genug: kein Abruf
+    assert bericht.smard_preise() == r                                        # frisch genug: kein Abruf
     monkeypatch.setattr(time, "time", lambda t=time.time(): t + 86400)
-    assert bericht.smard_tage()["preis"] == r["preis"]                       # alter Stand gilt weiter
-    assert bericht.smard_tage.fehler > 0
+    assert bericht.smard_preise() == r                       # alter Stand gilt weiter
+    assert bericht.smard_preise.fehler > 0
+    monkeypatch.setattr(bericht.smard_preise, "fehler", 0)
+    monkeypatch.setattr(requests, "get", lambda u, **k: Antwort({"timestamps": [1], "series": [[ms, 82000.0]]}))
+    assert bericht.smard_preise() == r                                       # Einheit plötzlich anders: nicht übernehmen
 
 
 def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
@@ -248,25 +257,50 @@ def test_luecken_im_preis(monkeypatch):
     assert bericht.preis_tag(TAG) is None
 
 
-def test_nachbarn_nur_mit_vollem_tag(monkeypatch):
-    s = energy.local_day("2026-12-24")[1]
+def test_nachbarn_nur_wenn_kein_land_fehlt(monkeypatch):
+    monkeypatch.setattr(bericht.grid, "day_flows", lambda a, b: {("fr", "2026-12-24"): [48000, 0], ("pl", "2026-12-24"): [0, 24000]})
 
-    def fluss(ende):
-        def f(a, b, last):
-            last["2026-12-24"] = ende
-            return {("fr", "2026-12-24"): [48000, 0], ("pl", "2026-12-24"): [0, 24000]}
-        return f
-    monkeypatch.setattr(bericht.grid, "day_flows", fluss(s + 23.75 * 3600))
-    assert bericht.nachbarn(TAG) == {"saldo": 1.0, "land": [("fr", 2.0), ("pl", -1.0)]}
-    monkeypatch.setattr(bericht.grid, "day_flows", fluss(s + 18 * 3600))
-    assert bericht.nachbarn(TAG) is None
+    def werte(tag, davor):
+        monkeypatch.setattr(energy, "vm_instant", lambda q, t: [{"metric": {"__name__": "cbpf_flow_" + k}, "value": [t, str(v)]} for k, v in
+                                                                (tag if "[86400s]" in q else davor).items()])
+        return bericht.nachbarn(TAG)
+    voll = {"fr": 96, "pl": 96, "sum": 96}
+    davor = {"fr": 384, "pl": 384, "sum": 384}
+    assert werte(voll, davor) == {"saldo": 1.0, "land": [("fr", 2.0), ("pl", -1.0)]}
+    assert werte({**voll, "pl": 40}, davor) is None                         # Lücke bei einem Land
+    assert werte(voll, {**davor, "ch": 288}) is None                        # Land fehlt ganz
+    assert werte({}, {})["saldo"] == 1.0                                    # nur im Archiv: geprüfte Tagessummen
+
+
+def test_datencheck_prueft_die_tagespreise(monkeypatch):
+    import datencheck
+    tag = date(2026, 12, 24)
+    gut = {(tag - timedelta(days=i)).isoformat(): 8.0 for i in range(1, 370)}
+
+    def befunde(p, soll=8.1):
+        monkeypatch.setattr(bericht, "smard_datei", lambda: {"t": 1, "preis": p})
+        c = datencheck.Check(tag)
+        c.agg = lambda *a: soll
+        c.day_prices()
+        return [(f["id"].split(":")[0], f["level"]) for f in c.findings]
+    assert befunde(gut) == [] and befunde({}) == []
+    assert befunde(gut, 80.0) == [("vergleich", "gelb")]
+    assert befunde({k: v for i, (k, v) in enumerate(gut.items()) if i > 9}) == [("luecke", "gelb")]
+    assert ("grenze", "rot") in befunde({**gut, "2026-06-01": 820.0})
+
+
+def test_kalender_passt_zum_urteil():
+    alle = tage(GUT)
+    jahr = bericht.urteil(alle)["jahr"]
+    assert jahr[-1][2] == bericht.urteil(alle)["stufe"]
+    assert all(70 <= sum(x[2] == s for x in jahr) <= 76 for s in range(5))
 
 
 # ------------------------------------------------------------------ Seite
 def seite(code):
     js = (ROOT / "web/static/bericht.js").read_text(encoding="utf-8")
     kopf = ("global.window=global;global.innerWidth=1200;global.document={querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{}};"
-            "global.requestAnimationFrame=()=>0;\n")
+            "global.requestAnimationFrame=()=>0;global.setInterval=()=>0;\n")
     p = subprocess.run(["node", "-"], input=kopf + js + "\nconst T=window.BERICHT;" + code, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout)
@@ -291,6 +325,9 @@ def test_szenen_folgen_dem_ton():
           ["2026-12-24","2026-12-23","2026-12-20"].map(d=>T.vorTagen(d,new Date("2026-12-24T23:30:00Z")))]))""")
     assert [(x["ab"], x["bis"], x["erster"]) for x in r[0]] == [(0, 4, 0), (4, 10, 2)]
     assert r[1] == [0, 0, 0, 1, 1]
+    v = seite("""const b={tag:"2026-12-24",mp3:null};console.log(JSON.stringify([[{tag:"2026-12-25",mp3:null},true],[{tag:"2026-12-24",mp3:"x"},false],
+        [{tag:"2026-12-24",mp3:"x"},true],[{tag:"2026-12-24",mp3:null},false]].map(([k,m])=>T.veraltet(b,k,m))))""")
+    assert v == [True, True, False, False]                                 # neuer Tag immer, neuer Ton nur vor dem Abspielen
     assert r[2] == ["gestern", "vorgestern", "vor 5 Tagen"]                # Ortszeit: in Berlin ist schon der 25.
 
 

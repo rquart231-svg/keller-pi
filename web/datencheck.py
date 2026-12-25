@@ -248,8 +248,29 @@ class Check:
             lands = {t: sum(x[t] for x in by.values()) for t in total if all(t in x for x in by.values())}
             self._pair("summe", "cbpf_flow_sum", "Grenzflüsse", lands, total, 5, 200, "MW", "Länder zusammen", "Saldo")
 
+    def day_prices(self):
+        """Tagespreise für den Jahresvergleich im Tagesbericht (web/bericht.py, eigene Datei): Lücken, Grenzen, Vergleich mit
+        den gespeicherten Viertelstundenpreisen. Noch keine Datei: Dann gibt es auch noch keinen Tagesbericht."""
+        import bericht
+        p = bericht.smard_datei()["preis"]
+        if not p:
+            return
+        self.count += 1
+        tag = self.day - timedelta(days=1)
+        weg = sum((tag - timedelta(days=i)).isoformat() not in p for i in range(365))
+        if weg > 5:
+            self.add("luecke", "smard_tagespreis", "gelb", f"Tagespreise (SMARD): {weg} der letzten 365 Tage fehlen", True)
+        lo, hi = bericht.PREIS_GRENZEN
+        falsch = sum(not lo <= v <= hi for v in p.values())
+        if falsch:
+            self.add("grenze", "smard_tagespreis", "rot", f"Tagespreise (SMARD): {falsch}× unmöglicher Wert", True)
+        soll, ist = self.agg("avg_over_time", EC + "price_day_ahead", self.market), p.get(tag.isoformat())
+        if soll is not None and ist is not None and abs(soll - ist) > 0.3:
+            self.add("vergleich", "smard_tagespreis", "gelb", f"Tagespreis (SMARD) {_n(ist, 2)} ct/kWh, aus den Viertelstunden "
+                                                              f"(Energy-Charts) {_n(soll, 2)} ct/kWh", True)
+
     def run(self):
-        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare):
+        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare, self.day_prices):
             step()
         for market, names in self.missing.items():
             if names:

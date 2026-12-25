@@ -9,8 +9,8 @@ So entsteht das Urteil:
   (sehr gut, gut, mittelmäßig, schlecht, sehr schlecht).
   Import, CO2 und Verbrauch werden genannt, zählen aber nicht mit.
 
-Daten: Strommix je Tag wie bei den Dunkelflauten (energy.mix_daily), Grenzflüsse (grid.day_flows), Börsenpreis und
-Verbrauch der letzten zwölf Monate als Tageswerte von SMARD (einmal am Tag geladen, liegen in DATA). Fehlt etwas, fällt die
+Daten: Strommix je Tag wie bei den Dunkelflauten (energy.mix_daily), Grenzflüsse (grid.day_flows), Börsenpreis der
+letzten zwölf Monate als Tageswerte von SMARD (einmal am Tag geladen, liegen in DATA). Fehlt etwas, fällt die
 Szene oder der Vergleich weg und der Bericht sagt es; es wird nie geschätzt.
 
 Ton: Dienst „stimme“ (Piper). Text, Ton und Mundbewegung liegen zusammen je Tag in DATA (KEEP Tage). Ohne Stimme läuft der
@@ -22,7 +22,7 @@ import os
 import re
 import threading
 import time
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from datetime import date, datetime, timedelta
 
 import requests
@@ -38,7 +38,8 @@ router = APIRouter(prefix="/api/bericht")
 DATA = os.environ.get("BERICHT_DIR", "/app/data/bericht")
 STIMME = os.environ.get("STIMME_URL", "http://stimme:8000")
 SMARD = "https://www.smard.de/app/chart_data"
-SMARD_IDS = {"preis": 4169, "last": 410}
+SMARD_PREIS = 4169
+PREIS_GRENZEN = (-50, 100)  # ct/kWh im Tagesmittel, sonst Quelle oder Einheit falsch
 KEEP = 14               # so viele Berichte bleiben zum Zurückblättern
 MIN_TAGE = 300          # weniger Vergleichstage: kein Vergleich mit dem Jahr
 VERSION = 1             # erhöhen, wenn sich Text oder Aufbau ändern: der jüngste Bericht wird neu gebaut
@@ -74,40 +75,43 @@ def stunden(d):
     return (datetime(n.year, n.month, n.day, tzinfo=TZ).timestamp() - a) / 3600
 
 
-def smard_tage():
-    """Tageswerte Börsenpreis (ct/kWh) und Verbrauch (GW) von SMARD: {"preis": {tag: v}, "last": {tag: v}}. Einmal am Tag geladen,
-    sonst aus der Datei. Schlägt der Abruf fehl, gilt der alte Stand weiter und der Quellen-Wächter erfährt es."""
-    datei = os.path.join(DATA, "smard_tage.json")
+def smard_datei():
     try:
-        with open(datei) as f:
-            alt = json.load(f)
+        with open(os.path.join(DATA, "smard_preise.json")) as f:
+            return json.load(f)
     except (OSError, ValueError):
-        alt = {"t": 0, "preis": {}, "last": {}}
-    if time.time() - alt["t"] < 20 * 3600 or time.time() - smard_tage.fehler < 1800:
-        return alt
-    neu = {"t": time.time(), "preis": dict(alt["preis"]), "last": dict(alt["last"])}
+        return {"t": 0, "preis": {}}
+
+
+def smard_preise():
+    """Börsenpreis je Tag (ct/kWh, Tagesmittel) von SMARD: {tag: preis}. Einmal am Tag geladen, sonst aus der Datei. Schlägt der
+    Abruf fehl oder sind Werte unmöglich, gilt der alte Stand weiter und der Quellen-Wächter erfährt es. Den gespeicherten
+    Stand prüft der tägliche Datencheck gegen die Viertelstundenpreise."""
+    alt = smard_datei()
+    if time.time() - alt["t"] < 20 * 3600 or time.time() - smard_preise.fehler < 1800:
+        return alt["preis"]
+    neu = dict(alt["preis"])
     try:
-        for k, f in SMARD_IDS.items():
-            idx = _smard(f"{SMARD}/{f}/DE/index_day.json")["timestamps"]
-            for ts in idx[-2:]:                     # eine Datei je Kalenderjahr
-                for ms, v in _smard(f"{SMARD}/{f}/DE/{f}_DE_day_{ts}.json").get("series", []):
-                    if v is None:
-                        continue
-                    d = datetime.fromtimestamp(ms / 1000 + 7200, TZ).date()
-                    neu[k][d.isoformat()] = v / 10 if k == "preis" else v / stunden(d) / 1000
-        mark("Tageswerte (SMARD)", True)
+        basis = f"{SMARD}/{SMARD_PREIS}/DE"
+        for ts in _smard(f"{basis}/index_day.json")["timestamps"][-2:]:          # eine Datei je Kalenderjahr
+            for ms, v in _smard(f"{basis}/{SMARD_PREIS}_DE_day_{ts}.json").get("series", []):
+                if v is None:
+                    continue
+                if not PREIS_GRENZEN[0] <= v / 10 <= PREIS_GRENZEN[1]:
+                    raise ValueError(f"unmöglicher Tagespreis {v / 10:g} ct/kWh")
+                neu[datetime.fromtimestamp(ms / 1000 + 7200, TZ).date().isoformat()] = v / 10
+        mark("Tagespreise (SMARD)", True)
     except Exception as e:
-        smard_tage.fehler = time.time()
-        mark("Tageswerte (SMARD)", False, e)
-        return alt
+        smard_preise.fehler = time.time()
+        mark("Tagespreise (SMARD)", False, e)
+        return alt["preis"]
     grenze = (datetime.now(TZ).date() - timedelta(days=800)).isoformat()
-    for k in SMARD_IDS:
-        neu[k] = {d: v for d, v in neu[k].items() if d >= grenze}
-    _schreibe(datei, neu)
+    neu = {d: v for d, v in neu.items() if d >= grenze}
+    _schreibe(os.path.join(DATA, "smard_preise.json"), {"t": time.time(), "preis": neu})
     return neu
 
 
-smard_tage.fehler = 0
+smard_preise.fehler = 0
 
 
 def _smard(url):
@@ -132,7 +136,7 @@ def tageswerte(tag=None):
         return []
     letzter = alle[-1][0]
     alle = [x for x in alle if x[0] >= letzter - timedelta(days=365)]
-    sm = smard_tage()
+    preise = smard_preise()
     out = []
     for d, ws, ren, quelle, cats, _ in alle:
         # Werte aus Stundenmitteln hat mix_daily fest mit 24 h gerechnet, amtliche Tagessummen haben die echte Tageslänge
@@ -140,7 +144,7 @@ def tageswerte(tag=None):
         g = lambda *k: sum(cats.get(x, 0) for x in k) / h / 1000
         out.append({"d": d, "wind": g("Wind"), "sonne": g("Solar"), "ws": g("Wind", "Solar"), "fossil": g("Braunkohle", "Steinkohle", "Gas"),
                     "erz": g(*cats), "ws_pct": ws, "co2": energy.co2_g_kwh(cats),
-                    "preis": sm["preis"].get(d.isoformat()), "last": sm["last"].get(d.isoformat())})
+                    "preis": preise.get(d.isoformat())})
     return out
 
 
@@ -168,12 +172,16 @@ def last_tag(d):
 
 
 def nachbarn(d):
-    """Saldo je Nachbarland in GW (+ = Import). None, wenn Werte vom Abend fehlen."""
-    lastd = {}
-    fl = grid.day_flows(d, d, lastd)
-    k = d.isoformat()
+    """Saldo je Nachbarland in GW (+ = Import). None, wenn einem Land mehr als eine Stunde fehlt: Dann könnte sogar die
+    Richtung falsch sein. Tage aus dem Archiv (nicht in VictoriaMetrics) sind geprüfte Tagessummen."""
+    fl = grid.day_flows(d, d)
+    _, s, _ = energy.local_day(d.isoformat())
     h = stunden(d)
-    if not fl or (k in lastd and lastd[k] < energy.local_day(k)[1] + (h - 1) * 3600):
+    n = int(h * 3600)
+    zaehle = lambda sek: {x["metric"]["__name__"][len("cbpf_flow_"):]: float(x["value"][1]) for x in energy.vm_instant(
+        f'count_over_time({{__name__=~"cbpf_flow_.*"}}[{sek}s]) keep_metric_names', s + n - 1)}
+    tag, zuletzt = zaehle(n), zaehle(n + 3 * 86400)             # wer in den Tagen davor Werte hatte, muss auch heute da sein
+    if not fl or (tag and any(tag.get(cc, 0) < n / 900 - 4 for cc in zuletzt if cc in grid.NEIGH)):
         return None
     per = {cc: (i - x) / h / 1000 for (cc, _), (i, x) in fl.items()}
     return {"saldo": sum(per.values()), "land": sorted(per.items(), key=lambda z: -z[1])}
@@ -209,13 +217,15 @@ def urteil(tage):
     for x in tage:
         n = [note(x, k, r) for k, r in fragen if k in reihen]
         punkte.append(None if None in n else sum(n) / len(n))
-    eigen, da = punkte[-1], [p for p in punkte if p is not None]
-    besser = sum(p > eigen for p in da)
-    anteil = 1 - besser / len(da)                      # 1 = bester Tag
-    stufe = min(4, int(5 * anteil)) if anteil < 1 else 4
-    return {"punkte": round(eigen), "platz": besser + 1, "von": len(da), "stufe": stufe, "wort": STUFEN[stufe],
-            "noten": {k: round(note(heute, k, r)) for k, r in fragen if k in reihen},
-            "jahr": [[x["d"].isoformat(), None if p is None else round(p)] for x, p in zip(tage, punkte)]}
+    da = sorted(p for p in punkte if p is not None)
+
+    def stufe(p):
+        """Fünftel: 0 = sehr schlecht … 4 = sehr gut."""
+        return min(4, int(5 * bisect_right(da, p) / len(da)))
+    eigen = punkte[-1]
+    return {"punkte": round(eigen), "platz": len(da) - bisect_right(da, eigen) + 1, "von": len(da), "stufe": stufe(eigen),
+            "wort": STUFEN[stufe(eigen)], "noten": {k: round(note(heute, k, r)) for k, r in fragen if k in reihen},
+            "jahr": [[x["d"].isoformat(), None if p is None else round(p), None if p is None else stufe(p)] for x, p in zip(tage, punkte)]}
 
 
 def saison(tage, k):
@@ -229,8 +239,8 @@ def saison(tage, k):
 def gesprochen(t):
     """Geschriebenes für die Stimme ausschreiben (sie macht sonst nach „24.“ eine Satzpause und liest „CO₂“ falsch)."""
     t = re.sub(r"\bden (\d{1,2})\. (?=" + "|".join(MONATE) + ")", lambda m: f"den {ORD[int(m[1])]}n ", t)
-    t = re.sub(r"\b1 Uhr", "ein Uhr", t)
-    t = re.sub(r"\b1 (?=Gigawatt|Cent|Gramm)", "ein ", t)
+    t = re.sub(r"(?<![\d,.:])1 Uhr", "ein Uhr", t)
+    t = re.sub(r"(?<![\d,.])1 (?=Gigawatt|Cent|Gramm)", "ein ", t)
     return (t.replace("CO₂", "C O zwei").replace("Börse", "Böhrse").replace("−", "minus ").replace("Ø", "im Schnitt")
             .replace("„", "").replace("“", ""))
 
@@ -291,6 +301,8 @@ def baue(tage, stunden_mix, preis, last, nachbar):
         s.append(f"Für die Energiewende war das ein {u['wort']}er Tag.")
         s.append(f"Von {u['von']} Tagen liegt er auf Platz {u['platz']}. Platz 1 ist der beste." if u["platz"] > 1
                  else f"Es war sogar der beste von {u['von']} Tagen.")
+        if "preis" not in u["noten"]:
+            s.append("Der Strompreis fehlt in diesem Urteil, dafür habe ich keine Vergleichswerte.")
     else:
         s.append("Für ein Urteil fehlen mir noch Vergleichstage. Ich nenne dir nur die Zahlen.")
     T.szene("start", "Das Urteil", _laune(None if not u else u["stufe"] * 25), s, urteil=u and {k: u[k] for k in ("punkte", "platz", "von", "stufe", "wort")})
@@ -335,7 +347,7 @@ def baue(tage, stunden_mix, preis, last, nachbar):
         top = max(stunden_mix, key=fos)
         s.append(f"Am meisten gebraucht wurden sie um {_uhr(top['t'])}, mit {gw(fos(top) / 1000)} Gigawatt.")
     gruppen = [("Kohle", ("Braunkohle", "Steinkohle")), ("Gas", ("Gas",)), ("Wind", ("Wind",)),
-               ("Biomasse, Wasser", ("Biomasse", "Wasser")), ("Sonne", ("Solar",))]
+               ("Bio, Wasser", ("Biomasse", "Wasser")), ("Sonne", ("Solar",)), ("Übrige", ("Sonstige", "Pumpspeicher", "Kernkraft"))]
     T.szene("mix", "Kohle und Gas", _laune(None if p is None else 100 - p), s, wert=round(x["fossil"], 1), anteil=round(anteil),
             last=last and round(last, 1), namen=[g[0] for g in gruppen],
             stunden=[[h["t"]] + [round(sum(h["mw"].get(k, 0) for k in ks) / 1000, 2) for _, ks in gruppen] for h in stunden_mix or []])
@@ -391,7 +403,7 @@ def baue(tage, stunden_mix, preis, last, nachbar):
     T.szene("fazit", "Fazit", _laune(None if not u else u["stufe"] * 25), s, noten=u and u["noten"], jahr=u and u["jahr"],
             wort=u and u["wort"], ws_pct=round(x["ws_pct"]), ws_mittel=m["ws_pct"] and round(m["ws_pct"]))
 
-    fehlt = ([] if preis else ["Börsenpreis"]) + ([] if nachbar else ["Nachbarländer"]) + ([] if stunden_mix else ["Stundenwerte"])
+    fehlt = (["Börsenpreis"] if not preis else ["Preisvergleich mit dem Jahr"] if u and "preis" not in u["noten"] else []) + ([] if nachbar else ["Nachbarländer"]) + ([] if stunden_mix else ["Stundenwerte"])
     return {"tag": d.isoformat(), "version": VERSION, "wort": u and u["wort"], "stufe": u and u["stufe"], "platz": u and u["platz"],
             "von": u and u["von"], "szenen": T.szenen, "fehlt": fehlt, "vergleichstage": len(vorher),
             "werte": {k: x[k] and round(x[k], 1) for k in ("wind", "sonne", "fossil")} | {"preis": preis and round(preis["mittel"], 1)}}
