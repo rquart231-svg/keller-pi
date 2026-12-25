@@ -269,8 +269,21 @@ class Check:
             self.add("vergleich", "smard_tagespreis", "gelb", f"Tagespreis (SMARD) {_n(ist, 2)} ct/kWh, aus den Viertelstunden "
                                                               f"(Energy-Charts) {_n(soll, 2)} ct/kWh", True)
 
+    def redispatch(self):
+        """Netzeingriffe je Tag für den Tagesbericht (web/factsx.py, eigene Datei): Kommt nichts mehr nach, sind Werte unmöglich?
+        Die Netzbetreiber melden verspätet und nicht jeder Tag hat Eingriffe, darum erst nach einer Woche."""
+        import factsx
+        w = {t: v for m in factsx.rd_datei().values() for t, v in m["tage"].items()}
+        if not w:
+            return
+        self.count += 1
+        if max(w) < (self.day - timedelta(days=8)).isoformat():
+            self.add("luecke", "redispatch_tag", "gelb", f"Netzeingriffe je Tag: letzter Wert vom {max(w)}", True)
+        if any(not 0 <= v[1] <= v[0] + .01 or v[0] > factsx.RD_GRENZE for v in w.values()):
+            self.add("grenze", "redispatch_tag", "rot", "Netzeingriffe je Tag: unmöglicher Wert", True)
+
     def run(self):
-        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare, self.day_prices):
+        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare, self.day_prices, self.redispatch):
             step()
         for market, names in self.missing.items():
             if names:
