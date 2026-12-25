@@ -138,6 +138,7 @@ def test_erneuerbare_allein():
         h["mw"]["Solar"] = 0
     assert "13 Stunden lang hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt, über den ganzen Tag zu 90 Prozent." in text(bericht.baue(tage(GUT), mix, None, last()))
     assert "Rund um die Uhr" in text(bericht.baue(tage(GUT), mix, None, last(40)))
+    assert "23 Stunden lang" in text(bericht.baue(tage(GUT), mix[:23], None, last(40)))            # eine Stunde fehlt im Strommix
 
 
 def test_import_export_und_was_es_kostete():
@@ -187,11 +188,13 @@ def test_rekorde():
 
 
 def test_auswahl_ist_kurz_und_geordnet():
-    h = lambda t, g, r, n=100, **k: {"art": t, "thema": t, "gruppe": k.get("gruppe", t), "gewicht": g, "richtung": r, "saetze": ["x" * n]}
+    h = lambda t, g, r, n=90, **k: {"art": t, "thema": t, "gruppe": k.get("gruppe", t), "gewicht": g, "richtung": r, "saetze": ["x" * n]}
     w = highlights.waehle([h("a", 50, 1), h("b", 90, -1), h("c", 80, 1), h("d", 70, 1), h("e", 60, 1)], True)
     assert [x["art"] for x in w] == ["c", "d", "e", "b"] and w[-1]["saetze"][0] == "Aber es gab auch ein Problem."
     assert [x["art"] for x in highlights.waehle([h("a", 50, 1, 300), h("b", 90, 1, 300), h("c", 40, 1, 300)], True)] == ["b", "a"]
     namen = lambda *a: [x["art"] for x in highlights.waehle(*a)]
+    zwei = highlights.waehle([h("a", 90, 1), h("b", 80, -1), h("c", 70, -1)], True)
+    assert zwei[1]["saetze"][0] == "Aber es gab auch Probleme."
     # Aus einer Gruppe nur eins; was gestern dran war, tritt zurück
     assert namen([h("a", 90, 1, gruppe="g"), h("b", 80, 1, gruppe="g"), h("c", 50, 1)], True) == ["a", "c"]
     viele = [h(x, g, 1) for x, g in (("a", 90), ("b", 80), ("c", 75), ("d", 72), ("e", 70))]
@@ -211,6 +214,8 @@ def test_schwaechste_stunde_sagt_wer_geliefert_hat():
     s = lambda **k: " ".join(regeln(GUT, mix, None, last(), **k)["stunde"]["saetze"])
     assert s() == "Um 5 Uhr deckten Wind und Sonne nur 2 Prozent des Verbrauchs. Von 57 Gigawatt kamen 17 aus Kohle und Gas."
     assert s(nachbar={"saldo": 1, "land": [("fr", 1)], "stunden": {mix[5]["t"]: 14.2}}).endswith("kamen 17 aus Kohle und Gas und 14 aus dem Ausland.")
+    mix[5]["mw"]["Wind"] = 200
+    assert "nicht einmal ein Prozent" in s()
     mix[5]["mw"]["Wind"] = 5000                                             # 9 %: eine normale windarme Nacht
     assert "stunde" not in regeln(GUT, mix, None, last())
 
@@ -218,7 +223,7 @@ def test_schwaechste_stunde_sagt_wer_geliefert_hat():
 def test_speicher_kernkraft_und_schneller_wechsel():
     r = regeln({**SCHLECHT, "fossil": 40}, stundenmix(wind=2200, sonne=1100), None, last())
     # 57 GW Verbrauch - 2,2 - 1,1 - 4 = 49,7 GW mal 24 h = 1.193 GWh, geteilt durch 40 + 36 GWh = 15,7
-    assert "16-mal so viele Batterien und Pumpspeicher wie heute" in r["speicher"]["saetze"][0] and r["speicher"]["daten"]["balken"][0][1] == 1193
+    assert "16-mal so viele Batterien und Pumpspeicher wie heute" in r["speicher"]["saetze"][1] and r["speicher"]["daten"]["balken"][0][1] == 1193
     assert "rund 10 Prozent davon ersetzen" in r["kernkraft"]["saetze"][0]                     # 4 von 40 GW
     assert not {"speicher", "kernkraft"} & set(regeln(GUT, stundenmix(), None, last()))
     mix = stundenmix(wind=10000, sonne=0)
@@ -236,6 +241,8 @@ def test_solarwert_preisspanne_und_minuspreise():
         mix[h]["mw"]["Solar"] = 30000
         p["stunden"][h] = (p["stunden"][h][0], 2)
     assert "nur 2,0 Cent" in regeln(GUT, mix, p, last())["solarwert"]["saetze"][0]
+    p["stunden"][12] = (p["stunden"][12][0], -3.9)
+    assert "fast nichts wert" in regeln(GUT, mix, p, last())["solarwert"]["saetze"][0]
     p["stunden"][12] = (p["stunden"][12][0], -25)
     r = regeln(GUT, mix, p, last())
     assert "kostete sogar Geld" in r["solarwert"]["saetze"][0]
@@ -250,28 +257,34 @@ def test_tage_in_folge_und_flaute_nebenan():
     for x in alle[-3:]:
         x["ws"] = 5
     assert "Schon drei Tage in Folge liefern Wind und Sonne weniger als halb so viel" in regeln(None, alle=alle)["serie"]["saetze"][0]
+    assert "serie" not in regeln(None, alle=alle[:-6] + alle[-5:-4] + alle[-3:-2] + alle[-1:])          # ein Tag fehlt: keine Reihe
     alle[-2]["ws"] = 40
     assert "serie" not in regeln(None, alle=alle)
     eu = lambda *p: regeln(SCHLECHT, eu=[(n, v) for n, v in zip(("Polen", "Dänemark", "Frankreich", "Belgien", "Schweden"), p)]).get("europa")
-    assert eu(20, 30, 40, 80, 120)["saetze"] == ["Auch in drei von fünf Nachbarländern wehte nicht einmal halb so viel Wind wie üblich."]
-    assert "Auch in allen fünf Nachbarländern" in eu(20, 30, 40, 40, 49)["saetze"][0]
-    assert eu(20, 80, 90, 100, 110)["saetze"] == ["Die Flaute traf vor allem Deutschland: In vier Nachbarländern wehte mehr Wind."] and eu(20, 80, 90, 100, 110)["richtung"] == 0
-    assert eu(20, 40, 90, 100, 110) is None and eu(20, 30, 40) is None and "europa" not in regeln(GUT, eu=[("Polen", 1)] * 5)
+    assert eu(20, 30, 40, 80, 120)["saetze"] == ["Die Flaute reichte über Deutschland hinaus: In drei von fünf geprüften Ländern ringsum gab es nicht einmal halb so viel Windstrom wie üblich."]
+    assert "In allen fünf geprüften Ländern" in eu(20, 30, 40, 40, 49)["saetze"][0]
+    assert eu(20, 80, 90, 100, 110)["saetze"] == ["Die Flaute traf vor allem Deutschland: In vier von fünf geprüften Ländern ringsum gab es ungefähr so viel Windstrom wie üblich oder mehr."] and eu(20, 80, 90, 100, 110)["richtung"] == 0
+    assert eu(20, 40, 90, 100, 110) is None and eu(51, 52, 53, 54, 55) is None and eu(20, 30, 40) is None and "europa" not in regeln(GUT, eu=[("Polen", 1)] * 5)
 
 
 def test_wind_nebenan_im_verhaeltnis_zum_eigenen_jahr(monkeypatch):
     je = {(c, (TAG - timedelta(days=i)).isoformat()): {"Wind": 0 if i % 365 else 30000, "Gas": 9} if c == "lu" else {"Wind": 96000 if i else 24000, "Gas": 9}
           for c in ("fr", "pl", "dk", "nl", "lu", "es") for i in range(366)}
+    for x in je.values():
+        x["Gas"] = 400000
     monkeypatch.setattr(energy, "eu_days", lambda a, b: je)
+    monkeypatch.setattr(bericht, "_NEBENAN", {})
     assert bericht.wind_nebenan(TAG) == [(n, 25) for n in ("Frankreich", "Polen", "Dänemark", "Niederlande")]     # Luxemburg: kaum Wind, Spanien: kein Nachbar
-    del je["fr", TAG.isoformat()]
+    je["fr", TAG.isoformat()] = {"Wind": 10000, "Gas": 170000}               # erst zehn Stunden gemeldet: keine Flaute, sondern eine Lücke
+    assert len(bericht.wind_nebenan(TAG)) == 4                                 # eine Stunde gemerkt
+    bericht._NEBENAN.clear()
     assert bericht.wind_nebenan(TAG) is None
 
 
 def test_stabiles_netz_und_treibhausgase():
     hz = lambda a: {"min": (0, 50 - a), "max": (0, 50 + a / 2), "verlauf": [[0, 50.0]]}
-    assert regeln(GUT, hz=hz(.06))["stabil"]["saetze"] == ["Das Netz blieb stabil: Die Frequenz wich nie mehr als 0,06 Hertz ab."]
-    assert "stabil" not in regeln(GUT, hz=hz(.09))
+    assert regeln(GUT, hz=hz(.05))["stabil"]["saetze"] == ["Das Netz lief stabil: Die Frequenz wich über Minuten gemittelt höchstens rund 0,05 Hertz ab."]
+    assert "stabil" not in regeln(GUT, hz=hz(.07))
     assert "so sauber wie selten: 110 Gramm" in regeln(GUT)["co2"]["saetze"][0] and "klimaschädlicher" in regeln(SCHLECHT)["co2"]["saetze"][0]
 
 

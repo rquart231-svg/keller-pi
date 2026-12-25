@@ -54,7 +54,7 @@ FAKTEN = [
      "https://www.energy-charts.info", "2025-01-01", "2027-01-31", "web/static/netz.js NF.pump"),
     ("pump_gwh", "Speicherinhalt aller deutschen Pumpspeicher", 40, "GWh", "Fraunhofer ISE / BNetzA, gerundet",
      "https://www.energy-charts.info", "2025-01-01", "2027-01-31", "web/netzplus.py PUMP_GWH, web/highlights.py SPEICHER_GWH"),
-    ("batterie_gwh", "Alle Batteriespeicher in Deutschland zusammen (Heim-, Gewerbe- und Großspeicher)", 36, "GWh", "BSW-Solar nach Marktstammdatenregister, Dezember 2026",
+    ("batterie_gwh", "Alle Batteriespeicher in Deutschland zusammen (Heim-, Gewerbe- und Großspeicher), mindestens", 36, "GWh", "BSW-Solar vom 19.12.2026, zitiert nach Cleanthinking",
      "https://www.cleanthinking.de/drei-millionen-batteriespeicher/", "2026-12-19", "2027-06-30", "web/highlights.py SPEICHER_GWH"),
     ("kernkraft_gw", "Die drei letzten Kernkraftwerke (Isar 2, Emsland, Neckarwestheim 2) zusammen", 4, "GW", "Enerdata, April 2023 (gerundet)",
      "https://www.enerdata.net/publications/daily-energy-news/germany-shuts-down-its-last-remaining-nuclear-reactors-4-gw.html",

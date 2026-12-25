@@ -16,13 +16,13 @@ für die andere Seite, kommt es mit hinein. Reine Rechnung ohne Abrufe. Fehlen D
 Vereinfachungen, die unter dem Bericht stehen: Mehr Windräder heißt gleiches Wetter und entsprechend mehr Strom. Geldbeträge
 sind mit dem Börsenpreis der jeweiligen Viertelstunde oder Stunde gerechnet, nicht das, was Haushalte bezahlen."""
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import energy
 from energy import TZ
 
 MIN_TAGE = 300          # weniger Vergleichstage: kein Vergleich mit dem Jahr
-ZEICHEN = 420           # so viel Text dürfen die Highlights zusammen haben (rund 14 Zeichen je Sekunde)
+ZEICHEN = 380           # so viel Text dürfen die Highlights zusammen haben (rund 14 Zeichen je Sekunde)
 GEGENSEITE = 40         # ab diesem Gewicht kommt mindestens ein Punkt der anderen Seite dazu
 WIEDERHOLT = (30, 15)   # Abzug, wenn das Thema gestern oder vorgestern schon dran war
 KERNKRAFT_GW = 4        # die drei letzten, am 15.04.2023 abgeschalteten Kernkraftwerke zusammen (web/fakten.py)
@@ -129,11 +129,11 @@ def _reihe(tage, k):
 
 def serie(tage, schwach):
     """Wie viele Tage in Folge (mit dem Berichtstag) Wind und Sonne zusammen unter der Hälfte bzw. über dem Anderthalbfachen des
-    Jahresmittels lagen."""
+    Jahresmittels lagen. Fehlt ein Tag, endet die Reihe dort."""
     m = sum(x["ws"] for x in tage) / len(tage)
     n = 0
     for x in reversed(tage):
-        if not (x["ws"] < .5 * m if schwach else x["ws"] > 1.5 * m):
+        if x["d"] != tage[-1]["d"] - timedelta(days=n) or not (x["ws"] < .5 * m if schwach else x["ws"] > 1.5 * m):
             break
         n += 1
     return n
@@ -169,7 +169,7 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
             f = next(sum(h["mw"].get(k, 0) for k in KOHLE_GAS) for h in stunden_mix if h["t"] == t) / 1000
             imp = nachbar and (nachbar.get("stunden") or {}).get(t)
             out.append(_hl("vergleich", "Schwächste Stunde", 50 + 6 * (7 - teil), -1, [
-                f"Um {uhr(t)} deckten Wind und Sonne nur {'ein' if teil < 1.5 else zahl(teil)} Prozent des Verbrauchs.",
+                f"Um {uhr(t)} deckten Wind und Sonne {'nicht einmal ein' if teil < 1 else 'nur ein' if teil < 1.5 else 'nur ' + zahl(teil)} Prozent des Verbrauchs.",
                 f"Von {gw(v)} Gigawatt kamen {gw(f)} aus Kohle und Gas" + (f" und {gw(imp)} aus dem Ausland." if imp and imp >= 3 else ".")], thema="stunde", gruppe="kohlegas",
                 balken=[["Verbrauch", round(v, 1), "d"], ["Kohle und Gas", round(f, 1), "b"], ["Wind und Sonne", round(w + s, 1), "a"]],
                 einheit="GW", kopf=f"Deutschland um {uhr(t)}"))
@@ -178,12 +178,14 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
         p = rang([y["fossil"] for y in vorher], x["fossil"])
         if luecke > 5 * SPEICHER_GWH and p is not None and p >= 80:
             out.append(_hl("vergleich", "Speicherlücke", 60, -1, [
-                f"Um die Lücke aus Speichern zu füllen, bräuchte Deutschland {zahl(luecke / SPEICHER_GWH)}-mal so viele Batterien und Pumpspeicher wie heute."],
+                "Wind, Sonne, Biomasse und Wasser reichten bei Weitem nicht.",
+                f"Um den Rest aus Speichern zu holen, bräuchte Deutschland {zahl(luecke / SPEICHER_GWH)}-mal so viele Batterien und Pumpspeicher wie heute."],
                 thema="speicher", gruppe="ersatz", einheit="GWh", kopf="Strommenge an diesem Tag",
                 balken=[["Lücke nach Wind, Sonne, Biomasse und Wasser", round(luecke), "b"], ["Alle Batterien und Pumpspeicher, einmal voll", SPEICHER_GWH, "a"]]))
         # Schnelles Hochfahren
-        if len(R) > 3:
-            i = max(range(len(R) - 3), key=lambda k: R[k + 3][1] - R[k][1])
+        drei = [i for i in range(len(R) - 3) if R[i + 3][0] - R[i][0] == 3 * 3600]        # nur ohne Lücke dazwischen
+        if drei:
+            i = max(drei, key=lambda k: R[k + 3][1] - R[k][1])
             a, b = R[i], R[i + 3]
             if b[1] - a[1] >= 30:            # im Sommer 2026 an rund jedem fünften Tag
                 grund = ", weil die Sonne unterging" if a[4] - b[4] > .5 * (b[1] - a[1]) else ""
@@ -194,12 +196,12 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
     # Flaute nur hier oder auch nebenan?
     w = [y["wind"] for y in vorher]
     if euwind and len(euwind) >= 4 and len(w) >= MIN_TAGE and x["wind"] < .5 * sum(w) / len(w):
-        n, von = sum(p < 50 for _, p in euwind), len(euwind)
-        if 2 * n >= von or 4 * n <= von:
+        n, genug, von = sum(p < 50 for _, p in euwind), sum(p >= 80 for _, p in euwind), len(euwind)
+        if 2 * n >= von or 4 * genug >= 3 * von:
             weit = 2 * n >= von
             out.append(_hl("vergleich", "Flaute auch nebenan" if weit else "Wind gab es nebenan", 45 + 25 * n / von if weit else 50, -1 if weit else 0, [
-                f"Auch in {'allen' if n == von else f'{ZAHLWORT[n]} von'} {ZAHLWORT[von]} Nachbarländern wehte nicht einmal halb so viel Wind wie üblich." if weit else
-                f"Die Flaute traf vor allem Deutschland: In {anzahl(von - n, 'Nachbarland', 'Nachbarländern')} wehte mehr Wind."],
+                f"Die Flaute reichte über Deutschland hinaus: In {'allen' if n == von else f'{ZAHLWORT[n]} von'} {ZAHLWORT[von]} geprüften Ländern ringsum gab es nicht einmal halb so viel Windstrom wie üblich." if weit else
+                f"Die Flaute traf vor allem Deutschland: In {f'allen {ZAHLWORT[von]}' if genug == von else f'{ZAHLWORT[genug]} von {ZAHLWORT[von]}'} geprüften Ländern ringsum gab es ungefähr so viel Windstrom wie üblich oder mehr."],
                 thema="europa", einheit="%", kopf="Windstrom, üblich sind 100 %",
                 balken=[["Deutschland", round(100 * x["wind"] / (sum(w) / len(w))), "a"]] + [[c, round(p), "b" if p < 50 else "d"] for c, p in euwind]))
     # Kernkraft-Vergleich
@@ -220,6 +222,7 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
             if preis["mittel"] - wert >= 3 and wert < .5 * preis["mittel"]:
                 out.append(_hl("vergleich", "Solarstrom wenig wert", 66 if wert > 1 else 82, -1, [
                     "Solarstrom war an der Börse nichts mehr wert, er kostete sogar Geld." if wert < 0 else
+                    "Solarstrom war an der Börse fast nichts wert, weil alle Anlagen gleichzeitig liefern." if wert < .1 else
                     f"Solarstrom brachte an der Börse nur {zahl(wert, 1)} Cent, weil alle Anlagen gleichzeitig liefern."],
                     thema="solarwert", gruppe="ueberschuss", einheit="ct/kWh", kopf="Börsenpreis im Schnitt",
                     balken=[["Ganzer Tag", round(preis["mittel"], 1), "d"], ["Wenn die Sonne schien", round(wert, 1), "a"]]))
@@ -237,14 +240,14 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
     if p is not None and (p <= 15 or p >= 85):
         m = sum(c) / len(c)
         out.append(_hl("vergleich", "Sauberer Strom" if p <= 15 else "Schmutziger Strom", 1.3 * abs(p - 50), 1 if p <= 15 else -1, [
-            f"Der Strom war {'so sauber wie selten' if p <= 15 else 'klimaschädlicher als sonst'}: {zahl(x['co2'])} Gramm CO₂ je Kilowattstunde, üblich sind {zahl(m)}."],
+            f"Der Strom war {'so sauber wie selten' if p <= 7 else 'sauberer als sonst' if p <= 15 else 'klimaschädlicher als sonst'}: {zahl(x['co2'])} Gramm CO₂ je Kilowattstunde, üblich sind {zahl(m)}."],
             thema="co2", einheit="Gramm", kopf="CO₂ je Kilowattstunde", balken=[["Üblich", round(m), "d"], ["Dieser Tag", round(x["co2"]), "a" if p <= 15 else "b"]]))
     # Stabiles Netz
     if hz:
         a = max(50 - hz["min"][1], hz["max"][1] - 50)
-        if a < .08:
+        if a < .06:
             t, v = hz["min"] if 50 - hz["min"][1] == a else hz["max"]
-            out.append(_hl("frequenz", "Stabiles Netz", 42, 1, [f"Das Netz blieb stabil: Die Frequenz wich nie mehr als {zahl(a + .0049, 2)} Hertz ab."],
+            out.append(_hl("frequenz", "Stabiles Netz", 42, 1, [f"Das Netz lief stabil: Die Frequenz wich über Minuten gemittelt höchstens rund {zahl(max(a, .01), 2)} Hertz ab."],
                            thema="stabil", stunden=hz["verlauf"], wert=round(v, 2), t=t, gut=True))
     return out
 
@@ -296,7 +299,7 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None):
     if mw and len(stunden_mix) - mw[1]["fehlt_h"] >= 1:
         n = len(stunden_mix) - mw[1]["fehlt_h"]
         out.append(_hl("mix", "Ohne Kohle und Gas", 50 + 2.5 * n, 1, [
-            "Rund um die Uhr hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt." if n == len(stunden_mix) else
+            "Rund um die Uhr hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt." if n == len(last["stunden"]) else
             f"{gross(anzahl(n, 'Stunde', 'Stunden'))} lang hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt, über den ganzen Tag zu {zahl(mw[1]['deckt'])} Prozent."], thema="ohne", **mix_daten))
     # Kohle und Gas
     p, anteil = R["fossil"], zahl(100 * x["fossil"] / x["erz"])
@@ -401,5 +404,5 @@ def waehle(hl, gut, zuletzt=()):
     passt = [h for h in nimm if h["richtung"] != (-1 if gut else 1)]
     andere = [h for h in nimm if h not in passt]
     if passt and andere:
-        andere[0]["saetze"] = [("Aber es gab auch ein Problem." if gut else "Es gab auch etwas Gutes."), *andere[0]["saetze"]]
+        andere[0]["saetze"] = [("Es gab auch etwas Gutes." if not gut else "Aber es gab auch ein Problem." if len(andere) == 1 else "Aber es gab auch Probleme."), *andere[0]["saetze"]]
     return passt + andere

@@ -229,20 +229,34 @@ def _geld(d):
     return {"stunden": {t: sum(v) / len(v) for t, v in je.items()}, "importwert": sum(e for _, e in euro), "draufgezahlt": sum(e for m, e in euro if m < 0 and e > 0)}
 
 
+_NEBENAN = {}            # Tag -> (Abrufzeit, Ergebnis)
+
+
 def wind_nebenan(d):
     """Windstrom des Tages je Nachbarland in Prozent des eigenen Jahresmittels, [(Name, Prozent)]. Länder ohne nennenswerten Wind
-    (unter 0,2 GW im Schnitt) oder ohne Vergleichstage fehlen. None, wenn für den Tag weniger als vier Länder da sind."""
-    je = {}
+    (unter 0,2 GW im Schnitt), ohne Vergleichstage oder mit einem offenbar erst halb gemeldeten Tag (gesamte Erzeugung unter 70 % der zwei
+    Wochen davor) fehlen. None, wenn weniger als vier Länder übrig sind. Eine Stunde gemerkt, weil ein ganzes Jahr gelesen wird."""
+    c = _NEBENAN.get(d)
+    if c and time.time() - c[0] < 3600:
+        return c[1]
+    je, summe = {}, {}
     for (cc, t), cats in energy.eu_days(d - timedelta(days=365), d).items():
         if cc in grid.NEIGH and sum(cats.values()) > 0:
             je.setdefault(cc, {})[t] = cats.get("Wind", 0)
+            summe.setdefault(cc, {})[t] = sum(cats.values())
+    zuletzt = {(d - timedelta(days=i)).isoformat() for i in range(1, 15)}
     out = []
     for cc, w in je.items():
         heute = w.pop(d.isoformat(), None)
         m = sum(w.values()) / len(w) if len(w) >= MIN_TAGE else 0
-        if heute is not None and m >= 200 * 24:
+        s = [v for t, v in summe[cc].items() if t in zuletzt]
+        if heute is not None and m >= 200 * 24 and s and summe[cc][d.isoformat()] >= .7 * sum(s) / len(s):
             out.append((energy.EU_NAMES[cc], 100 * heute / m))
-    return sorted(out, key=lambda z: z[1]) if len(out) >= 4 else None
+    out = sorted(out, key=lambda z: z[1]) if len(out) >= 4 else None
+    for t in [t for t in _NEBENAN if abs((t - d).days) > 2]:
+        del _NEBENAN[t]
+    _NEBENAN[d] = (time.time(), out)
+    return out
 
 
 # --------------------------------------------------------------------------- Vergleich und Urteil
