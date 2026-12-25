@@ -138,7 +138,7 @@ def test_erneuerbare_allein():
         h["mw"]["Solar"] = 0
     assert "13 Stunden lang hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt, über den ganzen Tag zu 90 Prozent." in text(bericht.baue(tage(GUT), mix, None, last()))
     assert "Rund um die Uhr" in text(bericht.baue(tage(GUT), mix, None, last(40)))
-    assert "23 Stunden lang" in text(bericht.baue(tage(GUT), mix[:23], None, last(40)))            # eine Stunde fehlt im Strommix
+    assert "23 Stunden lang" in text(bericht.baue(tage(GUT), mix[:23], None, {**last(40), "stunden": dict(list(last(40)["stunden"].items())[:23])}))            # eine Stunde fehlt im Strommix
 
 
 def test_import_export_und_was_es_kostete():
@@ -230,7 +230,8 @@ def test_speicher_kernkraft_und_schneller_wechsel():
     for h, v in ((16, 40000), (17, 25000), (18, 8000)):
         mix[h]["mw"]["Solar"] = v
     r = regeln(GUT, mix, None, last())["rampe"]
-    assert r["saetze"] == ["Ab 16 Uhr mussten Kraftwerke, Speicher und Importe in drei Stunden 40 Gigawatt zusätzlich liefern, weil die Sonne unterging."]
+    assert r["saetze"] == ["Ab 16 Uhr mussten Kraftwerke, Speicher und Importe in drei Stunden 40 Gigawatt zusätzlich liefern, weil die Sonne nachließ."]
+    assert "rampe" not in regeln(GUT, mix[:17] + mix[18:], None, last())      # Stunde fehlt: keine drei Stunden am Stück
     mix[16]["mw"]["Solar"] = 25000
     assert "rampe" not in regeln(GUT, mix, None, last())
 
@@ -275,6 +276,11 @@ def test_wind_nebenan_im_verhaeltnis_zum_eigenen_jahr(monkeypatch):
     monkeypatch.setattr(energy, "eu_days", lambda a, b: je)
     monkeypatch.setattr(bericht, "_NEBENAN", {})
     assert bericht.wind_nebenan(TAG) == [(n, 25) for n in ("Frankreich", "Polen", "Dänemark", "Niederlande")]     # Luxemburg: kaum Wind, Spanien: kein Nachbar
+    bericht._NEBENAN.clear()
+    for i in range(366):                                                       # Windland: Bei Flaute sinkt auch die Summe, das ist keine Lücke
+        je["dk", (TAG - timedelta(days=i)).isoformat()] = {"Wind": 53000 if i else 7000, "Gas": 38000 if i else 52000}
+    assert dict(bericht.wind_nebenan(TAG))["Dänemark"] == pytest.approx(13.2, abs=.1)
+    bericht._NEBENAN.clear()
     je["fr", TAG.isoformat()] = {"Wind": 10000, "Gas": 170000}               # erst zehn Stunden gemeldet: keine Flaute, sondern eine Lücke
     assert len(bericht.wind_nebenan(TAG)) == 4                                 # eine Stunde gemerkt
     bericht._NEBENAN.clear()

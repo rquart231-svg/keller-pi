@@ -234,8 +234,8 @@ _NEBENAN = {}            # Tag -> (Abrufzeit, Ergebnis)
 
 def wind_nebenan(d):
     """Windstrom des Tages je Nachbarland in Prozent des eigenen Jahresmittels, [(Name, Prozent)]. Länder ohne nennenswerten Wind
-    (unter 0,2 GW im Schnitt), ohne Vergleichstage oder mit einem offenbar erst halb gemeldeten Tag (gesamte Erzeugung unter 70 % der zwei
-    Wochen davor) fehlen. None, wenn weniger als vier Länder übrig sind. Eine Stunde gemerkt, weil ein ganzes Jahr gelesen wird."""
+    (unter 0,2 GW im Schnitt), ohne Vergleichstage oder mit einem offenbar erst halb gemeldeten Tag (Erzeugung mit und
+    ohne Wind unter 70 % der zwei Wochen davor; ohne Wind allein, weil bei Flaute auch die Summe sinkt) fehlen. None, wenn weniger als vier Länder übrig sind. Eine Stunde gemerkt, weil ein ganzes Jahr gelesen wird."""
     c = _NEBENAN.get(d)
     if c and time.time() - c[0] < 3600:
         return c[1]
@@ -243,14 +243,14 @@ def wind_nebenan(d):
     for (cc, t), cats in energy.eu_days(d - timedelta(days=365), d).items():
         if cc in grid.NEIGH and sum(cats.values()) > 0:
             je.setdefault(cc, {})[t] = cats.get("Wind", 0)
-            summe.setdefault(cc, {})[t] = sum(cats.values())
+            summe.setdefault(cc, {})[t] = (sum(cats.values()), sum(cats.values()) - cats.get("Wind", 0))
     zuletzt = {(d - timedelta(days=i)).isoformat() for i in range(1, 15)}
     out = []
     for cc, w in je.items():
         heute = w.pop(d.isoformat(), None)
         m = sum(w.values()) / len(w) if len(w) >= MIN_TAGE else 0
         s = [v for t, v in summe[cc].items() if t in zuletzt]
-        if heute is not None and m >= 200 * 24 and s and summe[cc][d.isoformat()] >= .7 * sum(s) / len(s):
+        if heute is not None and m >= 200 * 24 and s and any(summe[cc][d.isoformat()][i] >= .7 * sum(v[i] for v in s) / len(s) for i in (0, 1)):
             out.append((energy.EU_NAMES[cc], 100 * heute / m))
     out = sorted(out, key=lambda z: z[1]) if len(out) >= 4 else None
     for t in [t for t in _NEBENAN if abs((t - d).days) > 2]:

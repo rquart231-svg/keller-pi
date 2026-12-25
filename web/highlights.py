@@ -188,7 +188,7 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
             i = max(drei, key=lambda k: R[k + 3][1] - R[k][1])
             a, b = R[i], R[i + 3]
             if b[1] - a[1] >= 30:            # im Sommer 2026 an rund jedem fünften Tag
-                grund = ", weil die Sonne unterging" if a[4] - b[4] > .5 * (b[1] - a[1]) else ""
+                grund = ", weil die Sonne nachließ" if a[4] - b[4] > .5 * (b[1] - a[1]) else ""
                 out.append(_hl("vergleich", "Schneller Wechsel", min(100, 50 + 4 * (b[1] - a[1] - 30)), -1, [
                     f"Ab {uhr(a[0])} mussten Kraftwerke, Speicher und Importe in drei Stunden {gw(b[1] - a[1])} Gigawatt zusätzlich liefern{grund}."],
                     thema="rampe", einheit="GW", kopf="Bedarf nach Wind, Sonne, Biomasse und Wasser",
@@ -297,9 +297,11 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None):
                                                                seit(tage, "sonne", 1)], **verteilt("sonne")))
     # Stunden, in denen die Erneuerbaren allein gereicht hätten
     if mw and len(stunden_mix) - mw[1]["fehlt_h"] >= 1:
+        mitternacht = lambda t: datetime(t.year, t.month, t.day, tzinfo=TZ).timestamp()
+        lang = round((mitternacht(d + timedelta(days=1)) - mitternacht(d)) / 3600)        # 23 bis 25 Stunden
         n = len(stunden_mix) - mw[1]["fehlt_h"]
         out.append(_hl("mix", "Ohne Kohle und Gas", 50 + 2.5 * n, 1, [
-            "Rund um die Uhr hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt." if n == len(last["stunden"]) else
+            "Rund um die Uhr hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt." if n == lang else
             f"{gross(anzahl(n, 'Stunde', 'Stunden'))} lang hätten Wind, Sonne, Biomasse und Wasser allein den Verbrauch gedeckt, über den ganzen Tag zu {zahl(mw[1]['deckt'])} Prozent."], thema="ohne", **mix_daten))
     # Kohle und Gas
     p, anteil = R["fossil"], zahl(100 * x["fossil"] / x["erz"])
