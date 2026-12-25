@@ -280,7 +280,6 @@ def test_wind_nebenan_im_verhaeltnis_zum_eigenen_jahr(monkeypatch):
     for i in range(366):                                                       # Windland: Bei Flaute sinkt auch die Summe, das ist keine Lücke
         je["dk", (TAG - timedelta(days=i)).isoformat()] = {"Wind": 53000 if i else 7000, "Gas": 38000 if i else 52000}
     assert dict(bericht.wind_nebenan(TAG))["Dänemark"] == pytest.approx(13.2, abs=.1)
-    bericht._NEBENAN.clear()
     je["fr", TAG.isoformat()] = {"Wind": 10000, "Gas": 170000}               # erst zehn Stunden gemeldet: keine Flaute, sondern eine Lücke
     assert len(bericht.wind_nebenan(TAG)) == 4                                 # eine Stunde gemerkt
     bericht._NEBENAN.clear()
