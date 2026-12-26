@@ -29,9 +29,10 @@ def tage(letzter, n=365, tag=TAG):
         q = ((i * 137) % n) / n                    # gut gemischt, 0 = schlechtester Tag
         wind, sonne, fossil = 2 + 38 * q, 1 + 18 * q, 45 - 40 * q
         out.append({"d": tag - timedelta(days=n - i), "wind": wind, "sonne": sonne, "ws": wind + sonne, "fossil": fossil, "erz": 60.0,
-                    "ws_pct": 100 * (wind + sonne) / 60, "co2": 600 - 500 * q, "preis": 20 - 18 * q})
-    return out + [{"d": tag, "erz": 60.0, "ws": letzter["wind"] + letzter["sonne"],
-                   "ws_pct": 100 * (letzter["wind"] + letzter["sonne"]) / 60, **letzter}]
+                    "ws_pct": 100 * (wind + sonne) / 60, "fossil_pct": 100 * fossil / 60, "co2": 600 - 500 * q, "preis": 20 - 18 * q})
+    return out + [{"d": tag, "quelle": "SMARD Tageswerte", "erz": 60.0, "ws": letzter["wind"] + letzter["sonne"],
+                   "ws_pct": 100 * (letzter["wind"] + letzter["sonne"]) / 60,
+                   "fossil_pct": 100 * letzter["fossil"] / 60, **letzter}]
 
 
 GUT = {"wind": 39.5, "sonne": 18.9, "fossil": 6.0, "co2": 110.0, "preis": 2.3}
@@ -85,12 +86,12 @@ def test_zu_wenige_tage_oder_fehlender_preis():
     assert b["wort"] is None and "fehlen mir noch Vergleichstage" in text(b) and "üblich" not in text(b) and len(b["szenen"]) == 4
     ohne = tage({**GUT, "preis": None})
     u = bericht.urteil(ohne)
-    assert set(u["noten"]) == {"ws", "fossil"} and u["wort"] == "sehr gut"
+    assert set(u["noten"]) == {"ws_pct", "fossil_pct"} and u["wort"] == "sehr gut"
     b = bericht.baue([{**x, "preis": None} for x in ohne[:-1]] + [{**ohne[-1], "preis": 8.2}], stundenmix(), preis(8.2), last())
     assert "Preisvergleich mit dem Jahr" in b["fehlt"]
     b = bericht.baue(ohne)
     assert "Börse" not in text(b)
-    assert set(b["fehlt"]) == {"Börsenpreis", "Nachbarländer", "Strommix je Stunde", "Verbrauch", "Netzeingriffe", "Netzfrequenz", "Wind der Nachbarländer"}
+    assert set(b["fehlt"]) == {"Börsenpreis", "Nachbarländer", "Strommix je Stunde", "Verbrauch", "Netzeingriffe", "Netzfrequenz", "Wind der Nachbarländer", "Wind je Region"}
 
 
 def szene(b, art):
@@ -101,10 +102,10 @@ def test_schlechter_tag_kurz_und_mit_gruenden():
     b = bericht.baue(tage(SCHLECHT), stundenmix(wind=2200, sonne=1100), preis(19.8), last())
     t = text(b)
     assert "war ein sehr schlechter Tag" in t and "Flaute: Der Wind brachte im Schnitt nur 2,2 Gigawatt, üblich sind 21." in t
-    assert "Selbst zehnmal so viele Windräder hätten nicht gereicht." in t
+    assert "Selbst zehnmal so viele Windräder hätten nicht gereicht. An Land ist nur Platz für gut doppelt so viele vorgesehen." in t
     assert "74 Prozent des Stroms" in t and "im Schnitt 19,8 Cent, um 17 Uhr sogar 24,8." in t
     assert "rund 120 Millionen Euro mehr als üblich" in t      # 57 GW x 24 h x (20,008 - 11,02) ct = 122,9 Mio. €
-    assert bericht.stumm(bericht.saetze(b))["dauer"] < 50 and "GWh" not in t and "gestern" not in t
+    assert bericht.stumm(bericht.saetze(b))["dauer"] < 60 and "GWh" not in t and "gestern" not in t
     json.dumps(b, allow_nan=False)
 
 
@@ -115,7 +116,7 @@ def test_haetten_mehr_windraeder_gereicht(wind, erwartet):
     z = szene(bericht.baue(tage(w), stundenmix(wind=wind, sonne=1000), None, last()), "mehrwind")
     assert (z is None) == (erwartet is None)
     if z:
-        assert erwartet in z["saetze"][1] and [round(b[1]) for b in z["daten"]["balken"]] == [round((k * wind + 5000) / 1000) for k in (1, 2, 4, 10)]
+        assert erwartet in z["saetze"][1] and ("Platz" in z["saetze"][1]) == (wind <= 10000) and [round(b[1]) for b in z["daten"]["balken"]] == [round((k * wind + 5000) / 1000) for k in (1, 2, 4, 10)]
 
 
 def test_doppelter_wind_reicht_nur_im_schnitt():
@@ -144,9 +145,13 @@ def test_erneuerbare_allein():
 def test_import_export_und_was_es_kostete():
     n = lambda s, l, **k: text(bericht.baue(tage(SCHLECHT), [], None, last(), {"saldo": s, "land": l, **k}))
     t = n(11.4, [("ch", 8.0), ("fr", 3.4)], importwert=47.2e6)
-    assert "20 Prozent des Stroms kamen aus dem Ausland, am meisten aus der Schweiz. Zum Börsenpreis gerechnet kostete das rund 45 Millionen Euro." in t
-    assert "Ausland" not in n(3, [("fr", 3)]) and "Ausland" not in n(-3, [("fr", -3)])         # unauffällig
-    assert "im Schnitt 8,0 Gigawatt, am meisten in die Niederlande" in n(-8, [("fr", -1), ("nl", -7)])
+    assert "20 Prozent des Stroms kamen netto aus dem Ausland, am meisten aus der Schweiz. Das kostete an der Börse rund 45 Millionen Euro, Verkäufe schon abgezogen." in t
+    assert "Ausland" not in n(2, [("fr", 2)]) and "verkauft" not in n(-3, [("fr", -3)])         # unauffällig
+    export = lambda e: n(-8, [("fr", -1), ("nl", -7)], importwert=e)
+    assert "im Schnitt 8,0 Gigawatt, am meisten in die Niederlande. Das brachte an der Börse rund 12 Millionen Euro, Einkäufe schon abgezogen." in export(-12e6)
+    assert "Trotzdem blieb unterm Strich ein Minus von rund 3 Millionen Euro." in export(3e6)       # verschenkt bei Preisen unter null
+    assert "unterm Strich fast nichts." in export(1e5) and "fast nichts" not in export(None)
+    assert "Trotzdem blieb ein Plus von rund 2 Millionen Euro" in n(5, [("fr", 5)], importwert=-2e6)
 
 
 def test_negative_preise():
@@ -334,7 +339,7 @@ def test_aussprache():
 
 def test_tageslaenge_bei_zeitumstellung(monkeypatch):
     assert (bericht.stunden(date(2026, 3, 29)), bericht.stunden(date(2026, 10, 25)), bericht.stunden(TAG)) == (23, 25, 24)
-    x = lambda q: [(date(2026, 3, 29), 50, 60, q, {"Wind": 230000, "Gas": 230000}, None)]
+    x = lambda q: [(date(2026, 3, 29), 50, 60, q, {"Wind": 230000, "Gas": 230000, "Solar": 1}, None)]
     monkeypatch.setattr(bericht, "smard_preise", dict)
     monkeypatch.setattr(energy, "mix_daily", lambda: x("SMARD Tageswerte"))
     assert bericht.tageswerte()[0]["wind"] == pytest.approx(10)            # 230 GWh in 23 h
@@ -344,7 +349,7 @@ def test_tageslaenge_bei_zeitumstellung(monkeypatch):
 
 def test_vergleich_nur_mit_den_365_tagen_davor(monkeypatch):
     monkeypatch.setattr(bericht, "smard_preise", lambda: {"2026-12-24": 8.2})
-    monkeypatch.setattr(energy, "mix_daily", lambda: [(TAG - timedelta(days=i), 50, 60, "SMARD", {"Wind": 24000 * (i + 1)}, None) for i in range(800, -1, -1)])
+    monkeypatch.setattr(energy, "mix_daily", lambda: [(TAG - timedelta(days=i), 50, 60, "SMARD", {"Wind": 24000 * (i + 1), "Solar": 1}, None) for i in range(800, -1, -1)])
     t = bericht.tageswerte()
     assert len(t) == 366 and t[-1]["d"] == TAG and t[-1]["wind"] == pytest.approx(1) and t[-1]["preis"] == 8.2
     assert bericht.tageswerte(TAG - timedelta(days=3))[-1]["d"] == TAG - timedelta(days=3)
@@ -368,16 +373,21 @@ def ablage(tmp_path, monkeypatch):
     return tmp_path / "b"
 
 
+def sprecher(url, json=None, timeout=None):
+    n = len(json["saetze"])
+    return Antwort({"zeiten": [[i, i + .8] for i in range(n)], "dauer": n, "mund": "00" * 25 * n, "fps": 25, "mp3": base64.b64encode(b"ID3ton").decode()})
+
+
 def test_smard_einheiten_und_ausfall(ablage, monkeypatch):
     ms = energy.local_day("2026-12-24")[1] * 1000
 
     def get(url, **k):
         if "index" in url:
             return Antwort({"timestamps": [1, 2]})
-        return Antwort({"series": [[ms, 82.0 if "/4169/" in url else 999.0], [ms + 864e5, None]]})
+        return Antwort({"series": [[ms, 82.0 if "/4169/" in url else 999.0], [ms + 864e5, None], [ms - 720 * 864e5, 50.0], [ms - 760 * 864e5, 60.0]]})
     monkeypatch.setattr(requests, "get", get)
     r = bericht.smard_preise()
-    assert r == {"2026-12-24": 8.2}                                         # €/MWh -> ct/kWh
+    assert r["2026-12-24"] == 8.2 and len(r) == 3                                         # €/MWh -> ct/kWh
 
     def kaputt(*a, **k):
         raise requests.ConnectionError("weg")
@@ -393,7 +403,7 @@ def test_smard_einheiten_und_ausfall(ablage, monkeypatch):
 
 def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
     b = bericht.baue(tage(GUT), stundenmix(), preis(2.3), last(50))
-    monkeypatch.setattr(bericht, "rechne", lambda tag=None: json.loads(json.dumps(b)))
+    monkeypatch.setattr(bericht, "rechne", lambda tag=None, *a: json.loads(json.dumps(b)))
     aufrufe = []
 
     def stimme(url, json=None, timeout=None):
@@ -439,26 +449,32 @@ def test_ablauf_mit_und_ohne_stimme(ablage, monkeypatch):
 
 def test_unvertonter_bericht_wird_trotz_ausfall_gesprochen(ablage, monkeypatch):
     b = {**bericht.baue(tage(GUT)), "fehlt": []}
-    monkeypatch.setattr(bericht, "rechne", lambda tag=None: b)
+    monkeypatch.setattr(bericht, "rechne", lambda tag=None, *a: b)
     monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
     bericht.schritt()
     b = {**b, "fehlt": ["Verbrauch"], "szenen": b["szenen"][:1]}
     gesagt = []
-    monkeypatch.setattr(bericht, "vertone", lambda x: (gesagt.append(x) or b"ID3", {"zeiten": [], "dauer": 1}))
+    monkeypatch.setattr(bericht, "vertone", lambda x, fort=None: (gesagt.append(x) or b"ID3", {"zeiten": [], "dauer": 1}))
     bericht.schritt()
     assert len(gesagt[0]["szenen"]) > 1 and bericht.lade("2026-12-24")["ton"] and bericht.lade("2026-12-24")["fehlt"] == []
 
 
-def test_alte_berichte_werden_geloescht_und_blaettern(ablage, monkeypatch):
-    monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
+def test_blaettern_und_aufraeumen(ablage, monkeypatch):
+    monkeypatch.setattr(requests, "post", sprecher)
     for i in range(bericht.KEEP + 3):
         d = TAG + timedelta(days=i)
-        monkeypatch.setattr(bericht, "rechne", lambda tag=None, d=d: bericht.baue(tage(GUT, tag=tag or d)))
+        monkeypatch.setattr(bericht, "rechne", lambda tag=None, *a, d=d: bericht.baue(tage(GUT, tag=tag or d)))
         bericht.schritt()
     alle = bericht.vorhanden()
-    assert len(alle) == bericht.KEEP and alle[-1] == (TAG + timedelta(days=bericht.KEEP + 2)).isoformat()
-    r = bericht.bericht(alle[3])
-    assert (r["zurueck"], r["vor"]) == (alle[2], alle[4]) and bericht.bericht()["vor"] is None
+    assert len(alle) == bericht.KEEP + 3 and alle[-1] == (TAG + timedelta(days=bericht.KEEP + 2)).isoformat()      # Text bleibt
+    assert len(list(ablage.glob("*.mp3"))) == bericht.KEEP and not bericht.lade(alle[0])["ton"] and bericht.lade(alle[-1])["ton"]
+    assert max(p.stat().st_size for p in ablage.glob("*.json.gz")) < 9000                    # ein Jahr sind höchstens rund 3 MB
+    r = bericht.bericht(alle[5])
+    assert (r["zurueck"], r["vor"]) == (alle[4], alle[6]) and bericht.bericht()["vor"] is None
+    uralt = ablage / f"{(date.today() - timedelta(days=500)).isoformat()}.json.gz"
+    uralt.write_bytes(b"")
+    bericht._aufraeumen()
+    assert not uralt.exists()
     for boese in ("../../etc/passwd", "2026-12-24", "x.mp3"):
         with pytest.raises(HTTPException):
             bericht.ton(boese)
@@ -745,3 +761,352 @@ def test_verlassen_haelt_den_ton_an_und_verwirft_spaete_antworten():
 def test_seite_ohne_bericht_versucht_es_wieder():
     assert ablauf_js('renderBericht();await ruhe();takte.forEach(f=>f());await ruhe();takte.forEach(f=>f());await ruhe();console.log(JSON.stringify(geholt))',
                      '(()=>{if(geholt.length==1)throw new Error("404");return {...B0,mp3:null,vor:null}})()') == ["bericht", "bericht", "bericht/kurz"]
+
+
+# --------------------------------------------------------------------------- Neue Wünsche vom 26.12.: SMARD direkt, Regionen, ältere Tage
+def smard_zip(tag, **aendern):
+    """Antwort des SMARD-Abrufs wie im Original: Semikolon, deutsches Zahlenformat, MWh je Viertelstunde, "-" für fehlend."""
+    import io
+    import zipfile
+    import smard
+    n = round(24 * 4 * 1) if tag.month != 10 else 100
+    werte = {k: "250,5" for k in smard.ERZEUGUNG} | {"Kernenergie": "-", "Photovoltaik": "1.000,0", "Netzlast": "12.500,0", "Deutschland/Luxemburg": "80,0",
+                                                      "Nettoexport": "-500,0", "Frankreich (Export)": "100,0", "Frankreich (Import)": "-700,0",
+                                                      "Polen (Export)": "200,0", "Polen (Import)": "-100,0"} | aendern
+    zeilen = ["\ufeffDatum von;Datum bis;" + ";".join(f"{k} [MWh] Originalauflösungen" for k in werte)]
+    for i in range(n):
+        zeilen.append("x;y;" + ";".join(w[i] if isinstance(w, list) else w for w in werte.values()))
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("a.csv", "\n".join(zeilen))
+    return b.getvalue()
+
+
+def test_smard_tag_einheiten():
+    import smard
+    r = smard.lies(smard_zip(TAG), TAG)
+    assert r["last"]["mittel"] == 50 and len(r["last"]["stunden"]) == 24                       # 12.500 MWh je Viertelstunde = 50 GW
+    assert r["preis"] == {"mittel": 8, "stunden": r["preis"]["stunden"], "negativ": 0}         # 80 €/MWh = 8 ct/kWh
+    assert len(r["mix"]) == 24 and r["mix"][0]["mw"]["Wind"] == 2 * 1002 and r["mix"][0]["mw"]["Solar"] == 4000
+    n = r["nachbar"]
+    assert n["saldo"] == 2 and n["land"] == [("fr", pytest.approx(2.4)), ("pl", pytest.approx(-.4))]
+    assert n["importwert"] == pytest.approx(48e6 * .08) and n["draufgezahlt"] == 0             # 2 GW x 24 h = 48 Mio. kWh
+    umstellung = date(2026, 10, 25)
+    assert len(smard.lies(smard_zip(umstellung), umstellung)["mix"]) == 25                     # Zeitumstellung
+
+
+def test_smard_tag_negativpreis_und_luecken():
+    import smard
+    r = smard.lies(smard_zip(TAG, **{"Deutschland/Luxemburg": ["-50,0"] * 8 + ["100,0"] * 88, "Nettoexport": "500,0",
+                                     "Frankreich (Export)": "500,0", "Frankreich (Import)": "0,0", "Polen (Export)": "0,0", "Polen (Import)": "0,0"}), TAG)
+    assert r["preis"]["negativ"] == 2 and r["nachbar"]["draufgezahlt"] == pytest.approx(2e6 * 2 * .05)
+    assert r["nachbar"]["importwert"] == pytest.approx(-2e6 * 22 * .1 + 2e6 * 2 * .05)
+    assert smard.lies(smard_zip(TAG, Photovoltaik="-"), TAG)["mix"] is None                    # Solarstrom noch nicht gemeldet
+    assert smard.lies(smard_zip(TAG, Photovoltaik=["1.000,0"] * 50 + ["-"] * 46), TAG)["mix"] is None      # halber Tag darf nicht als wenig Sonne zählen
+    r = smard.lies(smard_zip(TAG, Erdgas=["1,0"] * 95 + ["-"], Netzlast=["1,0"] * 95 + ["-"]), TAG)
+    assert r["mix"] is None and r["last"] is None and r["preis"]
+    assert smard.lies(smard_zip(TAG, **{"Polen (Export)": "-", "Nettoexport": "-700,0"}), TAG)["nachbar"]["saldo"] == pytest.approx(2.8)
+    assert smard.lies(smard_zip(TAG, **{"Polen (Import)": "-900,0"}), TAG)["nachbar"] is None  # Länder und Saldo passen nicht zusammen
+
+
+def test_smard_ausfall_nimmt_den_speicher(monkeypatch):
+    import smard
+    monkeypatch.setattr(smard, "tag", lambda d: (_ for _ in ()).throw(requests.ConnectionError("weg")))
+    monkeypatch.setattr(smard, "regionen", lambda d, w: None)
+    speicher(monkeypatch, lambda d: range(24), "SMARD")
+    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT))
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": stundenmix(), "source": "SMARD (Bundesnetzagentur)"})
+    for n, w in (("preis_tag", preis(2.3)), ("last_tag", last()), ("nachbarn", None), ("netz_tag", None), ("frequenz_tag", None), ("wind_nebenan", None)):
+        monkeypatch.setattr(bericht, n, lambda *a, w=w: w)
+    stand = []
+    b = bericht.rechne(TAG, lambda p, t: stand.append(p))
+    assert b["werte"]["preis"] == 2.3 and "Börsenpreis" not in b["fehlt"] and "Nachbarländer" in b["fehlt"]
+    assert stand == sorted(stand) and stand[-1] < 60 and factsx.SRC["Tagesdaten (SMARD)"]["ok"] is False
+    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT)[:-1])
+    assert bericht.rechne(TAG) is None
+
+
+def test_stundenmix_nur_mit_vollem_solarstrom(monkeypatch):
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": stundenmix(), "source": "Energy-Charts (Fraunhofer ISE)"})
+    speicher(monkeypatch, lambda d: range(24))
+    assert len(bericht.stunden_mix_tag(TAG)) == 24
+    speicher(monkeypatch, lambda d: range(12))
+    assert bericht.stunden_mix_tag(TAG) == []
+
+
+def test_smard_tag_ersetzt_fehlenden_tag(monkeypatch):
+    """Der Speicher hat den Tag noch nicht (Energy-Charts gestört): Dann kommt alles von SMARD."""
+    import smard
+    monkeypatch.setattr(smard, "tag", lambda d: smard.lies(smard_zip(TAG), TAG))
+    monkeypatch.setattr(smard, "regionen", lambda d, w: None)
+    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT)[:-1])
+    for n in ("netz_tag", "frequenz_tag", "wind_nebenan"):
+        monkeypatch.setattr(bericht, n, lambda *a: None)
+    b = bericht.rechne(TAG)
+    assert b["tag"] == "2026-12-24" and b["werte"] == {"wind": 2.0, "sonne": 4.0, "fossil": 3.0, "preis": 8}
+    assert not {"Strommix je Stunde", "Verbrauch", "Börsenpreis", "Nachbarländer"} & set(b["fehlt"])
+
+
+def speicher(monkeypatch, solar, quelle="Energy-Charts"):
+    """Speicher mit den Solarstunden solar(tag) -> Stunden (Ortszeit), dazu Wind rund um die Uhr."""
+    name = "smard_gen_solar" if quelle == "SMARD" else "energy_charts_power_solar"
+
+    def vm_range(q, a, b, st):
+        assert name.rsplit("_", 1)[0] in q
+        tag = datetime.fromtimestamp(a, energy.TZ).date()
+        return [{"metric": {"__name__": n}, "values": [[a + h * 3600, "4"] for h in std]} for n, std in ((name, solar(tag)), (name.rsplit("_", 1)[0] + "_wind_onshore", range(24)))]
+    monkeypatch.setattr(energy, "vm_range", vm_range)
+
+
+@pytest.mark.parametrize("quelle", ["SMARD", "Energy-Charts"])
+def test_solar_voll(monkeypatch, quelle):
+    voll = lambda d, std: speicher(monkeypatch, lambda t: std, quelle) or bericht.solar_voll(d, quelle)
+    juni = date(2026, 6, 21)
+    assert voll(TAG, range(24)) and voll(TAG, range(8, 16)) and voll(juni, range(5, 21))        # nachts darf der Wert fehlen
+    assert not voll(TAG, range(13)) and not voll(TAG, []) and not voll(juni, range(5, 17)) and not voll(TAG, range(11, 24))
+    assert not voll(TAG, [h for h in range(24) if h != 12])
+
+
+def test_nur_vollstaendig_gemeldete_tage(monkeypatch):
+    import smard
+    vor = TAG - timedelta(days=1)
+    mix = {}                                                                 # was SMARD je Tag direkt liefert
+
+    def tag(d):
+        if mix.get(d) is None:
+            raise requests.ConnectionError("weg")
+        return smard.lies(mix[d], d)
+    monkeypatch.setattr(smard, "tag", tag)
+    monkeypatch.setattr(smard, "regionen", lambda d, w: None)
+    lager = [{**x, "quelle": "Energy-Charts"} for x in tage(GUT, n=370)]
+    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: [dict(x) for x in lager if not tag or x["d"] <= tag])
+    for n in ("netz_tag", "frequenz_tag", "wind_nebenan", "nachbarn", "preis_tag", "last_tag"):
+        monkeypatch.setattr(bericht, n, lambda *a: None)
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": [], "source": ""})
+    speicher(monkeypatch, lambda d: range(24))
+    assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9                    # SMARD weg, Speicher vollständig
+    speicher(monkeypatch, lambda d: range(12) if d == TAG else range(24))
+    assert bericht.rechne(TAG) is None and bericht.rechne()["tag"] == vor.isoformat()          # halber Tag: der davor zählt
+    mix[TAG] = smard_zip(TAG, Photovoltaik=["9,0"] * 50 + ["-"] * 46)
+    assert bericht.rechne(TAG) is None                                       # SMARD antwortet, ist aber auch noch nicht fertig
+    mix[vor] = smard_zip(vor)
+    r = bericht.rechne()
+    assert r["tag"] == vor.isoformat() and r["werte"]["sonne"] == 4 and r["vergleichstage"] == 365      # Zahlen von SMARD, nicht aus dem Speicher
+    mix.clear()
+    speicher(monkeypatch, lambda d: [])
+    assert bericht.rechne() is None
+    monkeypatch.setattr(energy, "vm_range", lambda *a: (_ for _ in ()).throw(requests.ConnectionError("VM weg")))
+    assert bericht.rechne(TAG) is None                                       # nicht prüfbar zählt nicht als vollständig
+    lager[-1]["quelle"] = "SMARD Tageswerte"
+    assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9                    # amtliche Tagessumme
+
+
+def test_netzeingriffe_aelterer_tage_mit_ganzem_vergleichsjahr(monkeypatch):
+    datei, holt = {}, []
+
+    def redispatch(d):
+        holt.append(d)
+        fehlt = [k for k in (f"{y}-{m:02d}" for y in (2025, 2024) for m in range(12, 0, -1)) if k not in datei and "2024-06" <= k <= "2025-06"]
+        for k in fehlt[-3:]:
+            datei[k] = {"t": 0, "tage": {f"{k}-{t:02d}": [1.0, 1.0] for t in range(1, 29)}}
+        return {t: v for x in datei.values() for t, v in x["tage"].items()}
+    monkeypatch.setattr(factsx, "redispatch_tage", redispatch)
+    monkeypatch.setattr(factsx, "rd_datei", lambda: datei)
+    r = bericht.netz_tag(date(2025, 6, 15))
+    assert len(holt) == 5 and len(datei) == 13 and len(r["reihe"]) > 330
+    del datei["2024-08"], datei["2024-09"]
+    monkeypatch.setattr(factsx, "redispatch_tage", lambda d: {"2025-06-15": [1, 1]})
+    assert bericht.netz_tag(date(2025, 6, 15)) is None                       # Quelle gestört: lieber fehlend als falscher Vergleich
+
+
+def test_viel_blaettern_laesst_dem_juengsten_tag_den_ton(archiv, ablage):
+    for i in range(1, bericht.KEEP + 4):
+        bericht._bauen(bericht.baue(tage(GUT, tag=TAG - timedelta(days=i + 5))))
+        bericht._aufraeumen()
+    assert bericht.bericht()["mp3"] and len(list(ablage.glob("*.mp3"))) <= bericht.KEEP
+
+
+def test_dauerhaft_fehlende_quelle_wird_nur_taeglich_geprueft(archiv, monkeypatch):
+    alt = (TAG - timedelta(days=50)).isoformat()
+    bericht.bericht(alt)
+    bis_fertig(alt)
+    jetzt = time.time()
+    for tage_spaeter, erwartet in ((.5, 1), (1.1, 2), (1.5, 2), (2.2, 3)):
+        monkeypatch.setattr(time, "time", lambda t=jetzt + tage_spaeter * 86400: t)
+        if "arbeit" in bericht.bericht(alt):
+            bis_fertig(alt)
+        assert len(archiv) == erwartet
+
+
+def test_tag_ohne_solarstrom_ist_nicht_fertig(monkeypatch):
+    zeile = lambda d, sonne: (d, 0, 0, "Test", {"Wind": 480000, "Solar": sonne, "Gas": 240000}, None)
+    monkeypatch.setattr(energy, "mix_daily", lambda: [zeile(TAG - timedelta(days=1), 24000), zeile(TAG, 0)])
+    monkeypatch.setattr(bericht, "smard_preise", lambda: {})
+    t = bericht.tageswerte()
+    assert [x["d"] for x in t] == [TAG - timedelta(days=1)]
+    assert t[0]["wind"] == 20 and t[0]["ws_pct"] == pytest.approx(100 * 21 / 31) and t[0]["fossil_pct"] == pytest.approx(100 * 10 / 31)
+
+
+def test_urteil_nach_anteil_nicht_nach_menge():
+    """Feiertag: gleicher Anteil bei kleinerem Verbrauch darf das Urteil nicht ändern."""
+    halb = {"wind": 15, "sonne": 5, "fossil": 12, "co2": 300, "preis": 9}
+    gross = {**halb, "ws_pct": 60, "fossil_pct": 30}
+    klein = {**{k: v / 2 for k, v in halb.items()}, "preis": 9, "ws_pct": 60, "fossil_pct": 30}
+    assert bericht.urteil(tage(gross))["platz"] == bericht.urteil(tage(klein))["platz"]
+
+
+def test_vergleich_mit_der_jahreszeit():
+    def satz(pct, winter=40):
+        t = tage({**GUT, "ws_pct": pct})
+        for x in t[:-1]:
+            x["ws_pct"] = (winter if x["d"].month in (11, 12, 1, 2) else 60) + (x["d"].toordinal() * 7) % 21 - 10
+        return text(bericht.baue(t))
+    assert "Für die Jahreszeit war das normal." in satz(42)
+    assert "Für die Jahreszeit war das viel." in satz(50)
+    assert "Für die Jahreszeit war das" not in satz(31)                      # selten im ganzen Jahr: Dann steht das da
+
+
+REGION = [("Osten", 40.0), ("Ostsee", 70.0), ("Nordsee", 147.0), ("Nord–Bayern", 94.0), ("Westen", 144.0), ("Südwesten", 251.0)]
+
+
+def test_wind_in_brandenburg():
+    r = lambda land, f: [(h["titel"], h["richtung"], " ".join(h["saetze"])) for h in highlights.regional({"land": land, "wind": 1.5, "faktor": f})]
+    titel, richtung, t = r(REGION, 4.9)[0]
+    assert (titel, richtung) == ("Flaute bei dir im Osten", -1)
+    assert "nur 40 Prozent des üblichen Windstroms, in Baden-Württemberg dagegen 251." in t and "mindestens 4-mal so viele Windräder gebraucht" in t
+    assert "Windräder" not in r(REGION, 2.0)[0][2] and "Windräder" not in r(REGION, None)[0][2]
+    assert "nicht einmal hundertmal" in r(REGION, 400)[0][2]
+    stark = [("Osten", 293.0)] + [(n, 60.0 if n == "Nordsee" else 140.0) for n, _ in REGION[1:]]
+    assert r(stark, .5)[0][:2] == ("Viel Wind bei dir im Osten", 1) and "auf der Nordsee nur 60" in r(stark, .5)[0][2]
+    assert r([(n, 20.0) for n, _ in REGION], 11)[0][0] == "Kaum Wind bei dir im Osten"
+    assert r([(n, 100.0) for n, _ in REGION], 1.5) == [] and r([(n, 40.0) for n, _ in REGION], 3.5) == []       # nichts sticht heraus
+
+
+def test_region_im_bericht_nach_dem_gesamtbild():
+    b = bericht.baue(tage({**SCHLECHT, "wind": 12}), region={"land": REGION, "wind": 1.5, "faktor": 4.9})
+    assert "region" in b["themen"] and "Wind je Region" not in b["fehlt"] and b["szenen"][0]["art"] == "start"
+    json.dumps(b, allow_nan=False)
+
+
+def test_regionen_anteil_faktor_und_unvollstaendige_tage(monkeypatch):
+    import smard
+    w = {k: {(TAG - timedelta(days=i)).isoformat(): 4.0 for i in range(1, 400)} | {TAG.isoformat(): 1.0} for _, k in smard.GEBIET}
+    w |= {"50Hertz last": {TAG.isoformat(): 10.0}, "50Hertz pv": {TAG.isoformat(): 1.0}, "50Hertz bio": {TAG.isoformat(): 1.5}, "50Hertz wasser": {TAG.isoformat(): .5}}
+    monkeypatch.setattr(smard, "zonen", lambda d: w)
+    r = smard.regionen(TAG, 6.1)
+    assert r == {"land": [(n, 25.0) for n, _ in smard.GEBIET], "wind": 1.0, "faktor": 6.0}      # (10 - 1 - 1 - 1,5 - 0,5) / 1
+    assert smard.regionen(TAG, 9) is None                                    # Gebiete passen nicht zu ganz Deutschland
+    assert smard.regionen(TAG + timedelta(days=1)) is None
+    del w["Amprion on"][TAG.isoformat()]
+    assert smard.regionen(TAG) is None
+
+
+def test_zonen_ausfall_behaelt_den_alten_stand(tmp_path, monkeypatch):
+    import smard
+    monkeypatch.setattr(smard, "ZONEN_DATEI", str(tmp_path / "z.json"))
+    monkeypatch.setattr(smard.zonen, "fehler", 0)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    ms = energy.local_day(date.today().isoformat())[1] * 1000
+    monkeypatch.setattr(requests.Session, "get", lambda self, u, timeout: Antwort({"timestamps": [1], "series": [[ms, smard._stunden(date.today()) * 2000], [ms + 864e5, None]]}))
+    w = smard.zonen(date.today())
+    assert w["50Hertz on"] == {date.today().isoformat(): 2.0} and len(w) == 10                 # MWh am Tag -> GW im Schnitt
+    monkeypatch.setattr(requests.Session, "get", lambda self, u, timeout: (_ for _ in ()).throw(requests.ConnectionError("weg")))
+    assert smard.zonen(date.today()) == w                                    # frisch: kein Abruf
+    monkeypatch.setattr(time, "time", lambda t=time.time(): t + 7 * 3600)
+    assert smard.zonen(date.today()) == w and smard.zonen.fehler > 0
+
+
+def bis_fertig(tag):
+    for _ in range(300):
+        s = bericht.stand(tag)
+        if s["fertig"]:
+            return s
+        time.sleep(.01)
+    raise AssertionError("wird nicht fertig")
+
+
+@pytest.fixture
+def archiv(ablage, monkeypatch):
+    """Jüngster Tag liegt fertig da, ältere entstehen auf Abruf."""
+    gebaut = []
+
+    def rechne(tag=None, fort=lambda p, t: None):
+        gebaut.append(tag and tag.isoformat())
+        fort(30, "Daten")
+        return None if tag == TAG - timedelta(days=9) else bericht.baue(tage(GUT, tag=tag or TAG))
+    monkeypatch.setattr(bericht, "rechne", rechne)
+    monkeypatch.setattr(bericht, "_STAND", {})
+    monkeypatch.setattr(bericht, "_WUNSCH", [])
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Antwort({"fertig": 3}))
+    monkeypatch.setattr(requests, "post", sprecher)
+    bericht.schritt()
+    gebaut.clear()
+    return gebaut
+
+
+def test_aelterer_tag_auf_abruf(archiv, ablage, monkeypatch):
+    alt = (TAG - timedelta(days=100)).isoformat()
+    r = bericht.bericht(alt)
+    assert set(r["arbeit"]) >= {"prozent", "text", "fertig"} and "szenen" not in r and r["tag"] == alt and r["zurueck"] and r["vor"]
+    assert bis_fertig(alt)["prozent"] == 100
+    r = bericht.bericht(alt)
+    assert r["mp3"] and r["szenen"] and r["letzter"] == "2026-12-24" and archiv == [alt]
+    assert bericht.bericht()["tag"] == "2026-12-24"                          # „gestern“ bleibt der Standard
+    # neue Regeln: beim nächsten Aufschlagen neu gerechnet, der jüngste bleibt bis dahin sichtbar
+    monkeypatch.setattr(bericht, "_STAND", {})
+    monkeypatch.setattr(bericht, "VERSION", 99)
+    assert bericht.bericht()["tag"] == "2026-12-24"
+    assert bericht.bericht(alt)["arbeit"] and bis_fertig(alt)
+    assert archiv == [alt, alt] and bericht.lade(alt)["version"] == 99
+    # Ton aufgeräumt: nur neu sprechen, nicht neu rechnen
+    b = bericht.lade(alt)
+    bericht._ablage(alt, {**b, "fehlt": []})
+    next(ablage.glob(alt + "-*.mp3")).unlink()
+    monkeypatch.setattr(bericht, "_STAND", {})
+    assert bericht.bericht(alt)["arbeit"] and bis_fertig(alt) and bericht.bericht(alt)["mp3"] and len(archiv) == 2
+
+
+def test_aelterer_tag_ohne_stimme_oder_ohne_daten(archiv, monkeypatch):
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Antwort({"zeiten": []}))
+    alt, leer = (TAG - timedelta(days=3)).isoformat(), (TAG - timedelta(days=9)).isoformat()
+    bericht.bericht(alt)
+    bis_fertig(alt)
+    r = bericht.bericht(alt)
+    assert r["szenen"] and r["mp3"] is None and len(archiv) == 1             # stumm zeigen statt endlos neu zu versuchen
+    bericht.bericht(leer)
+    bis_fertig(leer)
+    assert bericht.bericht(leer)["arbeit"] == {**bericht.stand(leer), "fertig": True} and "reichen die Daten nicht" in bericht.stand(leer)["text"]
+    assert len(archiv) == 2
+    for falsch in ("2026-12-25", (TAG - timedelta(days=366)).isoformat(), "kein-datum"):
+        with pytest.raises(HTTPException):
+            bericht.bericht(falsch)
+
+
+def test_schnelles_blaettern_rechnet_nur_den_letzten(archiv):
+    t = [(TAG - timedelta(days=i)).isoformat() for i in range(20, 25)]
+    with bericht._ARBEIT:                                                    # Volt ist gerade beschäftigt
+        for x in t:
+            assert "anderen Tag" in bericht.bericht(x)["arbeit"]["text"]
+        time.sleep(.05)
+        assert archiv == []
+    bis_fertig(t[-1])
+    assert archiv == [t[-1]] and bericht.stand(t[0])["fertig"]
+
+
+def test_fortschritt_der_stimme(monkeypatch):
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Antwort({"fertig": 2}))
+    monkeypatch.setattr(requests, "post", lambda *a, **k: time.sleep(.9) or sprecher(*a, **k))
+    b, log = bericht.baue(tage(GUT)), []
+    assert bericht.vertone(b, lambda p, t: log.append((p, t)))[0]
+    n = len(bericht.saetze(b))
+    assert log[0] == (60, "Text einsprechen") and log[1] == (60 + 38 * 2 / n, f"Text einsprechen, Satz 3 von {n}")
+
+
+@braucht_node
+def test_fortschritt_auf_der_seite():
+    """Älterer Tag: Balken zeigen, nachfragen, bis er fertig ist, dann den Bericht laden. Wer die Seite verlässt, beendet das Nachfragen."""
+    antwort = """u.startsWith("bericht/stand")?{prozent:n<2?40:100,text:"x",fertig:n++>=2}:u.includes("tag=")?(n>2?{...B0,vor:"2026-12-24"}:{tag:"2026-12-01",arbeit:{prozent:5,text:"x",fertig:false}}):B0"""
+    lauf = """global.n=0;const alt=setTimeout;global.setTimeout=(f,ms)=>alt(f,ms==1000?5:ms);renderBericht();await ruhe();stumm.value="2026-12-01";stumm.min="2026-01-01";stumm.max="2026-12-24";
+        stumm.onchange();await ruhe(150);const a=geholt.slice();global.n=-1e6;stumm.onchange();await ruhe(30);seite("start");await ruhe(20);const m=geholt.length;await ruhe(60);console.log(JSON.stringify([a,geholt.length-m]))"""
+    geholt, danach = ablauf_js(lauf, antwort)
+    assert geholt == ["bericht", "bericht?tag=2026-12-01"] + ["bericht/stand?tag=2026-12-01"] * 3 + ["bericht?tag=2026-12-01"] and danach == 0

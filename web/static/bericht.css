@@ -5,6 +5,9 @@
 .brtop{display:flex;align-items:center;gap:8px;color:var(--text)}
 .brtop h2{flex:1;margin:0;font-size:20px;text-align:center;text-transform:none;letter-spacing:0;color:var(--text)}
 .brtop h2 small{display:block;font-size:13px;font-weight:600;color:var(--dim)}
+.brtag{flex:1;position:relative;display:block;cursor:pointer;min-width:0}
+.brtag input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.brtag:focus-within h2{outline:3px solid #46c6ef;outline-offset:2px;border-radius:8px}
 .brnav{all:unset;box-sizing:border-box;min-width:44px;height:44px;border-radius:12px;text-align:center;font-size:24px!important;line-height:40px;color:var(--text);border:1px solid var(--line);background:var(--card)}
 .brnav:disabled{opacity:.3;cursor:default}
 .brnav:focus-visible,.brplay:focus-visible,.brseg button:focus-visible{outline:3px solid #46c6ef;outline-offset:2px}
@@ -45,3 +48,16 @@
 }
 /* Fernseher und flache Fenster: alles ohne Scrollen sichtbar */
 @media (min-width:760px) and (max-height:1100px){.brscr svg{max-height:calc(100vh - 430px);min-height:240px}}
+
+/* Fortschritt, solange ein älterer Tag gerechnet und gesprochen wird */
+.brst.brwart{align-items:center}
+.brlad{padding:20px 16px 26px;min-width:0;align-self:center}
+.brlad h3{margin:0 0 14px;font-size:22px;font-weight:800;text-transform:none;letter-spacing:0;color:#e9eef4}
+.brbalken{height:16px;border-radius:8px;background:#1d2b3a;overflow:hidden}
+.brbalken b{display:block;height:100%;width:0;border-radius:8px;background:#46c6ef;transition:width .8s ease}
+.brlad p{margin:10px 0 14px;font-size:18px;color:#c4d1dd;min-height:2.6em}.brpro{font-weight:800;color:#e9eef4}
+.brlad ol{list-style:none;display:flex;flex-wrap:wrap;gap:8px 18px;margin:0;padding:0;font-size:15px;color:#8b99a9}
+.brlad li::before{content:"○ "}.brlad li.an{color:#e9eef4;font-weight:700}.brlad li.an::before{content:"● ";color:#46c6ef}.brlad li.fertig::before{content:"✓ ";color:#2dbb4d}
+.brlad.ende .brbalken,.brlad.ende ol{display:none}
+@media (max-width:759px){.brwart .brfig{grid-column:1;grid-row:1}.brwart .brlad{grid-column:2;grid-row:1;padding:12px 4px 16px}.brlad h3{font-size:18px}.brlad p{font-size:16px}.brlad ol{flex-direction:column;gap:4px}}
+@media (min-width:760px){.brwart .brfig{grid-row:1}.brwart .brlad{grid-column:2;padding:24px}.brlad h3{font-size:28px}.brlad p{font-size:20px}}

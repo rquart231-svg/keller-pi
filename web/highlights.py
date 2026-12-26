@@ -22,7 +22,7 @@ import energy
 from energy import TZ
 
 MIN_TAGE = 300          # weniger Vergleichstage: kein Vergleich mit dem Jahr
-ZEICHEN = 380           # so viel Text dürfen die Highlights zusammen haben (rund 14 Zeichen je Sekunde)
+ZEICHEN = 450           # so viel Text dürfen die Highlights zusammen haben (rund 14 Zeichen je Sekunde)
 GEGENSEITE = 40         # ab diesem Gewicht kommt mindestens ein Punkt der anderen Seite dazu
 WIEDERHOLT = (30, 15)   # Abzug, wenn das Thema gestern oder vorgestern schon dran war
 KERNKRAFT_GW = 4        # die drei letzten, am 15.04.2023 abgeschalteten Kernkraftwerke zusammen (web/fakten.py)
@@ -252,7 +252,35 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
     return out
 
 
-def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None):
+WO = {"Osten": "im Osten", "Ostsee": "auf der Ostsee", "Nordsee": "auf der Nordsee", "Nord–Bayern": "im Netzgebiet von der Nordsee bis Bayern",
+      "Westen": "im Westen", "Südwesten": "in Baden-Württemberg"}
+
+
+def regional(r):
+    """Wind im Osten (Netzgebiet mit Brandenburg, dort wohnt der Nutzer) gegen die anderen Gebiete, nur wenn es heraussticht. Immer in Prozent
+    dessen, was dort übers Jahr üblich ist. Ganz Deutschland bleibt die Hauptsache, deshalb höchstens ein Highlight."""
+    je = dict(r["land"])
+    o = je["Osten"]
+    andere = {k: v for k, v in je.items() if k != "Osten"}
+    best, tief = max(andere, key=andere.get), min(andere, key=andere.get)
+    balken = [[k, round(v), "a" if k == "Osten" else "d"] for k, v in r["land"]]
+    daten = {"thema": "region", "einheit": "%", "kopf": "Windstrom je Region, üblich sind 100 %", "balken": balken}
+    f = r["faktor"]
+    mal = f and f >= 3 and (f"Um sich selbst zu versorgen, hätte der Osten mindestens {zahl(int(f) if f < 20 else 5 * int(f / 5))}-mal so viele Windräder gebraucht." if f <= 100
+                            else "Dort hätten nicht einmal hundertmal so viele Windräder gereicht.")
+    if o < 50 and andere[best] >= 100:
+        return [_hl("vergleich", "Flaute bei dir im Osten", min(85, 60 + (andere[best] - o) / 8), -1, [
+            f"Bei dir im Osten mit Brandenburg gab es nur {zahl(o)} Prozent des üblichen Windstroms, {WO[best]} dagegen {zahl(andere[best])}.", mal], **daten)]
+    if o >= 130 and andere[tief] <= 65:
+        return [_hl("vergleich", "Viel Wind bei dir im Osten", min(80, 55 + (o - andere[tief]) / 8), 1, [
+            f"Bei dir im Osten mit Brandenburg lief es besonders gut: {zahl(o)} Prozent des üblichen Windstroms, {WO[tief]} nur {zahl(andere[tief])}."], **daten)]
+    if o < 25 and f and f >= 10:
+        return [_hl("vergleich", "Kaum Wind bei dir im Osten", 62, -1, [
+            f"Bei dir im Osten mit Brandenburg gab es nur {zahl(o)} Prozent des üblichen Windstroms.", mal], **daten)]
+    return []
+
+
+def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None, region=None):
     """Alle Highlights des Tages und, falls zu wenig auffiel, die Grundwerte (gewicht unter 0)."""
     x, vorher, d = tage[-1], tage[:-1], tage[-1]["d"]
     out = []
@@ -282,6 +310,8 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None):
                 satz = f"Selbst {MEHR_WIND[k]} so viele Windräder hätten nicht gereicht."
             elif mw[2]["fehlt_h"]:
                 satz = f"Selbst mit doppelt so vielen Windrädern hätte {anzahl(mw[2]['fehlt_h'], 'Stunde', 'Stunden')} lang Strom gefehlt."
+            if satz and (mw[4]["gw"] < mw[4]["last"] or mw[4]["fehlt_h"] >= 3):
+                satz += " An Land ist nur Platz für gut doppelt so viele vorgesehen."
         if satz:
             out.append(_hl("mehrwind", "Flaute" if x["wind"] < .4 * m["wind"] else "Wenig Wind", 2 * (50 - p) + 15, -1, s + [satz], wert=round(x["wind"], 1),
                            last=round(mw[1]["last"], 1), balken=[[k, round(v["gw"], 1), v["fehlt_h"]] for k, v in mw.items()]))
@@ -339,17 +369,22 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None):
         sal, land = nachbar["saldo"], nachbar["land"]
         daten = {"saldo": round(sal, 1), "land": [[energy.EU_NAMES[c], round(v, 2)] for c, v in land]}
         teil = 100 * sal / last["mittel"]
-        if teil >= 12:
-            geld = nachbar.get("importwert") and millionen(nachbar["importwert"])
-            out.append(_hl("nachbarn", "Viel Import", min(110, 45 + 2.5 * teil), -1, [
-                f"{zahl(teil)} Prozent des Stroms kamen aus dem Ausland, am meisten aus {AUS.get(land[0][0], energy.EU_NAMES[land[0][0]])}.",
-                geld and f"Zum Börsenpreis gerechnet kostete das {geld}."], gruppe="ausland", **daten))
-        elif teil <= -12:
-            geld = nachbar.get("importwert") and millionen(-nachbar["importwert"])
-            out.append(_hl("nachbarn", "Viel Export", min(90, 30 - 2.5 * teil), 0, [
-                f"Deutschland hat viel Strom verkauft: im Schnitt {gw(-sal)} Gigawatt, am meisten {NACH.get(land[-1][0], 'nach ' + energy.EU_NAMES[land[-1][0]])}.",
-                geld and f"Zum Börsenpreis brachte das {geld}."], thema="export", gruppe="ausland", **daten))
+        wert = nachbar.get("importwert")                                 # + = bezahlt, - = eingenommen, unterm Strich
+        minus, plus = wert and millionen(wert), wert and millionen(-wert)
+        if teil >= 4:
+            out.append(_hl("nachbarn", "Viel Import" if teil >= 10 else "Mehr Import als Export", min(110, 50 + 2.5 * teil), -1, [
+                f"{zahl(teil)} Prozent des Stroms kamen netto aus dem Ausland, am meisten aus {AUS.get(land[0][0], energy.EU_NAMES[land[0][0]])}.",
+                f"Das kostete an der Börse {minus}, Verkäufe schon abgezogen." if minus else f"Trotzdem blieb ein Plus von {plus}, verkauft wurde zu besseren Preisen." if plus else None],
+                gruppe="ausland", **daten))
+        elif teil <= -6:
+            out.append(_hl("nachbarn", "Viel Export" if teil <= -12 else "Mehr Export als Import", min(95, 45 - 2.5 * teil), -1 if minus else 1 if plus else 0, [
+                f"Deutschland hat mehr Strom verkauft als gekauft: im Schnitt {gw(-sal)} Gigawatt, am meisten {NACH.get(land[-1][0], 'nach ' + energy.EU_NAMES[land[-1][0]])}.",
+                f"Das brachte an der Börse {plus}, Einkäufe schon abgezogen." if plus else f"Trotzdem blieb unterm Strich ein Minus von {minus}." if minus
+                else "An der Börse brachte das unterm Strich fast nichts." if wert is not None else None],
+                thema="export", gruppe="ausland", **daten))
     out += eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind)
+    if region:
+        out += regional(region)
     # Eingriffe ins Netz (Redispatch)
     if netz:
         p = rang(netz["reihe"][:-1], netz["runter"], 60)
