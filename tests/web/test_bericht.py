@@ -851,6 +851,13 @@ def test_smard_unvollstaendig_dann_zaehlt_nur_voller_speicher(monkeypatch):
     for h in voll[12:]:
         del h["mw"]["Solar"]
     assert bericht.rechne(TAG) is None
+    monkeypatch.setattr(smard, "tag", lambda d: (_ for _ in ()).throw(requests.ConnectionError("weg")))
+    assert bericht.rechne(TAG) is None                                       # auch wenn SMARD gar nicht antwortet
+    # ohne festen Tag: der jüngste vollständige zählt, auch der wird geprüft
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": voll if t >= "2026-12-23" else stundenmix(date.fromisoformat(t))})
+    assert bericht.rechne()["tag"] == "2026-12-22"
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": voll})
+    assert bericht.rechne() is None
 
 
 def test_netzeingriffe_aelterer_tage_mit_ganzem_vergleichsjahr(monkeypatch):

@@ -401,20 +401,23 @@ def rechne(tag=None, fort=lambda prozent, text: None):
             for k, v in h["mw"].items():
                 gw[k] = gw.get(k, 0) + v / 1000 / len(s["mix"])
         tage = [x for x in tage if ziel - timedelta(days=365) <= x["d"] < ziel] + [_werte(ziel, gw, None)]
-    if s and not s["mix"] and tage and tage[-1]["d"] == ziel:
-        # SMARD hat den Tag noch nicht vollständig. Der Speicher zählt nur, wenn dort jede Stunde Solarstrom gemeldet ist.
-        std = hole(lambda t: energy.mix(t.isoformat())["hours"], ziel) or []
-        if sum(h["mw"].get("Solar") is not None for h in std) < stunden(ziel) - 1:
-            tage.pop()
-    if not tage or (tag and tage[-1]["d"] != tag):
+    speicher = lambda t: hole(lambda: energy.mix(t.isoformat())["hours"]) or []
+    for _ in range(3):
+        if not tage or (tag and tage[-1]["d"] != tag):
+            return None
+        d = tage[-1]["d"]
+        if d != ziel:
+            s = _smard_tag(d) or {}
+        std = s.get("mix") or speicher(d)
+        # Ohne vollständigen Tag von SMARD zählt der Speicher nur, wenn dort jede Stunde Solarstrom gemeldet ist (leer: amtliche Tagessumme)
+        if s.get("mix") or not std or sum(h["mw"].get("Solar") is not None for h in std) >= stunden(d) - 1:
+            break
+        tage.pop()
+    else:
         return None
-    d = tage[-1]["d"]
-    if d != ziel:
-        s = _smard_tag(d) or {}
     x = tage[-1]
     fort(35, "Fehlende Zahlen ergänzen")
     preis, last, nachbar = s.get("preis") or hole(preis_tag, d), s.get("last") or hole(last_tag, d), s.get("nachbar") or hole(nachbarn, d)
-    std = s.get("mix") or hole(lambda t: energy.mix(t.isoformat())["hours"], d) or []
     fort(42, "Eingriffe ins Netz prüfen")
     netz = hole(netz_tag, d)
     fort(48, "Netzfrequenz auswerten")
