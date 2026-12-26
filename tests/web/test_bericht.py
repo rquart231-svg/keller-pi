@@ -30,7 +30,7 @@ def tage(letzter, n=365, tag=TAG):
         wind, sonne, fossil = 2 + 38 * q, 1 + 18 * q, 45 - 40 * q
         out.append({"d": tag - timedelta(days=n - i), "wind": wind, "sonne": sonne, "ws": wind + sonne, "fossil": fossil, "erz": 60.0,
                     "ws_pct": 100 * (wind + sonne) / 60, "fossil_pct": 100 * fossil / 60, "co2": 600 - 500 * q, "preis": 20 - 18 * q})
-    return out + [{"d": tag, "erz": 60.0, "ws": letzter["wind"] + letzter["sonne"],
+    return out + [{"d": tag, "quelle": "SMARD Tageswerte", "erz": 60.0, "ws": letzter["wind"] + letzter["sonne"],
                    "ws_pct": 100 * (letzter["wind"] + letzter["sonne"]) / 60,
                    "fossil_pct": 100 * letzter["fossil"] / 60, **letzter}]
 
@@ -838,26 +838,58 @@ def test_smard_tag_ersetzt_fehlenden_tag(monkeypatch):
     assert not {"Strommix je Stunde", "Verbrauch", "Börsenpreis", "Nachbarländer"} & set(b["fehlt"])
 
 
-def test_smard_unvollstaendig_dann_zaehlt_nur_voller_speicher(monkeypatch):
+def speicher(monkeypatch, solar, quelle="Energy-Charts"):
+    """Speicher mit den Solarstunden solar(tag) -> Stunden (Ortszeit), dazu Wind rund um die Uhr."""
+    name = "smard_gen_solar" if quelle == "SMARD" else "energy_charts_power_solar"
+
+    def vm_range(q, a, b, st):
+        assert name.rsplit("_", 1)[0] in q
+        tag = datetime.fromtimestamp(a, energy.TZ).date()
+        return [{"metric": {"__name__": n}, "values": [[a + h * 3600, "4"] for h in std]} for n, std in ((name, solar(tag)), (name.rsplit("_", 1)[0] + "_wind_onshore", range(24)))]
+    monkeypatch.setattr(energy, "vm_range", vm_range)
+
+
+@pytest.mark.parametrize("quelle", ["SMARD", "Energy-Charts"])
+def test_solar_voll(monkeypatch, quelle):
+    voll = lambda d, std: speicher(monkeypatch, lambda t: std, quelle) or bericht.solar_voll(d, quelle)
+    juni = date(2026, 6, 21)
+    assert voll(TAG, range(24)) and voll(TAG, range(8, 16)) and voll(juni, range(5, 21))        # nachts darf der Wert fehlen
+    assert not voll(TAG, range(13)) and not voll(TAG, []) and not voll(juni, range(5, 17)) and not voll(TAG, range(11, 24))
+    assert not voll(TAG, [h for h in range(24) if h != 12])
+
+
+def test_nur_vollstaendig_gemeldete_tage(monkeypatch):
     import smard
-    monkeypatch.setattr(smard, "tag", lambda d: smard.lies(smard_zip(TAG, Photovoltaik=["9,0"] * 50 + ["-"] * 46), TAG))
+    vor = TAG - timedelta(days=1)
+    mix = {}                                                                 # was SMARD je Tag direkt liefert
+
+    def tag(d):
+        if mix.get(d) is None:
+            raise requests.ConnectionError("weg")
+        return smard.lies(mix[d], d)
+    monkeypatch.setattr(smard, "tag", tag)
     monkeypatch.setattr(smard, "regionen", lambda d, w: None)
-    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT))
-    for n in ("netz_tag", "frequenz_tag", "wind_nebenan"):
+    lager = [{**x, "quelle": "Energy-Charts"} for x in tage(GUT, n=370)]
+    monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: [dict(x) for x in lager if not tag or x["d"] <= tag])
+    for n in ("netz_tag", "frequenz_tag", "wind_nebenan", "nachbarn", "preis_tag", "last_tag"):
         monkeypatch.setattr(bericht, n, lambda *a: None)
-    voll = stundenmix()
-    monkeypatch.setattr(energy, "mix", lambda t: {"hours": voll})
-    assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9
-    for h in voll[12:]:
-        del h["mw"]["Solar"]
-    assert bericht.rechne(TAG) is None
-    monkeypatch.setattr(smard, "tag", lambda d: (_ for _ in ()).throw(requests.ConnectionError("weg")))
-    assert bericht.rechne(TAG) is None                                       # auch wenn SMARD gar nicht antwortet
-    # ohne festen Tag: der jüngste vollständige zählt, auch der wird geprüft
-    monkeypatch.setattr(energy, "mix", lambda t: {"hours": voll if t >= "2026-12-23" else stundenmix(date.fromisoformat(t))})
-    assert bericht.rechne()["tag"] == "2026-12-22"
-    monkeypatch.setattr(energy, "mix", lambda t: {"hours": voll})
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": []})
+    speicher(monkeypatch, lambda d: range(24))
+    assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9                    # SMARD weg, Speicher vollständig
+    speicher(monkeypatch, lambda d: range(12) if d == TAG else range(24))
+    assert bericht.rechne(TAG) is None and bericht.rechne()["tag"] == vor.isoformat()          # halber Tag: der davor zählt
+    mix[TAG] = smard_zip(TAG, Photovoltaik=["9,0"] * 50 + ["-"] * 46)
+    assert bericht.rechne(TAG) is None                                       # SMARD antwortet, ist aber auch noch nicht fertig
+    mix[vor] = smard_zip(vor)
+    r = bericht.rechne()
+    assert r["tag"] == vor.isoformat() and r["werte"]["sonne"] == 4 and r["vergleichstage"] == 365      # Zahlen von SMARD, nicht aus dem Speicher
+    mix.clear()
+    speicher(monkeypatch, lambda d: [])
     assert bericht.rechne() is None
+    monkeypatch.setattr(energy, "vm_range", lambda *a: (_ for _ in ()).throw(requests.ConnectionError("VM weg")))
+    assert bericht.rechne(TAG) is None                                       # nicht prüfbar zählt nicht als vollständig
+    lager[-1]["quelle"] = "SMARD Tageswerte"
+    assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9                    # amtliche Tagessumme
 
 
 def test_netzeingriffe_aelterer_tage_mit_ganzem_vergleichsjahr(monkeypatch):

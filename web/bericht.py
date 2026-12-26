@@ -26,12 +26,13 @@ import base64
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import threading
 import time
 from bisect import bisect_left, bisect_right
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from fastapi import APIRouter, HTTPException
@@ -144,8 +145,23 @@ def tageswerte(tag=None):
         # Werte aus Stundenmitteln hat mix_daily fest mit 24 h gerechnet, amtliche Tagessummen haben die echte Tageslänge
         h = stunden(d) if quelle.startswith("SMARD Tageswerte") else 24
         g = lambda *k: sum(cats.get(x, 0) for x in k) / h / 1000
-        out.append(_werte(d, {k: g(k) for k in cats}, preise.get(d.isoformat())))
+        out.append({**_werte(d, {k: g(k) for k in cats}, preise.get(d.isoformat())), "quelle": quelle})
     return out
+
+
+def solar_voll(d, quelle):
+    """Hat die Quelle im Speicher für jede helle Stunde des Tages Solarstrom? Nachts fehlt der Wert manchmal, das ist in Ordnung."""
+    vorn = "smard_gen_" if quelle.startswith("SMARD") else "energy_charts_power_"
+    _, s, e = energy.local_day(d.isoformat())
+    da = set()
+    for r in energy.vm_range(f'count_over_time({{__name__=~"{vorn}.*"}}[1h]) keep_metric_names', s + 3599, e, 3600):
+        m = energy._cat(r["metric"]["__name__"][len("smard_" if vorn[0] == "s" else vorn):], 5 if vorn[0] == "s" else 4)
+        if m and m[0] == "Solar":
+            da |= {int((float(t) - s) // 3600) for t, v in r["values"] if float(v) > 0}
+    # Tageslänge in der Mitte Deutschlands (7,8 bis 16,5 Stunden), Sonnenhöchststand um 11:20 Uhr Weltzeit; je eine Stunde Rand
+    halb = (12.15 + 4.35 * math.sin(2 * math.pi * (d.timetuple().tm_yday - 80) / 365)) / 2 - 1
+    mittag = (datetime(d.year, d.month, d.day, 11, 20, tzinfo=timezone.utc).timestamp() - s) / 3600
+    return set(range(math.ceil(mittag - halb), int(mittag + halb))) <= da
 
 
 def _werte(d, gw, preis):
@@ -395,29 +411,32 @@ def rechne(tag=None, fort=lambda prozent, text: None):
     ziel = tag or datetime.now(TZ).date() - timedelta(days=1)
     fort(20, "Strom, Verbrauch, Preis und Handel bei SMARD holen")
     s = _smard_tag(ziel) or {}
-    if s.get("mix") and (not tage or tage[-1]["d"] <= ziel):
-        gw = {}
-        for h in s["mix"]:
-            for k, v in h["mw"].items():
-                gw[k] = gw.get(k, 0) + v / 1000 / len(s["mix"])
-        tage = [x for x in tage if ziel - timedelta(days=365) <= x["d"] < ziel] + [_werte(ziel, gw, None)]
-    speicher = lambda t: hole(lambda: energy.mix(t.isoformat())["hours"]) or []
+    if s.get("mix") and (not tage or tage[-1]["d"] < ziel):
+        tage.append({"d": ziel})                            # der Speicher hat den Tag noch nicht
     for _ in range(3):
         if not tage or (tag and tage[-1]["d"] != tag):
             return None
         d = tage[-1]["d"]
         if d != ziel:
             s = _smard_tag(d) or {}
-        std = s.get("mix") or speicher(d)
-        # Ohne vollständigen Tag von SMARD zählt der Speicher nur, wenn dort jede Stunde Solarstrom gemeldet ist (leer: amtliche Tagessumme)
-        if s.get("mix") or not std or sum(h["mw"].get("Solar") is not None for h in std) >= stunden(d) - 1:
+        if s.get("mix"):
+            gw = {}
+            for h in s["mix"]:
+                for k, v in h["mw"].items():
+                    gw[k] = gw.get(k, 0) + v / 1000 / len(s["mix"])
+            tage[-1] = _werte(d, gw, None)
+            break
+        # Ohne SMARD zählt der Speicher: amtliche Tagessummen immer, Stundenwerte nur mit vollständig gemeldetem Solarstrom
+        if tage[-1]["quelle"].startswith("SMARD Tageswerte") or hole(solar_voll, d, tage[-1]["quelle"]):
             break
         tage.pop()
     else:
         return None
+    tage = [y for y in tage if y["d"] >= d - timedelta(days=365)]
     x = tage[-1]
     fort(35, "Fehlende Zahlen ergänzen")
     preis, last, nachbar = s.get("preis") or hole(preis_tag, d), s.get("last") or hole(last_tag, d), s.get("nachbar") or hole(nachbarn, d)
+    std = s.get("mix") or hole(lambda t: energy.mix(t.isoformat())["hours"], d) or []
     fort(42, "Eingriffe ins Netz prüfen")
     netz = hole(netz_tag, d)
     fort(48, "Netzfrequenz auswerten")
