@@ -162,9 +162,9 @@ function gTage(z){const d=z.daten,n=d.werte.length,mx=Math.max(...d.werte.map(w=
   d.werte.forEach(([t,v],i)=>{const y=Y(v);s+=`<rect x="${(20+i*bw+2).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${Math.max(2,320-y).toFixed(1)}" rx="4" fill="${i>=n-d.n?K.acc:"#3a4b5e"}"/>`;
     if((n-1-i)%5==0)s+=tx(20+(i+.5)*bw,346,datum(t,{day:"numeric",month:"numeric"}),{s:15,a:i==n-1?"end":"middle"})});
   s+=`<path d="M20 ${Y(d.mittel).toFixed(1)}H620" stroke="${K.t}" stroke-width="2" stroke-dasharray="7 6"/>`+tx(24,Y(d.mittel)-8,`üblich ${n1(d.mittel)} GW`,{s:16,c:K.t,r:1});return svg(364,s,"Wind und Sonne an den letzten Tagen")}
-const wieGut=p=>p==null?["–",K.d]:p>=60?["gut",K.good]:p<=40?["schlecht",K.bad]:["mittel",K.mid];
+const wieGut=p=>p==null?["–",K.d]:p>=80?["sehr gut",K.good]:p>=60?["eher gut",K.good]:p<20?["sehr schlecht",K.bad]:p<=40?["eher schlecht",K.bad]:["mittel",K.mid];
 function gFazit(z){const d=z.daten;let s="";const N=d.noten||{};
-  [["ws","Wind und Sonne"],["fossil","Kohle und Gas"],["preis","Preis"]].forEach(([k,t],i)=>{const [w,c]=wieGut(N[k]),x=20+i*205;
+  [["ws_pct","Wind und Sonne"],["fossil_pct","Kohle und Gas"],["preis","Preis"]].forEach(([k,t],i)=>{const [w,c]=wieGut(N[k]),x=20+i*205;
     s+=st(0,`<rect x="${x}" y="8" width="192" height="84" rx="14" fill="#131f2b" stroke="${K.l}"/><circle cx="${x+24}" cy="64" r="9" fill="${c}"/>`+tx(x+16,37,t,{s:16})+tx(x+42,71,w,{s:22,w:800,c:K.t}))});
   if(d.jahr){const J=d.jahr,d0=Date.parse(J[0][0]),wt=(new Date(d0).getUTCDay()+6)%7,cell=600/54;let mon=-1;s+=tx(20,124,"Jeder Tag seit einem Jahr",{s:17,c:K.t,w:650});
     J.forEach(([t,p,stufe],i)=>{const nr=Math.round((Date.parse(t)-d0)/864e5)+wt,x=20+Math.floor(nr/7)*cell,y=158+nr%7*(cell*1.9),l=i==J.length-1,dt=new Date(t+"T12:00Z");
@@ -245,44 +245,72 @@ function takt(now){
 // Schleife nur, solange die Seite offen und sichtbar ist
 function lauf(){if(raf)return;const schritt=now=>{raf=0;if(!mount||q("#v-bericht").hidden||document.hidden)return;takt(now);raf=requestAnimationFrame(schritt)};raf=requestAnimationFrame(schritt)}
 
+// Kopfzeile: Tag davor/danach, Tippen auf das Datum öffnet den Kalender. b = {tag, zurueck, vor, erster, letzter}
+const kopf=b=>`<div class="brtop"><button class="brnav" data-t="${e(b.zurueck||"")}" ${b.zurueck?"":"disabled"} aria-label="Tag davor">‹</button>
+    <label class="brtag"><h2>${e(datum(b.tag,{weekday:"long",day:"numeric",month:"long",...(b.letzter&&b.letzter.slice(0,4)!=b.tag.slice(0,4)?{year:"numeric"}:{})}))}<small><span class="brvor">${e(vorTagen(b.tag))}</span> · Tag wählen</small></h2>
+    <input type="date" aria-label="Tag wählen" value="${e(b.tag)}" min="${e(b.erster||"")}" max="${e(b.letzter||"")}"></label>
+    <button class="brnav" data-t="${e(b.vor||"")}" ${b.vor?"":"disabled"} aria-label="Tag danach">›</button></div>`;
+function kopfAn(el){el.querySelectorAll(".brnav").forEach(b=>b.onclick=()=>{if(b.dataset.t)hole(b.dataset.t)});
+  const i=el.querySelector(".brtag input");i.onclick=()=>{try{i.showPicker()}catch(x){}};
+  i.onchange=()=>{if(i.value&&i.value>=i.min&&i.value<=i.max)hole(i.value)}}
+// Ein älterer Tag wird gerade gerechnet und gesprochen: Fortschritt zeigen, bis er fertig ist
+const SCHRITTE=[[0,"Daten holen"],[58,"Text schreiben"],[60,"Einsprechen"]];
+async function warte(b,nr){const el=q("#v-bericht"),tag=b.tag;
+  el.innerHTML=`<div class="br">${kopf(b)}<div class="brst brwart"><div class="brfig">${figur("br")}</div><div class="brlad" role="status"><h3></h3>
+    <div class="brbalken" role="progressbar" aria-valuemin="0" aria-valuemax="100"><b></b></div><p><span class="brpro"></span><span class="brwas"></span></p>
+    <ol>${SCHRITTE.map(x=>`<li>${x[1]}</li>`).join("")}</ol></div></div></div>`;
+  kopfAn(el);
+  const zeig=s=>{const l=el.querySelector(".brlad"),ende=s.fertig;l.querySelector("h3").textContent=ende?"Diesen Tag kann ich nicht erklären":"Diesen Tag muss ich erst ausrechnen";
+    l.querySelector(".brbalken b").style.width=s.prozent+"%";l.querySelector(".brbalken").setAttribute("aria-valuenow",s.prozent);
+    l.querySelector(".brpro").textContent=ende?"":s.prozent+" % ";l.querySelector(".brwas").textContent=s.text||"";l.classList.toggle("ende",!!ende);
+    l.querySelectorAll("li").forEach((x,i)=>x.className=s.prozent>=(SCHRITTE[i+1]||[100])[0]?"fertig":s.prozent>=SCHRITTE[i][0]?"an":"")};
+  zeig(b.arbeit);
+  if(b.arbeit.fertig){if(laedt==nr)laedt=null;return}
+  for(let weg=0;;){await new Promise(r=>setTimeout(r,1000));if(laedt!=nr)return;if(document.hidden)continue;
+    try{const s=await api("bericht/stand?tag="+encodeURIComponent(tag));if(laedt!=nr)return;weg=0;if(s.fertig){hole(tag);return}zeig(s)}
+    catch(x){if(laedt!=nr)return;if(++weg>5)el.querySelector(".brwas").textContent="Keine Verbindung, ich versuche es weiter"}}}
+
 function aufbau(){const el=q("#v-bericht");mount=B.tag+B.kennung+B.ton;
-  el.innerHTML=`<div class="br"><div class="brtop"><button class="brnav" data-t="${e(B.zurueck||"")}" ${B.zurueck?"":"disabled"} aria-label="Tag davor">‹</button>
-    <h2>${e(datum(B.tag,{weekday:"long",day:"numeric",month:"long"}))}<small>${e(vorTagen(B.tag))}</small></h2><button class="brnav" data-t="${e(B.vor||"")}" ${B.vor?"":"disabled"} aria-label="Tag danach">›</button></div>
+  el.innerHTML=`<div class="br">${kopf(B)}
    <div class="brst"><div class="brscr"></div><div class="brcap"></div><div class="brfig">${figur("br")}</div></div>
    <div class="brctl"><button class="brplay"></button><div class="brseg">${B.szenen.map((z,i)=>`<button data-k="${i}" aria-label="${e(z.titel)}"><i><b></b></i><span>${e(z.titel)}</span></button>`).join("")}</div></div>
-   <div class="brnote"><span class="brton"></span>${B.fehlt.length?`Für diesen Tag fehlen: ${e(B.fehlt.join(", "))}. `:""}<details><summary>So entsteht der Bericht</summary>
+   <div class="brnote"><span class="brton"></span>${B.wartet&&!B.vor?"Für den Tag danach haben noch nicht alle Kraftwerke gemeldet, er folgt automatisch. ":""}${B.fehlt.length?`Für diesen Tag fehlen: ${e(B.fehlt.join(", "))}. `:""}<details><summary>So entsteht der Bericht</summary>
     Volt nennt höchstens vier Dinge, die an dem Tag am meisten auffielen, möglichst von beiden Seiten und nicht jeden Tag dieselben. Das Übrige war weniger auffällig, oder die Daten fehlen.<br>
-    Drei Fragen zählen gleich viel: Wie viel Strom kam aus Wind und Sonne? Wie viel Kohle und Gas war nötig? Was kostete der Strom an der Börse? Für jede Frage zählt, wie viele der letzten ${f(B.vergleichstage)} Tage schlechter waren.
-    Alle Tage werden danach sortiert und in fünf gleich große Gruppen geteilt, von „sehr gut“ bis „sehr schlecht“. Fehlt der Preis, zählen nur die beiden anderen Fragen. Das Urteil vergleicht also mit dem letzten Jahr, nicht mit einem Ziel. Alles andere zählt nicht mit.<br>
-    Mehr Windräder heißt hier: gleiches Wetter, entsprechend mehr Strom. Der Speicher- und der Kernkraft-Vergleich rechnen mit vollen Speichern und voller Leistung. Import heißt nicht automatisch Mangel, oft ist Strom von nebenan nur billiger. Geldbeträge sind mit dem Börsenpreis gerechnet, nicht mit dem Preis für Haushalte.<br>
+    Drei Fragen zählen gleich viel: Welcher Anteil des Stroms kam aus Wind und Sonne? Welcher aus Kohle und Gas? Was kostete der Strom an der Börse? Für jede Frage zählt, wie viele der letzten ${f(B.vergleichstage)} Tage schlechter waren.
+    Alle Tage werden danach sortiert und in fünf gleich große Gruppen geteilt, von „sehr gut“ bis „sehr schlecht“. Fehlt der Preis, zählen nur die beiden anderen Fragen. Das Urteil vergleicht also mit dem letzten Jahr, nicht mit einem Ziel. „Für die Jahreszeit“ heißt: verglichen mit den Tagen, die im Kalender höchstens sechs Wochen entfernt liegen. Alles andere zählt nicht mit.<br>
+    Mehr Windräder heißt hier: gleiches Wetter, entsprechend mehr Strom. Der Speicher- und der Kernkraft-Vergleich rechnen mit vollen Speichern und voller Leistung. Import heißt nicht automatisch Mangel, oft ist Strom von nebenan nur billiger. Geldbeträge sind mit dem deutschen Börsenpreis jeder Viertelstunde gerechnet, Einkauf minus Verkauf, nicht mit dem Preis für Haushalte.<br>
+    „Osten“ ist das Netzgebiet von 50Hertz: Brandenburg, Berlin, Mecklenburg-Vorpommern, Sachsen, Sachsen-Anhalt, Thüringen und Hamburg. Nur für Brandenburg gibt es keine eigenen Tageszahlen. Üblich heißt: Durchschnitt der letzten 365 Tage im selben Gebiet.<br>
+    Ältere Tage bis ein Jahr zurück rechnet Volt erst, wenn du sie aufschlägst, immer nach den heutigen Regeln.<br>
     Solarstrom, der direkt in den Häusern verbraucht wird, fehlt in den Zahlen. Quellen: SMARD (Bundesnetzagentur), Energy-Charts (Fraunhofer ISE), netztransparenz.de (Netzeingriffe), eigene Messung (Frequenz). Text aus festen Regeln, Stimme „Thorsten“ (Piper) auf dem Pi.</details></div></div>`;
   R={};el.querySelectorAll(".brfig [data-r]").forEach(x=>R[x.dataset.r]=x);pose={};akt=satz=-1;
   el.querySelector(".brplay").onclick=()=>spiele(!laeuft);
-  el.querySelectorAll(".brnav").forEach(b=>b.onclick=()=>{if(b.dataset.t)hole(b.dataset.t)});
+  kopfAn(el);
   el.querySelectorAll(".brseg button").forEach(b=>b.onclick=()=>{angefangen=true;springe(P[+b.dataset.k].ab+.01);if(!laeuft)spiele(true)});
   hinweis();knopf();takt(performance.now());lauf()}
 
 async function hole(tag){
   if(laeuft)spiele(false);const nr=laedt={};
-  try{const b=await api("bericht"+(tag?"?tag="+encodeURIComponent(tag):""));if(laedt!=nr)return;B=b;P=plan(b);fehler=null;uhr=0;
+  try{const b=await api("bericht"+(tag?"?tag="+encodeURIComponent(tag):""));if(laedt!=nr)return;fehler=null;
+    if(b.arbeit){B=null;mount=null;warte(b,nr);return}
+    B=b;P=plan(b);uhr=0;
     if(b.mp3)quelle(b.mp3);
     angefangen=false;if(mitTon())try{au.currentTime=0}catch(x){}
     aufbau()}
   catch(x){if(laedt!=nr)return;fehler=x;if(!B)q("#v-bericht").innerHTML=`<div class="card"><h2>Tagesbericht Energiewende</h2><p class="muted">${x.message=="404"?"Der erste Bericht entsteht gerade. Das dauert ein paar Minuten.":"Der Bericht lässt sich gerade nicht laden."}</p></div>`}
   laedt=null}
-window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .br")){lauf();auffrischen();return}hole()};
+window.renderBericht=()=>{if(laedt)return;if(B&&mount&&q("#v-bericht .brscr")){lauf();auffrischen();return}hole()};
 
 // Seite bleibt offen (Fernseher, Web-App im Speicher): „gestern“ nachführen und neuen Bericht oder nachgereichten Ton holen
 async function auffrischen(){if(!B&&!laedt&&!document.hidden&&fehler&&!q("#v-bericht").hidden){hole();return}   // noch kein Bericht oder Ladefehler: neu versuchen
   if(!B||!mount||q("#v-bericht").hidden||document.hidden||laeuft||laedt)return;
-  const w=q("#v-bericht .brtop small");if(w)w.textContent=vorTagen(B.tag);
+  const w=q("#v-bericht .brvor");if(w)w.textContent=vorTagen(B.tag);
   if(B.vor)return;                                        // ein älterer Tag wurde bewusst aufgeblättert
   try{const k=await api("bericht/kurz");if(!laeuft&&!laedt&&veraltet(B,k,angefangen))hole()}catch(x){}}
 const veraltet=(b,k,mitten)=>k.tag!=b.tag||(!mitten&&k.mp3!=b.mp3);
 setInterval(auffrischen,3*60e3);
 
 // Seite verlassen: anhalten, und beim nächsten Öffnen wieder mit dem neuesten Tag beginnen
-document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="bericht")return;if(laeuft){spiele(false);if(au)au.pause();laeuft=false}laedt=null;if(B&&B.vor){B=null;mount=null}});
+document.addEventListener("kp:render",x=>{const v=x.detail.view;if(v=="bericht")return;if(laeuft){spiele(false);if(au)au.pause();laeuft=false}laedt=null;if(!B||B.vor){B=null;mount=null}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&mount&&!q("#v-bericht").hidden){lauf();auffrischen()}});
 window.BERICHT={figur,mundPfad,plan,satzBei,szeneBei,vorTagen,veraltet,G};
 if(typeof view!="undefined"&&view=="bericht")window.renderBericht();

@@ -106,7 +106,7 @@ FAKTEN = [
      "web/static/netz.js WKA"),
     ("flaeche_2pct", "2 % der Landesfläche reichen für Wind an Land", 157, "GW", "Umweltbundesamt, 2-Prozent-Ziel (WindBG: Flächen bis Ende 2032; 157 GW = EEG-Ziel 2035)",
      "https://www.umweltbundesamt.de/themen/ausbau-der-windenergie-an-land-2-prozent-ziel", "2025-01-01", "2027-06-30",
-     "web/netzplus.py WIND_2PCT_GW"),
+     "web/netzplus.py WIND_2PCT_GW, web/highlights.py („gut doppelt so viele“)"),
     ("laender_anteile", "Stromverbrauch je Bundesland (Anteile, grob)", "NRW 24 %, BY 15 %, BW 13 % …", "%",
      "Länderarbeitskreis Energiebilanzen, gerundet", "https://www.lak-energiebilanzen.de", "2022-12-31", "2027-12-31",
      "web/static/netz.js NF.shares"),

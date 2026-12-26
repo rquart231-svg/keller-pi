@@ -2,6 +2,7 @@
 nur beim allerersten Start wird die Stimme geladen.
 
 POST /sprich  {"saetze": [{"text": "...", "pause": 0.3}, ...]}  ->  siehe sprich.py
+GET  /stand   -> {"fertig": so viele Sätze des laufenden Auftrags sind gesprochen}
 GET  /health
 Nur im Docker-Netz erreichbar (kein Port nach außen). Immer nur ein Auftrag gleichzeitig, mit niedriger Priorität, damit
 Sammler und Dashboard Vorrang haben."""
@@ -17,6 +18,7 @@ import laden
 MAX_SAETZE, MAX_ZEICHEN, MAX_BYTES, TIMEOUT = 80, 6000, 100_000, 900
 SPRICH = str(Path(__file__).with_name("sprich.py"))
 _lock = threading.Lock()
+STAND = {"fertig": 0}
 
 
 def pruefe(roh):
@@ -37,11 +39,33 @@ def pruefe(roh):
 
 
 def sprich(auftrag):
-    r = subprocess.run(["nice", "-n", "15", sys.executable, "-W", "ignore", SPRICH], input=json.dumps(auftrag).encode(),
-                       capture_output=True, timeout=TIMEOUT)
-    if r.returncode:
-        raise RuntimeError(r.stderr.decode(errors="replace")[-400:])
-    return r.stdout
+    STAND["fertig"], fehler = 0, []
+    p = subprocess.Popen(["nice", "-n", "15", sys.executable, "-W", "ignore", SPRICH], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def mitlesen():
+        for z in p.stderr:
+            if z.startswith(b"SATZ "):
+                STAND["fertig"] = int(z[5:])
+            else:
+                fehler.append(z.decode(errors="replace"))
+    leser = threading.Thread(target=mitlesen, daemon=True)
+    leser.start()
+    wecker = threading.Timer(TIMEOUT, p.kill)
+    wecker.start()
+    try:
+        with p.stdin:
+            p.stdin.write(json.dumps(auftrag).encode())
+        out = p.stdout.read()
+        p.wait()
+        leser.join(5)
+    except BaseException:
+        p.kill()
+        raise
+    finally:
+        wecker.cancel()
+    if p.returncode:
+        raise RuntimeError("".join(fehler)[-400:] or f"Abbruch {p.returncode}")
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/stand":
+            return self.antwort(200, json.dumps(STAND).encode())
         self.antwort(200 if self.path == "/health" else 404, b"{}")
 
     def do_POST(self):

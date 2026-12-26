@@ -3,22 +3,27 @@
 Keine KI: feste Regeln und Satzbausteine. Das Ergebnis ist offen, der Tag kann gut oder schlecht ausgehen.
 
 So entsteht das Urteil:
-  Drei Fragen, jede gleich wichtig: Wie viel kam aus Wind und Sonne? Wie viel Kohle und Gas war nötig? Was kostete der
-  Strom an der Börse? Jeder Tag bekommt je Frage 0 bis 100 Punkte: der Anteil der 365 Tage davor, die schlechter waren.
+  Drei Fragen, jede gleich wichtig: Welcher Anteil kam aus Wind und Sonne? Welcher aus Kohle und Gas? Was kostete der
+  Strom an der Börse? (Anteile statt Gigawatt, weil an Feiertagen wenig Strom gebraucht wird, Nutzer 26.12.) Jeder Tag bekommt je Frage 0 bis 100 Punkte: der Anteil der 365 Tage davor, die schlechter waren.
   Der Mittelwert ist die Punktzahl. Danach werden alle Tage sortiert; das Fünftel, in dem der Tag liegt, ist das Urteil
-  (sehr gut, gut, mittelmäßig, schlecht, sehr schlecht).
+  (sehr gut, eher gut, mittelmäßig, eher schlecht, sehr schlecht).
   Alles andere zählt nicht mit.
 
 Der Text ist kurz (Nutzerwunsch 25.12.): Urteil, dann nur die zwei bis vier Dinge, die an dem Tag wirklich auffielen
 (web/highlights.py), dann ein Schlusssatz.
 
-Daten: Strommix je Tag wie bei den Dunkelflauten (energy.mix_daily), Verbrauch, Grenzflüsse und Netzfrequenz aus dem Speicher,
+Daten: Vergleichstage wie bei den Dunkelflauten (energy.mix_daily). Strommix, Verbrauch, Preis und Handel des Berichtstags direkt von
+SMARD (web/smard.py), sonst aus dem Speicher; Netzfrequenz aus dem Speicher, Wind je Netzgebiet von SMARD,
 Netzeingriffe von netztransparenz.de (factsx.redispatch_tage), Börsenpreis der letzten zwölf Monate als Tageswerte von SMARD
 (einmal am Tag geladen, liegen in DATA). Fehlt etwas, fällt das Highlight weg und der Bericht sagt es; es wird nie geschätzt.
 
-Ton: Dienst „stimme“ (Piper). Text, Ton und Mundbewegung liegen zusammen je Tag in DATA (KEEP Tage). Ohne Stimme läuft der
-Bericht stumm mit Untertiteln."""
+Ältere Tage (Nutzerwunsch 26.12.): bis zu einem Jahr zurück. Sie werden erst beim Aufschlagen gerechnet und gesprochen, der Stand
+steht solange unter /stand. Text und Zahlen bleiben gepackt liegen (wenige kB je Tag), Ton nur für die letzten KEEP Berichte. Hat sich
+VERSION geändert (neue Regeln), wird ein Tag beim nächsten Aufschlagen neu gerechnet.
+
+Ton: Dienst „stimme“ (Piper). Ohne Stimme läuft der Bericht stumm mit Untertiteln."""
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -36,6 +41,7 @@ import energy
 import factsx
 import grid
 import highlights
+import smard
 from energy import TZ
 from factsx import mark
 from highlights import MIN_TAGE, rang
@@ -46,8 +52,9 @@ STIMME = os.environ.get("STIMME_URL", "http://stimme:8000")
 SMARD = "https://www.smard.de/app/chart_data"
 SMARD_PREIS = 4169
 PREIS_GRENZEN = (-50, 100)  # ct/kWh im Tagesmittel, sonst Quelle oder Einheit falsch
-KEEP = 14               # so viele Berichte bleiben zum Zurückblättern
-VERSION = 2             # erhöhen, wenn sich Text oder Aufbau ändern: der jüngste Bericht wird neu gebaut
+KEEP = 14               # so viele Berichte behalten ihren Ton (rund 0,4 MB), Text und Zahlen bleiben
+ZURUECK = 365           # so weit lässt sich zurückblättern
+VERSION = 3             # erhöhen, wenn sich Text oder Aufbau ändern: jeder Tag wird dann beim nächsten Aufschlagen neu gebaut
 UNFERTIG = "vollständige Meldung der Netzeingriffe"
 NACH_BESSERN = 3 * 3600  # geänderte Zahlen frühestens nach dieser Zeit neu sprechen lassen
 
@@ -57,7 +64,7 @@ ORD = ["", "erste", "zweite", "dritte", "vierte", "fünfte", "sechste", "siebte"
        "dreizehnte", "vierzehnte", "fünfzehnte", "sechzehnte", "siebzehnte", "achtzehnte", "neunzehnte", "zwanzigste",
        "einundzwanzigste", "zweiundzwanzigste", "dreiundzwanzigste", "vierundzwanzigste", "fünfundzwanzigste", "sechsundzwanzigste",
        "siebenundzwanzigste", "achtundzwanzigste", "neunundzwanzigste", "dreißigste", "einunddreißigste"]
-STUFEN = ["sehr schlecht", "schlecht", "mittelmäßig", "gut", "sehr gut"]
+STUFEN = ["sehr schlecht", "eher schlecht", "mittelmäßig", "eher gut", "sehr gut"]
 
 
 # --------------------------------------------------------------------------- Zahlen
@@ -81,12 +88,13 @@ def smard_preise():
     Abruf fehl oder sind Werte unmöglich, gilt der alte Stand weiter und der Quellen-Wächter erfährt es. Den gespeicherten
     Stand prüft der tägliche Datencheck gegen die Viertelstundenpreise."""
     alt = smard_datei()
-    if time.time() - alt["t"] < 20 * 3600 or time.time() - smard_preise.fehler < 1800:
+    reicht = min(alt["preis"], default="9999") <= (datetime.now(TZ).date() - timedelta(days=2 * ZURUECK)).isoformat()
+    if (reicht and time.time() - alt["t"] < 20 * 3600) or time.time() - smard_preise.fehler < 1800:
         return alt["preis"]
     neu = dict(alt["preis"])
     try:
         basis = f"{SMARD}/{SMARD_PREIS}/DE"
-        for ts in _smard(f"{basis}/index_day.json")["timestamps"][-2:]:          # eine Datei je Kalenderjahr
+        for ts in _smard(f"{basis}/index_day.json")["timestamps"][-3:]:          # eine Datei je Kalenderjahr
             for ms, v in _smard(f"{basis}/{SMARD_PREIS}_DE_day_{ts}.json").get("series", []):
                 if v is None:
                     continue
@@ -115,14 +123,15 @@ def _smard(url):
 
 def _schreibe(datei, obj):
     os.makedirs(os.path.dirname(datei), exist_ok=True)
-    with open(datei + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    roh = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    with open(datei + ".tmp", "wb") as f:
+        f.write(gzip.compress(roh) if datei.endswith(".gz") else roh)
     os.replace(datei + ".tmp", datei)
 
 
 def tageswerte(tag=None):
     """Je Tag (der Berichtstag und bis zu 365 Tage davor) Ø-Leistungen in GW und Kennzahlen; älteste zuerst."""
-    alle = energy.mix_daily()
+    alle = [x for x in energy.mix_daily() if x[4].get("Solar", 0) > 0]          # Solarstrom noch nicht gemeldet: Tag ist nicht fertig
     if tag:
         alle = [x for x in alle if x[0] <= tag]
     if not alle:
@@ -135,10 +144,16 @@ def tageswerte(tag=None):
         # Werte aus Stundenmitteln hat mix_daily fest mit 24 h gerechnet, amtliche Tagessummen haben die echte Tageslänge
         h = stunden(d) if quelle.startswith("SMARD Tageswerte") else 24
         g = lambda *k: sum(cats.get(x, 0) for x in k) / h / 1000
-        out.append({"d": d, "wind": g("Wind"), "sonne": g("Solar"), "ws": g("Wind", "Solar"), "fossil": g("Braunkohle", "Steinkohle", "Gas"),
-                    "erz": g(*cats), "ws_pct": ws, "co2": energy.co2_g_kwh(cats),
-                    "preis": preise.get(d.isoformat())})
+        out.append(_werte(d, {k: g(k) for k in cats}, preise.get(d.isoformat())))
     return out
+
+
+def _werte(d, gw, preis):
+    """Kennzahlen eines Tages aus den mittleren Leistungen je Energieträger (GW)."""
+    g = lambda *k: sum(gw.get(x, 0) for x in k)
+    fossil, erz = g("Braunkohle", "Steinkohle", "Gas"), g(*gw)
+    return {"d": d, "wind": g("Wind"), "sonne": g("Solar"), "ws": g("Wind", "Solar"), "fossil": fossil, "erz": erz,
+            "ws_pct": 100 * g("Wind", "Solar") / erz, "fossil_pct": 100 * fossil / erz, "co2": energy.co2_g_kwh(gw), "preis": preis}
 
 
 def preis_tag(d):
@@ -262,7 +277,7 @@ def wind_nebenan(d):
 # --------------------------------------------------------------------------- Vergleich und Urteil
 def urteil(tage):
     """Punkte und Platz des letzten Tages unter allen Tagen (siehe Kopf der Datei). None, wenn der Vergleich fehlt."""
-    fragen = [("ws", 1), ("fossil", -1), ("preis", -1)]
+    fragen = [("ws_pct", 1), ("fossil_pct", -1), ("preis", -1)]
     heute = tage[-1]
     if len(tage) - 1 < MIN_TAGE:
         return None
@@ -307,7 +322,7 @@ def _wahl(tag, *s):
     return s[int(hashlib.sha256(tag.encode()).hexdigest(), 16) % len(s)]
 
 
-def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None, hz=None, euwind=None, zuletzt=()):
+def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None, hz=None, euwind=None, region=None, zuletzt=()):
     """Alle Szenen mit Text und Zahlen. Reine Rechnung ohne Abrufe, damit sie sich testen lässt."""
     x, vorher, d = tage[-1], tage[:-1], tage[-1]["d"]
     tag, u = d.isoformat(), urteil(tage)
@@ -327,7 +342,7 @@ def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None,
                    "daten": {"urteil": u and {k: u[k] for k in ("punkte", "platz", "von", "stufe", "wort")}}})
 
     # Was auffiel
-    hl = highlights.waehle(highlights.alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind), None if not laune else laune > 0, zuletzt)
+    hl = highlights.waehle(highlights.alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind, region), None if not laune else laune > 0, zuletzt)
     for h in hl:
         szenen.append({"art": h["art"], "titel": h["titel"], "laune": h["richtung"], "saetze": h["saetze"], "daten": h["daten"]})
 
@@ -338,14 +353,21 @@ def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None,
     selten = None
     if m and 3 <= min(mehr, weniger) <= 40:                  # wie oft es das im Jahr gibt, damit ein Tag nicht für alles steht
         selten = f"{'Weniger' if weniger < mehr else 'Mehr'} war es nur an {min(mehr, weniger)} von {len(w)} Tagen."
+    elif m:
+        # Vergleich mit derselben Jahreszeit: Tage, die im Kalender höchstens sechs Wochen entfernt liegen
+        abstand = lambda t: min((d - t).days % 365, -(d - t).days % 365)
+        nah = sorted(y["ws_pct"] for y in vorher if abstand(y["d"]) <= 42)
+        if len(nah) >= 60:
+            p = 100 * bisect_left(nah, x["ws_pct"]) / len(nah)
+            selten = f"Für die Jahreszeit war das {'wenig' if p < 25 else 'viel' if p > 75 else 'normal'}."
     szenen.append({"art": "fazit", "titel": "Unterm Strich", "laune": laune, "saetze": [
         f"Unterm Strich kamen {highlights.zahl(x['ws_pct'])} Prozent des Stroms aus Wind und Sonne" + (f", üblich sind {highlights.zahl(m)}." if m else "."),
         *([selten] if selten else []),
-        _wahl(tag, "Bis morgen!", "Das war's. Bis morgen!")],
+        _wahl(tag, "Das war's von mir.", "Das war der Tag.")],
         "daten": {"noten": u and u["noten"], "jahr": u and u["jahr"], "wort": u and u["wort"], "ws_pct": round(x["ws_pct"]), "ws_mittel": m and round(m)}})
 
     fehlt = [n for n, da in (("Strommix je Stunde", stunden_mix), ("Verbrauch", last), ("Börsenpreis", preis), ("Nachbarländer", nachbar),
-                             ("Netzeingriffe", netz), ("Netzfrequenz", hz), ("Wind der Nachbarländer", euwind)) if not da]
+                             ("Netzeingriffe", netz), ("Netzfrequenz", hz), ("Wind der Nachbarländer", euwind), ("Wind je Region", region)) if not da]
     if netz and netz.get("vorlaeufig") and not any(z["art"] == "netz" for z in szenen):
         fehlt.append(UNFERTIG)          # kommt später, der Bericht wird dann ergänzt
     if u and preis and "preis" not in u["noten"]:
@@ -355,24 +377,65 @@ def baue(tage, stunden_mix=None, preis=None, last=None, nachbar=None, netz=None,
             "werte": {k: x[k] and round(x[k], 1) for k in ("wind", "sonne", "fossil")} | {"preis": preis and round(preis["mittel"], 1)}}
 
 
-def rechne(tag=None):
-    """Zahlen holen und Bericht bauen; None ohne Daten. Einzelne Quellen dürfen fehlen, der Strommix nicht."""
-    tage = tageswerte(tag)
-    if not tage or (tag and tage[-1]["d"] != tag):
-        return None
-    d = tage[-1]["d"]
-
-    def hole(fn):
+def rechne(tag=None, fort=lambda prozent, text: None):
+    """Zahlen holen und Bericht bauen; None ohne Daten. Einzelne Quellen dürfen fehlen, der Strommix nicht. Ohne tag: gestern, sonst
+    der jüngste Tag mit Daten. fort meldet den Fortschritt."""
+    def hole(fn, *a):
         try:
-            return fn(d)
+            return fn(*a)
         except Exception as e:
             print("bericht:", fn.__name__, e, flush=True)
             return None
-    preis, last, nachbar, netz, hz, euwind = (hole(fn) for fn in (preis_tag, last_tag, nachbarn, netz_tag, frequenz_tag, wind_nebenan))
-    std = hole(lambda t: energy.mix(t.isoformat())["hours"]) or []
-    tage[-1]["preis"] = preis and preis["mittel"]           # Berichtstag immer aus denselben Viertelstunden wie die Grafik
-    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar, netz, hz, euwind,
+    fort(5, "Ein Jahr zum Vergleich laden")
+    tage = tageswerte(tag)
+    ziel = tag or datetime.now(TZ).date() - timedelta(days=1)
+    fort(20, "Strom, Verbrauch, Preis und Handel bei SMARD holen")
+    s = _smard_tag(ziel) or {}
+    if s.get("mix") and (not tage or tage[-1]["d"] <= ziel):
+        gw = {}
+        for h in s["mix"]:
+            for k, v in h["mw"].items():
+                gw[k] = gw.get(k, 0) + v / 1000 / len(s["mix"])
+        tage = [x for x in tage if ziel - timedelta(days=365) <= x["d"] < ziel] + [_werte(ziel, gw, None)]
+    if not tage or (tag and tage[-1]["d"] != tag):
+        return None
+    d = tage[-1]["d"]
+    if d != ziel:
+        s = _smard_tag(d) or {}
+    x = tage[-1]
+    fort(35, "Fehlende Zahlen ergänzen")
+    preis, last, nachbar = s.get("preis") or hole(preis_tag, d), s.get("last") or hole(last_tag, d), s.get("nachbar") or hole(nachbarn, d)
+    std = s.get("mix") or hole(lambda t: energy.mix(t.isoformat())["hours"], d) or []
+    fort(42, "Eingriffe ins Netz prüfen")
+    netz = hole(netz_tag, d)
+    fort(48, "Netzfrequenz auswerten")
+    hz = hole(frequenz_tag, d)
+    fort(52, "Wind in den Regionen und bei den Nachbarn vergleichen")
+    euwind, region = hole(wind_nebenan, d), hole(region_tag, d, x["wind"])
+    x["preis"] = preis and preis["mittel"]                  # Berichtstag immer aus denselben Viertelstunden wie die Grafik
+    fort(58, "Text schreiben")
+    return baue(tage, std if len(std) >= stunden(d) - 1 else [], preis, last, nachbar, netz, hz, euwind, region,
                 [(lade((d - timedelta(days=i)).isoformat()) or {}).get("themen", []) for i in (1, 2)])
+
+
+def _smard_tag(d):
+    try:
+        w = smard.tag(d)
+        mark("Tagesdaten (SMARD)", True)
+        return w
+    except Exception as e:
+        mark("Tagesdaten (SMARD)", False, e)
+        return None
+
+
+def region_tag(d, wind):
+    try:
+        w = smard.regionen(d, wind)
+        mark("Wind je Region (SMARD)", not smard.zonen.fehler or time.time() - smard.zonen.fehler > 1800, "Abruf fehlgeschlagen")
+        return w
+    except Exception as e:
+        mark("Wind je Region (SMARD)", False, e)
+        return None
 
 
 # --------------------------------------------------------------------------- Ton und Ablage
@@ -381,16 +444,21 @@ def _datei(tag, endung):
 
 
 def lade(tag):
-    try:
-        with open(_datei(tag, "json"), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    """Gespeicherter Bericht oder None. "ton" gilt nur, solange die Tondatei noch da ist."""
+    for endung in ("json.gz", "json"):              # .json: Berichte aus den ersten beiden Fassungen
+        try:
+            with open(_datei(tag, endung), "rb") as f:
+                roh = f.read()
+            b = json.loads(gzip.decompress(roh) if endung == "json.gz" else roh)
+            return {**b, "ton": b["ton"] and os.path.exists(_datei(f"{tag}-{b['kennung']}", "mp3"))}
+        except (OSError, ValueError, EOFError):
+            continue
+    return None
 
 
 def vorhanden():
     try:
-        return sorted(n[:-5] for n in os.listdir(DATA) if re.fullmatch(r"\d{4}-\d\d-\d\d\.json", n))
+        return sorted({n[:10] for n in os.listdir(DATA) if re.fullmatch(r"\d{4}-\d\d-\d\d\.json(\.gz)?", n)})
     except OSError:
         return []
 
@@ -414,9 +482,19 @@ def stumm(s):
     return {"zeiten": z, "dauer": round(t, 2), "mund": None, "fps": 25}
 
 
-def vertone(b):
+def vertone(b, fort=lambda prozent, text: None):
     """Ton holen -> (mp3 oder None, Zeiten). Ein Fehler der Stimme verhindert den Bericht nicht."""
-    s = saetze(b)
+    s, fertig = saetze(b), threading.Event()
+
+    def mitlesen():                                 # der Dienst sagt, wie viele Sätze schon gesprochen sind
+        while not fertig.wait(.7):
+            try:
+                n = requests.get(f"{STIMME}/stand", timeout=3).json()["fertig"]
+                fort(60 + 38 * min(1, n / len(s)), f"Text einsprechen, Satz {min(n + 1, len(s))} von {len(s)}")
+            except Exception:
+                pass
+    fort(60, "Text einsprechen")
+    threading.Thread(target=mitlesen, daemon=True).start()
     try:
         r = requests.post(f"{STIMME}/sprich", json={"saetze": s}, timeout=1000)
         r.raise_for_status()
@@ -429,26 +507,102 @@ def vertone(b):
     except Exception as e:
         mark("Stimme (Tagesbericht)", False, e)
         return None, stumm(s)
+    finally:
+        fertig.set()
+
+
+_ARBEIT = threading.Lock()  # immer nur ein Bericht gleichzeitig (der Dienst „stimme“ nimmt auch nur einen Auftrag)
 
 
 def schritt():
     """Jüngsten Tag bauen, danach den Tag davor noch einmal prüfen: Netzeingriffe und andere Zahlen werden oft später gemeldet."""
-    b = rechne()
-    if not b:
-        return
-    _bauen(b)
-    davor = date.fromisoformat(b["tag"]) - timedelta(days=1)
-    if lade(davor.isoformat()):
-        b = rechne(davor)
-        if b:
-            _bauen(b)
-    for tag in vorhanden()[:-KEEP]:
-        for n in os.listdir(DATA):
-            if n.startswith(tag):
-                os.remove(os.path.join(DATA, n))
+    with _ARBEIT:
+        b = rechne()
+        if not b:
+            return
+        _bauen(b)
+        davor = date.fromisoformat(b["tag"]) - timedelta(days=1)
+        if lade(davor.isoformat()):
+            b = rechne(davor)
+            if b:
+                _bauen(b)
+        _aufraeumen()
 
 
-def _bauen(b):
+def _aufraeumen():
+    """Ton nur für die letzten KEEP Berichte (nach Alter der Datei), Text und Zahlen gut ein Jahr."""
+    mp3 = sorted((n for n in os.listdir(DATA) if re.fullmatch(r"\d{4}-\d\d-\d\d-[0-9a-f]{12}\.mp3", n)), key=lambda n: os.path.getmtime(os.path.join(DATA, n)))
+    alt = (date.today() - timedelta(days=ZURUECK + 40)).isoformat()
+    for n in mp3[:-KEEP] + [n for n in os.listdir(DATA) if re.match(r"\d{4}-\d\d-\d\d", n) and n < alt]:
+        if os.path.exists(os.path.join(DATA, n)):
+            os.remove(os.path.join(DATA, n))
+
+
+# --------------------------------------------------------------------------- Ältere Tage auf Abruf
+_STAND = {}                 # Tag -> {"prozent", "text", "fertig", "t"}
+_WUNSCH = []                # höchstens ein wartender Tag: der zuletzt aufgeschlagene
+
+
+def _aktuell(tag):
+    """Gespeicherter Bericht, wenn er zu den heutigen Regeln passt, Ton hat und nichts fehlt, das noch kommen kann. Oder wenn er gerade
+    erst fertig wurde: Dann gilt er zehn Minuten, auch ohne Ton."""
+    b = lade(tag)
+    if not b or _frisch(tag):
+        return b
+    lange = time.time() - b["t"] > 86400 and set(b["fehlt"]) - {"Netzfrequenz"}         # die Frequenz misst nur das eigene Haus
+    return b if b["version"] == VERSION and b["ton"] and not lange else None
+
+
+def _frisch(tag):
+    s = _STAND.get(tag)
+    return s and s["fertig"] and time.time() - s["t"] < 600
+
+
+_HAKEN = threading.Lock()   # schützt _STAND, _WUNSCH und _ARBEITER
+_ARBEITER = {"an": False}
+
+
+def _bestelle(tag):
+    with _HAKEN:
+        if tag in _STAND and not _STAND[tag]["fertig"]:
+            return
+        for alt in _WUNSCH + [t for t, s in _STAND.items() if s["fertig"] and time.time() - s["t"] > 3600]:
+            _STAND.pop(alt, None)
+        _WUNSCH[:] = [tag]
+        _STAND[tag] = {"prozent": 0, "text": "Volt spricht noch einen anderen Tag ein" if _ARBEIT.locked() else "Gleich geht es los",
+                       "fertig": False, "t": time.time()}
+        if not _ARBEITER["an"]:
+            _ARBEITER["an"] = True
+            threading.Thread(target=_erledige, daemon=True, name="bericht-alt").start()
+
+
+def _erledige():
+    """Wünsche nacheinander abarbeiten, bis keiner mehr wartet."""
+    while True:
+        with _ARBEIT:
+            with _HAKEN:
+                if not _WUNSCH:
+                    _ARBEITER["an"] = False
+                    return
+                tag = _WUNSCH.pop()
+                s = _STAND[tag]
+
+            def fort(prozent, text):
+                if not s["fertig"]:
+                    s.update(prozent=max(s["prozent"], round(prozent)), text=text)
+            try:
+                b = lade(tag)
+                if not b or b["version"] != VERSION or b["fehlt"]:
+                    b = rechne(date.fromisoformat(tag), fort) or b
+                if b:
+                    _bauen(b, fort)
+                    _aufraeumen()
+            except Exception as e:
+                print("bericht:", tag, e, flush=True)
+            s.update(prozent=100, text="Fertig" if lade(tag) else "Für diesen Tag reichen die Daten nicht", fertig=True, t=time.time())
+
+
+def _bauen(b, fort=lambda prozent, text: None):
     """Neu ablegen und sprechen lassen, wenn es den Tag noch nicht gibt, die Zahlen nachgebessert wurden oder der Ton noch fehlt."""
     alt = lade(b["tag"])
     k = kennung(b)
@@ -456,12 +610,12 @@ def _bauen(b):
         if [x for x in b["fehlt"] if x not in alt["fehlt"] and x != UNFERTIG]:
             b, k = alt, alt["kennung"]                           # eine Quelle fällt gerade aus: der vollständigere Bericht bleibt
         if alt["kennung"] == k and any(alt[x] != b[x] for x in ("fehlt", "szenen")):
-            _schreibe(_datei(b["tag"], "json"), {**alt, **json.loads(json.dumps(b))})     # gleicher Text: Ton behalten, Zahlen und Hinweise erneuern
+            _ablage(b["tag"], {**alt, **json.loads(json.dumps(b))})     # gleicher Text: Ton behalten, Zahlen und Hinweise erneuern
         if alt["ton"] and (alt["kennung"] == k or time.time() - alt["t"] < NACH_BESSERN):
             return
     if not alt or (alt["kennung"] != k and not alt["ton"]):     # sofort stumm zeigen; ein vertonter Bericht bleibt, bis der neue Ton da ist
         _ablegen(b, k, None, stumm(saetze(b)))
-    mp3, zeiten = vertone(b)
+    mp3, zeiten = vertone(b, fort)
     if mp3:
         _ablegen(b, k, mp3, zeiten)
         for n in os.listdir(DATA):                  # Ton der vorigen Fassung
@@ -474,7 +628,13 @@ def _ablegen(b, k, mp3, zeiten):
     if mp3:                                         # Name mit Kennung: Text und Ton passen immer zusammen
         with open(_datei(f"{b['tag']}-{k}", "mp3"), "wb") as f:
             f.write(mp3)
-    _schreibe(_datei(b["tag"], "json"), {**b, **zeiten, "kennung": k, "t": time.time(), "ton": bool(mp3)})
+    _ablage(b["tag"], {**b, **zeiten, "kennung": k, "t": time.time(), "ton": bool(mp3)})
+
+
+def _ablage(tag, b):
+    _schreibe(_datei(tag, "json.gz"), b)
+    if os.path.exists(_datei(tag, "json")):
+        os.remove(_datei(tag, "json"))
 
 
 def _loop():
@@ -495,13 +655,34 @@ def start():
 def bericht(tag: str | None = None):
     """Bericht des Tages (Standard: jüngster) mit Szenen, Zeiten und Mundbewegung."""
     alle = vorhanden()
-    tag = tag or (alle[-1] if alle else None)
-    b = lade(tag) if tag in alle else None
-    if not b:
+    if not alle:
         raise HTTPException(404, "Noch kein Bericht vorhanden")
-    i = alle.index(tag)
-    return {**b, "mp3": f"api/bericht/ton/{tag}-{b['kennung']}.mp3" if b["ton"] else None,
-            "zurueck": alle[i - 1] if i else None, "vor": alle[i + 1] if i + 1 < len(alle) else None}
+    # jüngster Tag nach den heutigen Regeln; nach einer Änderung gilt kurz noch der alte Bericht
+    neu = date.fromisoformat(alle[-1])
+    neu = next((t for t in (neu - timedelta(days=i) for i in range(4)) if (lade(t.isoformat()) or {}).get("version") == VERSION), neu)
+    try:
+        t = date.fromisoformat(tag) if tag else neu
+    except ValueError:
+        raise HTTPException(404, "Kein Datum")
+    erster = neu - timedelta(days=ZURUECK)
+    if not erster <= t <= neu:
+        raise HTTPException(404, "So weit reicht der Bericht nicht")
+    tag = t.isoformat()
+    kopf = {"tag": tag, "zurueck": (t - timedelta(days=1)).isoformat() if t > erster else None,
+            "vor": (t + timedelta(days=1)).isoformat() if t < neu else None, "erster": erster.isoformat(), "letzter": neu.isoformat(),
+            "wartet": neu < datetime.now(TZ).date() - timedelta(days=1)}
+    b = lade(tag) if t == neu else _aktuell(tag)            # um den jüngsten Tag kümmert sich schritt()
+    if not b:
+        if not _frisch(tag):
+            _bestelle(tag)
+        return {**kopf, "arbeit": stand(tag)}
+    return {**b, **kopf, "mp3": f"api/bericht/ton/{tag}-{b['kennung']}.mp3" if b["ton"] else None}
+
+
+@router.get("/stand")
+def stand(tag: str):
+    """Wie weit ist ein älterer Tag, der gerade gerechnet und gesprochen wird?"""
+    return _STAND.get(tag) or {"prozent": 100, "text": "", "fertig": True}
 
 
 @router.get("/kurz")

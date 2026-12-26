@@ -282,8 +282,28 @@ class Check:
         if any(not 0 <= v[1] <= v[0] + .01 or v[0] > factsx.RD_GRENZE for v in w.values()):
             self.add("grenze", "redispatch_tag", "rot", "Netzeingriffe je Tag: unmöglicher Wert", True)
 
+    def wind_zonen(self):
+        """Wind je Netzgebiet für den Tagesbericht (web/smard.py, eigene Datei): Lücken, unmögliche Werte, Summe gegen ganz Deutschland."""
+        import smard
+        w = smard.zonen_datei()["werte"]
+        if not w:
+            return
+        self.count += 1
+        tag = (self.day - timedelta(days=1)).isoformat()
+        gebiete = [k for _, k in smard.GEBIET]
+        weg = [k for k in gebiete if sum((self.day - timedelta(days=i)).isoformat() not in w.get(k, {}) for i in range(1, 366)) > 5]
+        if weg:
+            self.add("luecke", "smard_zonen", "gelb", f"Wind je Netzgebiet (SMARD): Tage fehlen bei {', '.join(weg)}", True)
+        if any(not 0 <= v <= 60 for x in w.values() for v in x.values()):
+            self.add("grenze", "smard_zonen", "rot", "Wind je Netzgebiet (SMARD): unmöglicher Wert", True)
+        soll = next((x[4].get("Wind", 0) / 24000 for x in energy.mix_daily() if x[0].isoformat() == tag), None)
+        if soll and all(tag in w.get(k, {}) for k in gebiete):
+            ist = sum(w[k][tag] for k in gebiete)
+            if abs(ist - soll) > max(1, .15 * soll):
+                self.add("vergleich", "smard_zonen", "gelb", f"Wind: Netzgebiete zusammen {_n(ist, 1)} GW, ganz Deutschland {_n(soll, 1)} GW", True)
+
     def run(self):
-        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare, self.day_prices, self.redispatch):
+        for step in (self.gaps, self.limits, self.counters, self.moving, self.compare, self.day_prices, self.redispatch, self.wind_zonen):
             step()
         for market, names in self.missing.items():
             if names:

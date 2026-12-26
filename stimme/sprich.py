@@ -50,6 +50,7 @@ def main():
         zeiten.append([round(t / rate, 2), round((t + len(ton)) / rate, 2)])
         teile += [ton, pause]
         t += len(ton) + len(pause)
+        print(f"SATZ {len(zeiten)}", file=sys.stderr, flush=True)       # Fortschritt für main.py
     ton = np.concatenate(teile)
     enc = lameenc.Encoder()
     enc.set_bit_rate(64)
