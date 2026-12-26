@@ -266,7 +266,7 @@ def regional(r):
     balken = [[k, round(v), "a" if k == "Osten" else "d"] for k, v in r["land"]]
     daten = {"thema": "region", "einheit": "%", "kopf": "Windstrom je Region, üblich sind 100 %", "balken": balken}
     f = r["faktor"]
-    mal = f and f >= 3 and (f"Um sich selbst zu versorgen, hätte der Osten mindestens {zahl(f) if f < 20 else zahl(5 * round(f / 5))}-mal so viele Windräder gebraucht." if f <= 100
+    mal = f and f >= 3 and (f"Um sich selbst zu versorgen, hätte der Osten mindestens {zahl(int(f) if f < 20 else 5 * int(f / 5))}-mal so viele Windräder gebraucht." if f <= 100
                             else "Dort hätten nicht einmal hundertmal so viele Windräder gereicht.")
     if o < 50 and andere[best] >= 100:
         return [_hl("vergleich", "Flaute in Brandenburg", min(85, 60 + (andere[best] - o) / 8), -1, [
@@ -311,7 +311,7 @@ def alle(tage, stunden_mix, preis, last, nachbar, netz, hz, euwind=None, region=
             elif mw[2]["fehlt_h"]:
                 satz = f"Selbst mit doppelt so vielen Windrädern hätte {anzahl(mw[2]['fehlt_h'], 'Stunde', 'Stunden')} lang Strom gefehlt."
             if satz and (mw[4]["gw"] < mw[4]["last"] or mw[4]["fehlt_h"] >= 3):
-                satz += " Platz vorgesehen ist nur für gut doppelt so viele."
+                satz += " An Land ist nur Platz für gut doppelt so viele vorgesehen."
         if satz:
             out.append(_hl("mehrwind", "Flaute" if x["wind"] < .4 * m["wind"] else "Wenig Wind", 2 * (50 - p) + 15, -1, s + [satz], wert=round(x["wind"], 1),
                            last=round(mw[1]["last"], 1), balken=[[k, round(v["gw"], 1), v["fehlt_h"]] for k, v in mw.items()]))

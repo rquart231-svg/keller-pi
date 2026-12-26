@@ -19,7 +19,7 @@ TABELLE = "https://www.smard.de/app/chart_data"
 ERZEUGUNG = {"Wind Onshore": "Wind", "Wind Offshore": "Wind", "Photovoltaik": "Solar", "Biomasse": "Biomasse", "Wasserkraft": "Wasser",
              "Sonstige Erneuerbare": "Wasser", "Erdgas": "Gas", "Steinkohle": "Steinkohle", "Braunkohle": "Braunkohle",
              "Pumpspeicher": "Pumpspeicher", "Kernenergie": "Kernkraft", "Sonstige Konventionelle": "Sonstige"}
-PFLICHT = ("Wind Onshore", "Wind Offshore", "Biomasse", "Wasserkraft", "Erdgas", "Steinkohle", "Braunkohle")     # nachts ist Photovoltaik leer
+PFLICHT = ("Wind Onshore", "Wind Offshore", "Photovoltaik", "Biomasse", "Wasserkraft", "Erdgas", "Steinkohle", "Braunkohle")   # leer = noch nicht gemeldet
 LAND = {"Niederlande": "nl", "Schweiz": "ch", "Dänemark": "dk", "Tschechien": "cz", "Luxemburg": "lu", "Schweden": "se", "Österreich": "at",
         "Frankreich": "fr", "Polen": "pl", "Norwegen": "no", "Belgien": "be"}
 MODULE = [8004169, 5000410, 1004066, 1001226, 1001225, 1004067, 1004068, 1001228, 1001224, 1001223, 1004069, 1004071, 1004070, 1001227,
@@ -55,7 +55,7 @@ def lies(roh, d):
     std = lambda w: [(s + i * 900, sum(w[i:i + 4]) / 4) for i in range(0, viertel, 4)]
     out = {"mix": None, "last": None, "preis": None, "nachbar": None}
 
-    if all(voll(k) for k in PFLICHT) and any(sp.get("Photovoltaik") or []):
+    if all(voll(k) for k in PFLICHT) and any(sp["Photovoltaik"]):
         je = {}
         for k, ziel in ERZEUGUNG.items():
             if len(sp.get(k) or []) == viertel:

@@ -184,9 +184,13 @@ def last_tag(d):
 def netz_tag(d):
     """Eingriffe der Netzbetreiber: gedrosselte Leistung im Tagesmittel (GW), Anteil Ökostrom und die Tage davor. Gemeldet wird oft
     verspätet; solange für den Tag nichts da ist, kommt None. Nachmeldungen können den Bericht später ergänzen."""
-    w = factsx.redispatch_tage(d)
+    monate = {f"{d.year - (d.month <= i)}-{(d.month - i - 1) % 12 + 1:02d}" for i in range(13)}
+    for _ in range(5):                      # je Aufruf kommen höchstens drei Monate dazu; ein älterer Tag braucht sein ganzes Jahr
+        w = factsx.redispatch_tage(d)
+        if d >= date.today() - timedelta(days=3) or monate <= set(factsx.rd_datei()):
+            break
     x = w.get(d.isoformat())
-    if not x:
+    if not x or len(monate - set(factsx.rd_datei())) > 1:       # ein unlesbarer Monat ist erlaubt
         return None
     davor = [w[k][0] for k in sorted(w) if (d - timedelta(days=365)).isoformat() <= k < d.isoformat()]
     _, _, ende = energy.local_day(d.isoformat())
@@ -397,6 +401,11 @@ def rechne(tag=None, fort=lambda prozent, text: None):
             for k, v in h["mw"].items():
                 gw[k] = gw.get(k, 0) + v / 1000 / len(s["mix"])
         tage = [x for x in tage if ziel - timedelta(days=365) <= x["d"] < ziel] + [_werte(ziel, gw, None)]
+    if s and not s["mix"] and tage and tage[-1]["d"] == ziel:
+        # SMARD hat den Tag noch nicht vollständig. Der Speicher zählt nur, wenn dort jede Stunde Solarstrom gemeldet ist.
+        std = hole(lambda t: energy.mix(t.isoformat())["hours"], ziel) or []
+        if sum(h["mw"].get("Solar") is not None for h in std) < stunden(ziel) - 1:
+            tage.pop()
     if not tage or (tag and tage[-1]["d"] != tag):
         return None
     d = tage[-1]["d"]
@@ -530,10 +539,11 @@ def schritt():
 
 
 def _aufraeumen():
-    """Ton nur für die letzten KEEP Berichte (nach Alter der Datei), Text und Zahlen gut ein Jahr."""
-    mp3 = sorted((n for n in os.listdir(DATA) if re.fullmatch(r"\d{4}-\d\d-\d\d-[0-9a-f]{12}\.mp3", n)), key=lambda n: os.path.getmtime(os.path.join(DATA, n)))
+    """Ton nur für die beiden jüngsten Tage und die zuletzt gesprochenen, zusammen KEEP. Text und Zahlen gut ein Jahr."""
+    neu = vorhanden()[-2:]
+    mp3 = sorted((n for n in os.listdir(DATA) if n[:10] not in neu and re.fullmatch(r"\d{4}-\d\d-\d\d-[0-9a-f]{12}\.mp3", n)), key=lambda n: os.path.getmtime(os.path.join(DATA, n)))
     alt = (date.today() - timedelta(days=ZURUECK + 40)).isoformat()
-    for n in mp3[:-KEEP] + [n for n in os.listdir(DATA) if re.match(r"\d{4}-\d\d-\d\d", n) and n < alt]:
+    for n in mp3[:2 - KEEP] + [n for n in os.listdir(DATA) if re.match(r"\d{4}-\d\d-\d\d", n) and n < alt]:
         if os.path.exists(os.path.join(DATA, n)):
             os.remove(os.path.join(DATA, n))
 
@@ -549,7 +559,7 @@ def _aktuell(tag):
     b = lade(tag)
     if not b or _frisch(tag):
         return b
-    lange = time.time() - b["t"] > 86400 and set(b["fehlt"]) - {"Netzfrequenz"}         # die Frequenz misst nur das eigene Haus
+    lange = time.time() - b.get("geprueft", b["t"]) > 86400 and set(b["fehlt"]) - {"Netzfrequenz"}         # die Frequenz misst nur das eigene Haus
     return b if b["version"] == VERSION and b["ton"] and not lange else None
 
 
@@ -596,6 +606,7 @@ def _erledige():
                     b = rechne(date.fromisoformat(tag), fort) or b
                 if b:
                     _bauen(b, fort)
+                    _ablage(tag, {**lade(tag), "geprueft": time.time()})
                     _aufraeumen()
             except Exception as e:
                 print("bericht:", tag, e, flush=True)
