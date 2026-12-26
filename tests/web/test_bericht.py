@@ -813,8 +813,9 @@ def test_smard_ausfall_nimmt_den_speicher(monkeypatch):
     import smard
     monkeypatch.setattr(smard, "tag", lambda d: (_ for _ in ()).throw(requests.ConnectionError("weg")))
     monkeypatch.setattr(smard, "regionen", lambda d, w: None)
+    speicher(monkeypatch, lambda d: range(24), "SMARD")
     monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT))
-    monkeypatch.setattr(energy, "mix", lambda t: {"hours": stundenmix()})
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": stundenmix(), "source": "SMARD (Bundesnetzagentur)"})
     for n, w in (("preis_tag", preis(2.3)), ("last_tag", last()), ("nachbarn", None), ("netz_tag", None), ("frequenz_tag", None), ("wind_nebenan", None)):
         monkeypatch.setattr(bericht, n, lambda *a, w=w: w)
     stand = []
@@ -823,6 +824,14 @@ def test_smard_ausfall_nimmt_den_speicher(monkeypatch):
     assert stand == sorted(stand) and stand[-1] < 60 and factsx.SRC["Tagesdaten (SMARD)"]["ok"] is False
     monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: tage(GUT)[:-1])
     assert bericht.rechne(TAG) is None
+
+
+def test_stundenmix_nur_mit_vollem_solarstrom(monkeypatch):
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": stundenmix(), "source": "Energy-Charts (Fraunhofer ISE)"})
+    speicher(monkeypatch, lambda d: range(24))
+    assert len(bericht.stunden_mix_tag(TAG)) == 24
+    speicher(monkeypatch, lambda d: range(12))
+    assert bericht.stunden_mix_tag(TAG) == []
 
 
 def test_smard_tag_ersetzt_fehlenden_tag(monkeypatch):
@@ -873,7 +882,7 @@ def test_nur_vollstaendig_gemeldete_tage(monkeypatch):
     monkeypatch.setattr(bericht, "tageswerte", lambda tag=None: [dict(x) for x in lager if not tag or x["d"] <= tag])
     for n in ("netz_tag", "frequenz_tag", "wind_nebenan", "nachbarn", "preis_tag", "last_tag"):
         monkeypatch.setattr(bericht, n, lambda *a: None)
-    monkeypatch.setattr(energy, "mix", lambda t: {"hours": []})
+    monkeypatch.setattr(energy, "mix", lambda t: {"hours": [], "source": ""})
     speicher(monkeypatch, lambda d: range(24))
     assert bericht.rechne(TAG)["werte"]["sonne"] == 18.9                    # SMARD weg, Speicher vollständig
     speicher(monkeypatch, lambda d: range(12) if d == TAG else range(24))
@@ -957,19 +966,19 @@ def test_vergleich_mit_der_jahreszeit():
     assert "Für die Jahreszeit war das" not in satz(31)                      # selten im ganzen Jahr: Dann steht das da
 
 
-REGION = [("Osten", 40.0), ("Ostsee", 70.0), ("Nordsee", 147.0), ("Nord bis Bayern", 94.0), ("Westen", 144.0), ("Südwesten", 251.0)]
+REGION = [("Osten", 40.0), ("Ostsee", 70.0), ("Nordsee", 147.0), ("Nord–Bayern", 94.0), ("Westen", 144.0), ("Südwesten", 251.0)]
 
 
 def test_wind_in_brandenburg():
     r = lambda land, f: [(h["titel"], h["richtung"], " ".join(h["saetze"])) for h in highlights.regional({"land": land, "wind": 1.5, "faktor": f})]
     titel, richtung, t = r(REGION, 4.9)[0]
-    assert (titel, richtung) == ("Flaute in Brandenburg", -1)
+    assert (titel, richtung) == ("Flaute bei dir im Osten", -1)
     assert "nur 40 Prozent des üblichen Windstroms, in Baden-Württemberg dagegen 251." in t and "mindestens 4-mal so viele Windräder gebraucht" in t
     assert "Windräder" not in r(REGION, 2.0)[0][2] and "Windräder" not in r(REGION, None)[0][2]
     assert "nicht einmal hundertmal" in r(REGION, 400)[0][2]
     stark = [("Osten", 293.0)] + [(n, 60.0 if n == "Nordsee" else 140.0) for n, _ in REGION[1:]]
-    assert r(stark, .5)[0][:2] == ("Viel Wind in Brandenburg", 1) and "auf der Nordsee nur 60" in r(stark, .5)[0][2]
-    assert r([(n, 20.0) for n, _ in REGION], 11)[0][0] == "Kaum Wind in Brandenburg"
+    assert r(stark, .5)[0][:2] == ("Viel Wind bei dir im Osten", 1) and "auf der Nordsee nur 60" in r(stark, .5)[0][2]
+    assert r([(n, 20.0) for n, _ in REGION], 11)[0][0] == "Kaum Wind bei dir im Osten"
     assert r([(n, 100.0) for n, _ in REGION], 1.5) == [] and r([(n, 40.0) for n, _ in REGION], 3.5) == []       # nichts sticht heraus
 
 

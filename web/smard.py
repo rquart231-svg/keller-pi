@@ -158,7 +158,7 @@ def _stunden(d):
     return (datetime(n.year, n.month, n.day, tzinfo=TZ).timestamp() - datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp()) / 3600
 
 
-GEBIET = [("Osten", "50Hertz on"), ("Ostsee", "50Hertz off"), ("Nordsee", "TenneT off"), ("Nord bis Bayern", "TenneT on"),
+GEBIET = [("Osten", "50Hertz on"), ("Ostsee", "50Hertz off"), ("Nordsee", "TenneT off"), ("Nord–Bayern", "TenneT on"),
           ("Westen", "Amprion on"), ("Südwesten", "TransnetBW on")]
 
 

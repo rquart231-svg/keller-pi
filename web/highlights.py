@@ -252,7 +252,7 @@ def eigene(tage, stunden_mix, preis, last, nachbar, hz, mw, euwind):
     return out
 
 
-WO = {"Osten": "im Osten", "Ostsee": "auf der Ostsee", "Nordsee": "auf der Nordsee", "Nord bis Bayern": "im Netzgebiet von der Nordsee bis Bayern",
+WO = {"Osten": "im Osten", "Ostsee": "auf der Ostsee", "Nordsee": "auf der Nordsee", "Nord–Bayern": "im Netzgebiet von der Nordsee bis Bayern",
       "Westen": "im Westen", "Südwesten": "in Baden-Württemberg"}
 
 
@@ -269,13 +269,13 @@ def regional(r):
     mal = f and f >= 3 and (f"Um sich selbst zu versorgen, hätte der Osten mindestens {zahl(int(f) if f < 20 else 5 * int(f / 5))}-mal so viele Windräder gebraucht." if f <= 100
                             else "Dort hätten nicht einmal hundertmal so viele Windräder gereicht.")
     if o < 50 and andere[best] >= 100:
-        return [_hl("vergleich", "Flaute in Brandenburg", min(85, 60 + (andere[best] - o) / 8), -1, [
+        return [_hl("vergleich", "Flaute bei dir im Osten", min(85, 60 + (andere[best] - o) / 8), -1, [
             f"Bei dir im Osten mit Brandenburg gab es nur {zahl(o)} Prozent des üblichen Windstroms, {WO[best]} dagegen {zahl(andere[best])}.", mal], **daten)]
     if o >= 130 and andere[tief] <= 65:
-        return [_hl("vergleich", "Viel Wind in Brandenburg", min(80, 55 + (o - andere[tief]) / 8), 1, [
+        return [_hl("vergleich", "Viel Wind bei dir im Osten", min(80, 55 + (o - andere[tief]) / 8), 1, [
             f"Bei dir im Osten mit Brandenburg lief es besonders gut: {zahl(o)} Prozent des üblichen Windstroms, {WO[tief]} nur {zahl(andere[tief])}."], **daten)]
     if o < 25 and f and f >= 10:
-        return [_hl("vergleich", "Kaum Wind in Brandenburg", 62, -1, [
+        return [_hl("vergleich", "Kaum Wind bei dir im Osten", 62, -1, [
             f"Bei dir im Osten mit Brandenburg gab es nur {zahl(o)} Prozent des üblichen Windstroms.", mal], **daten)]
     return []
 

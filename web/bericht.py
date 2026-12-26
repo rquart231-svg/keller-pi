@@ -149,6 +149,12 @@ def tageswerte(tag=None):
     return out
 
 
+def stunden_mix_tag(d):
+    """Strommix je Stunde aus dem Speicher, nur mit vollständigem Solarstrom."""
+    m = energy.mix(d.isoformat())
+    return m["hours"] if m["hours"] and solar_voll(d, m["source"]) else []
+
+
 def solar_voll(d, quelle):
     """Hat die Quelle im Speicher für jede helle Stunde des Tages Solarstrom? Nachts fehlt der Wert manchmal, das ist in Ordnung."""
     vorn = "smard_gen_" if quelle.startswith("SMARD") else "energy_charts_power_"
@@ -436,7 +442,7 @@ def rechne(tag=None, fort=lambda prozent, text: None):
     x = tage[-1]
     fort(35, "Fehlende Zahlen ergänzen")
     preis, last, nachbar = s.get("preis") or hole(preis_tag, d), s.get("last") or hole(last_tag, d), s.get("nachbar") or hole(nachbarn, d)
-    std = s.get("mix") or hole(lambda t: energy.mix(t.isoformat())["hours"], d) or []
+    std = s.get("mix") or hole(stunden_mix_tag, d) or []
     fort(42, "Eingriffe ins Netz prüfen")
     netz = hole(netz_tag, d)
     fort(48, "Netzfrequenz auswerten")
